@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$NdkRoot = (Join-Path $PSScriptRoot '..\..\.tools\android-ndk-r30'),
-    [string]$OutputPath = (Join-Path $PSScriptRoot '..\..\extracts\derived\offline-replay-18.600.5')
+    [string]$OutputPath,
+    [ValidateSet('18.600.5', '19.32.4')]
+    [string]$ClientBuild = '18.600.5'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,11 +12,16 @@ if (-not (Test-Path -LiteralPath $clang -PathType Leaf)) {
     throw "Android NDK compiler unavailable at $clang"
 }
 
+$clientVersionCode = @{ '18.600.5' = 180600006; '19.32.4' = 190032005 }[$ClientBuild]
+if (-not $OutputPath) {
+    $OutputPath = Join-Path $PSScriptRoot "..\..\extracts\derived\offline-replay-$ClientBuild"
+}
 $output = (New-Item -ItemType Directory -Force -Path $OutputPath).FullName
 $module = Join-Path $output 'libreplay_document-arm64.so'
 $source = Join-Path $PSScriptRoot 'replay_document.c'
 $compilerFlags = @(
     '--target=aarch64-linux-android29'
+    "-DCOC_CLIENT_BUILD=$clientVersionCode"
     '-O2'
     '-Wall'
     '-Wextra'

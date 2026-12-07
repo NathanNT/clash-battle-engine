@@ -45,7 +45,10 @@ def attach_client(pid: int):
     return gadget.attach(pid)
 
 
-def inspect(document: bytes, module: Path, pid: int, run: bool, repeat: int, at_tick: int | None) -> list[dict]:
+def inspect(
+    document: bytes, module: Path, pid: int, run: bool, repeat: int, at_tick: int | None,
+    build: str = "18.600.5",
+) -> list[dict]:
     binary = list(module.read_bytes())
     payload = list(document)
     session = attach_client(pid)
@@ -54,10 +57,10 @@ def inspect(document: bytes, module: Path, pid: int, run: bool, repeat: int, at_
         script.load()
         try:
             if at_tick is not None:
-                return [script.exports_sync.snapshot_document(binary, payload, at_tick) for _ in range(repeat)]
+                return [script.exports_sync.snapshot_document(binary, payload, at_tick, build) for _ in range(repeat)]
             if run:
-                return [script.exports_sync.run_document(binary, payload) for _ in range(repeat)]
-            return [script.exports_sync.inspect_document(binary, payload)]
+                return [script.exports_sync.run_document(binary, payload, build) for _ in range(repeat)]
+            return [script.exports_sync.inspect_document(binary, payload, build)]
         finally:
             script.unload()
     finally:
@@ -65,10 +68,12 @@ def inspect(document: bytes, module: Path, pid: int, run: bool, repeat: int, at_
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Inspect or run a recorded replay in the 18.600.5 client.")
+    parser = argparse.ArgumentParser(description="Inspect or run an Android ARM64 replay document.")
     parser.add_argument("document", type=Path)
     parser.add_argument("--pid", type=int, required=True, help="Android PID of the client exposed through Gadget.")
-    parser.add_argument("--module", type=Path, default=DEFAULT_MODULE)
+    parser.add_argument("--module", type=Path, help="Compiled replay module for the selected client build.")
+    parser.add_argument("--build", choices=("18.600.5", "19.32.4"), default="18.600.5",
+                        help="Select the Android client build.")
     parser.add_argument("--run", action="store_true", help="Run an ordinary Home Village replay on an offline client.")
     parser.add_argument("--reference", type=Path, help="Compare two runs with the result of the recorded combat.")
     parser.add_argument("--at-tick", type=int, help="Include Home Village building health at this tick.")
@@ -77,6 +82,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.at_tick is not None and (not args.run or not 0 <= args.at_tick <= 2**31 - 1):
         parser.error("--at-tick requires --run and a nonnegative game tick")
+    module = args.module or ROOT / f"extracts/derived/offline-replay-{args.build}/libreplay_document-arm64.so"
 
     document = args.document.read_bytes()
     reference = None
@@ -92,7 +98,8 @@ def main() -> int:
             parser.error("--run requires --serial to verify the offline Android device")
         check_offline_client(args.adb, args.serial, args.pid)
 
-    runs = inspect(document, args.module, args.pid, args.run, repeat=2 if reference else 1, at_tick=args.at_tick)
+    runs = inspect(document, module, args.pid, args.run, repeat=2 if reference else 1,
+                   at_tick=args.at_tick, build=args.build)
     if args.run:
         check_offline_client(args.adb, args.serial, args.pid)
     if reference is None:

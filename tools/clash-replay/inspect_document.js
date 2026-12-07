@@ -1,10 +1,18 @@
-function bindReplayApi(runReplay) {
+function bindReplayApi(runReplay, build) {
     if (Process.arch !== "arm64") {
-        throw new Error("The replay reader targets libg 18.600.5 on Android ARM64.");
+        throw new Error("The replay reader targets Android ARM64.");
     }
 
     const image = Process.getModuleByName("libg.so");
-    const entries = [
+    const entries = build === "19.32.4" ? [
+        [0x1355e2c, "e0e5002f1f0400f9000000fdc0ffff17fd7bbda9f65701a9f44f02a9fd030091"],
+        [0x1355e3c, "fd7bbda9f65701a9f44f02a9fd030091e0e5002ff30300aaf60300aaf40301aa"],
+        [0x1355d1c, "080440b91f2100718b000054000440f9400000b440651214c0035fd6fd7bbca9"],
+        [0x11d1168, "800400b4080440b928040034fd7bbda9f50b00f9f44f02a9fd030091f40301aa"],
+        [0x11ce300, "fd7bbea9f30b00f9fd030091006000917dc6d397200100b4131040f9f30000b4"],
+        [0x11ce21c, "fd7bbea9f30b00f9fd03009100600091b6c6d397200100b4131040f9f30000b4"],
+        [0x11ce2b4, "fd7bbea9f30b00f9fd0300910060009190c6d397200100b4131040f9f30000b4"],
+    ] : [
         [0x11860fc, "e0e5002f1f0400f9000000fdc4ffff17fd7bbda9f65701a9f44f02a9fd030091"],
         [0x118610c, "fd7bbda9f65701a9f44f02a9fd030091e0e5002ff30300aaf60300aaf40301aa"],
         [0x1185ffc, "080440b91f2100718b000054000440f9400000b420ad1214c0035fd6fd7bbca9"],
@@ -14,7 +22,29 @@ function bindReplayApi(runReplay) {
         [0x1019bc0, "fd7bbea9f30b00f9fd03009100600091577fd897200100b4131040f9f30000b4"],
     ];
     if (runReplay) {
-        entries.push(
+        entries.push(...(build === "19.32.4" ? [
+            [0x17ef070, "b00600f0110645f91022289120021fd6b00600f0110a45f9"],
+            [0x17ef050, "b00600f011fe44f910e2279120021fd6b00600f0110245f9"],
+            [0x17ef260, "b00600f0118245f910022c9120021fd6b00600f0118645f9"],
+            [0x17ef230, "b00600f0117645f910a22b9120021fd6b00600f0117a45f9"],
+            [0x11d1084, "ffc300d1fd7b01a9f31300f9fd430091f30300aae0030091"],
+            [0x1015358, "fd7bbea9f44f01a9fd030091f30300aa00e00091785a0394"],
+            [0x10153c8, "fd7bbea9f44f01a9fd030091f30300aa003840f9a00000b4"],
+            [0x10154b8, "fd7bbda9f50b00f9f44f02a9fd030091151040f9f30300aa"],
+            [0x10154fc, "00e00091295a031400e000913d5a0314004001913b5a0314"],
+            [0x1015514, "fd7bbea9f44f01a9fd030091f30300aa003840f9f40301aa"],
+            [0xdc5378, "fd7bbea9f44f01a9fd030091e1031f2af30300aa68a2ff97"],
+            [0xdce6ec, "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"],
+            [0xe64540, "ffc300d1fd7b01a9f44f02a9fd430091f30308aae8230091"],
+            [0xef32e0, "fd7bbea9f44f01a9fd030091a002003468d09b52f303002a"],
+            [0x11ce268, "fd7bbea9f30b00f9fd03009100600091a3c6d397200100b4"],
+            [0x1037004, "fd7bbda9f50b00f9f44f02a9fd030091159044b9f403012a"],
+            [0x10b0d60, "fd7bbda9f50b00f9f44f02a9fd030091e1e5002fe003679e"],
+            [0x10b0e58, "fd7bbca9f85f01a9f65702a9f44f03a9fd030091f50300aa"],
+            [0x10b3dcc, "ff4302d1fd7b03a9fc6f04a9fa6705a9f85f06a9f65707a9"],
+            [0x10b1958, "fd7bbea9f30b00f9fd030091080040b9f30300aa1f090071"],
+            [0xdea24c, "09f841b9480080523fc50071ead79f1a3f91017109844739"],
+        ] : [
             [0x1631340, "500600d011fa45f910c22f9120021fd6500600d011fe45f9"],
             [0x1631320, "500600d011f245f910822f9120021fd6500600d011f645f9"],
             [0x16314c0, "500600d0115a46f910c2329120021fd6500600d0115e46f9"],
@@ -36,7 +66,7 @@ function bindReplayApi(runReplay) {
             [0xf1f8b8, "ff4302d1fd7b03a9fc6f04a9fa6705a9f85f06a9f65707a9"],
             [0xf1d5d8, "fd7bbea9f30b00f9fd030091080040b9f30300aa1f090071"],
             [0xc802f4, "09d041b9480080523fc50071ead79f1a3f91017109e44639"],
-        );
+        ]));
     }
 
     const api = Memory.alloc((entries.length + (runReplay ? 1 : 0)) * Process.pointerSize);
@@ -54,11 +84,11 @@ function bindReplayApi(runReplay) {
         api.add(entries.length * Process.pointerSize)
             .writePointer(Module.getExportByName(null, "clock_gettime"));
 
-        const manager = image.base.add(0x17b1b88).readPointer();
+        const manager = image.base.add(build === "19.32.4" ? 0x197d568 : 0x17b1b88).readPointer();
         if (!manager.isNull()) {
             throw new Error("Open the offline client at its startup screen before running a local replay.");
         }
-        const root = image.base.add(0x17bd248).readPointer();
+        const root = image.base.add(build === "19.32.4" ? 0x1989b30 : 0x17bd248).readPointer();
         if (root.isNull()) {
             throw new Error("The client has not initialized its logic tables.");
         }
@@ -72,7 +102,7 @@ function bindReplayApi(runReplay) {
     return api;
 }
 
-function withCompiledReader(moduleBytes, exportName, run, snapshot = false) {
+function withCompiledReader(moduleBytes, exportName, run, snapshot = false, clientVersionCode = null) {
     const open = new NativeFunction(Module.getExportByName(null, "dlopen"), "pointer", ["pointer", "int"]);
     const symbol = new NativeFunction(Module.getExportByName(null, "dlsym"), "pointer", ["pointer", "pointer"]);
     const close = new NativeFunction(Module.getExportByName(null, "dlclose"), "int", ["pointer"]);
@@ -98,6 +128,13 @@ function withCompiledReader(moduleBytes, exportName, run, snapshot = false) {
             }
 
             try {
+                if (clientVersionCode !== null) {
+                    const version = symbol(handle, Memory.allocUtf8String("replay_client_build"));
+                    const code = version.isNull() ? 180600006 : new NativeFunction(version, "int", [])();
+                    if (code !== clientVersionCode) {
+                        throw new Error("The replay module and game build differ.");
+                    }
+                }
                 const inspect = symbol(handle, Memory.allocUtf8String(exportName));
                 if (inspect.isNull()) {
                     throw new Error(exportName + " was not exported");
@@ -116,8 +153,8 @@ function withCompiledReader(moduleBytes, exportName, run, snapshot = false) {
     });
 }
 
-function readInput(moduleBytes, documentBytes, exportName, runReplay, atTick = null) {
-    const api = bindReplayApi(runReplay);
+function readInput(moduleBytes, documentBytes, exportName, runReplay, atTick = null, build = "18.600.5") {
+    const api = bindReplayApi(runReplay, build);
     return withCompiledReader(moduleBytes, exportName, invoke => {
         const length = documentBytes.length;
         const input = Memory.alloc(length + 1);
@@ -190,17 +227,17 @@ function readInput(moduleBytes, documentBytes, exportName, runReplay, atTick = n
             result.village = village;
         }
         return result;
-    }, atTick !== null);
+    }, atTick !== null, runReplay ? (build === "19.32.4" ? 190032005 : 180600006) : null);
 }
 
 rpc.exports = {
-    inspectDocument(moduleBytes, documentBytes) {
-        return readInput(moduleBytes, documentBytes, "inspect_replay_document", false);
+    inspectDocument(moduleBytes, documentBytes, build) {
+        return readInput(moduleBytes, documentBytes, "inspect_replay_document", false, null, build);
     },
-    runDocument(moduleBytes, documentBytes) {
-        return readInput(moduleBytes, documentBytes, "run_replay_document", true);
+    runDocument(moduleBytes, documentBytes, build) {
+        return readInput(moduleBytes, documentBytes, "run_replay_document", true, null, build);
     },
-    snapshotDocument(moduleBytes, documentBytes, tick) {
-        return readInput(moduleBytes, documentBytes, "run_replay_snapshot", true, tick);
+    snapshotDocument(moduleBytes, documentBytes, tick, build) {
+        return readInput(moduleBytes, documentBytes, "run_replay_snapshot", true, tick, build);
     },
 };

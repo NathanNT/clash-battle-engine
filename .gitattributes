@@ -1,2 +1,3 @@
 # Preserve the native recorder's byte stream across platforms.
 examples/reference/attack.json -text
+examples/reference-19.32.4/attack.json -text

@@ -13,24 +13,26 @@ The new approach reuses the game's native combat engine. It advances the same ba
 | Clash Battle Engine | Public | Runs battles offline and provides tools for testing strategies. |
 | [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports village data in a structured format for use in simulation tools. |
 | [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Research and versioned game data. It is the reference for combat mechanics, game data, and file formats across these projects. |
-| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public, planned | Will collect village layouts directly from public layout pages and catalogue them for reuse in simulations. |
+| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogues public village layouts and their in-game copy links for later reuse in simulations. |
 
 ## Current prototype
 
-The launcher runs a local replay offline with the native combat engine from the Android 18.600.5 client. It returns stars, destruction, and the final tick, and can read building health at a chosen tick. Once the Android runtime is ready, running a replay takes one command.
+The launcher runs local replays offline with the native combat engine from the Android ARM64 19.32.4 client, which includes Town Hall 19. It returns stars, destruction, and the final tick, and can read building health at a chosen tick. Android 18.600.5 is also supported through its own build profile.
 
 ## Run a local replay
 
-Use the Android ARM64 18.600.5 client with its local game data and an existing Frida Gadget connection. Start the client offline with airplane mode on and Wi-Fi off, and forward its Gadget port to `127.0.0.1:27043` over USB. The replay runner checks the game PID and offline state through ADB.
+Use the Android ARM64 19.32.4 client with its local game data and an existing Frida Gadget connection. Start the client offline with airplane mode on and Wi-Fi off, and forward its Gadget port to `127.0.0.1:27043` over USB. The replay runner checks the game PID and offline state through ADB.
 
 Build the bridge with Android NDK r30 and use a Python environment with the Frida client matching your Gadget (16.5.9 for the verified setup).
 
 ```powershell
-.\tools\clash-replay\build.ps1 -NdkRoot $ndkPath
-py tools/clash-replay/inspect_document.py replay.json --run --pid $gamePid --serial $deviceSerial --adb $adbPath
+.\tools\clash-replay\build.ps1 -NdkRoot $ndkPath -ClientBuild '19.32.4'
+py tools/clash-replay/inspect_document.py examples/reference-19.32.4/attack.json `
+  --build 19.32.4 --run --pid $gamePid --serial $deviceSerial --adb $adbPath `
+  --reference examples/reference-19.32.4/result.json
 ```
 
-Use `--at-tick` followed by a tick number to include a building-health snapshot in the result.
+Use `--at-tick` followed by a tick number to include a building-health snapshot in the result. The sample adapts the retained 18.600.5 reference's troop deployment ID to 19.32.4. The verified replay matches the earlier score and final tick. Use the build profile that matches the game and replay files.
 
 ## Custom battles
 

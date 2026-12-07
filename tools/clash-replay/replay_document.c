@@ -1,7 +1,28 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { MONOTONIC_CLOCK = 1, PLACE_ATTACKER = 0x1ecd };
+enum { MONOTONIC_CLOCK = 1 };
+
+#ifndef COC_CLIENT_BUILD
+#define COC_CLIENT_BUILD 180600006
+#endif
+
+#if COC_CLIENT_BUILD == 190032005
+enum { AVATAR_SIZE = 0x4c0, CONTEXT_SIZE = 0xa8, CONTEXT_WORLD = 0x18,
+       SCORE_DESTRUCTION = 0x1f8, SCORE_FINALIZED = 0x1e2, PLACE_ATTACKER = 0x1f1a,
+       BUILDING_LEVEL = 0x158 };
+#elif COC_CLIENT_BUILD == 180600006
+enum { AVATAR_SIZE = 0x488, CONTEXT_SIZE = 0x98, CONTEXT_WORLD = 0x10,
+       SCORE_DESTRUCTION = 0x1d0, SCORE_FINALIZED = 0x1ba, PLACE_ATTACKER = 0x1ecd,
+       BUILDING_LEVEL = 0x150 };
+#else
+#error Unsupported replay client build
+#endif
+
+__attribute__((visibility("default")))
+int replay_client_build(void) {
+    return COC_CLIENT_BUILD;
+}
 
 typedef struct {
     uint64_t storage[2];
@@ -284,7 +305,7 @@ static void free_input(const GameReplayApi *api, ReplayInput *input) {
 }
 
 static void *build_avatar(const GameReplayApi *api, const GameObject *node) {
-    void *avatar = api->allocate_object(0x488);
+    void *avatar = api->allocate_object(AVATAR_SIZE);
     api->construct_avatar(avatar);
     api->load_avatar(avatar, node);
     return avatar;
@@ -405,8 +426,14 @@ static int64_t microseconds_between(GameTime start, GameTime end) {
 
 static void snapshot_buildings(const GameReplayApi *api, void *world, ReplaySnapshot *snapshot) {
     void *home_objects = read_pointer(world, 0x68);
-    void *buildings = read_pointer(home_objects, 0);
+    void *buildings = home_objects ? read_pointer(home_objects, 0) : NULL;
+    if (!buildings) {
+        return;
+    }
     int32_t count = read_integer(buildings, 0xc);
+    if (count < 0 || count > read_integer(buildings, 0x8)) {
+        return;
+    }
     snapshot->count = count;
     if (count <= 0) {
         return;
@@ -421,7 +448,7 @@ static void snapshot_buildings(const GameReplayApi *api, void *world, ReplaySnap
         BuildingHealth *row = &snapshot->buildings[index];
         row->id = read_integer(building, 0x30);
         row->data_id = read_integer(data, 0x18);
-        row->level_index = read_integer(building, 0x150);
+        row->level_index = read_integer(building, BUILDING_LEVEL);
         row->current_health = health ? read_integer(health, 0x20) : -1;
         row->maximum_health = health ? read_integer(health, 0x1c) : -1;
     }
@@ -431,10 +458,10 @@ static enum ReplayDocumentStatus simulate(
     const GameReplayApi *api, ReplayInput *input, ReplayResult *result, GameTime preparing,
     ReplaySnapshot *snapshot
 ) {
-    _Alignas(16) uint64_t context[0x98 / sizeof(uint64_t)] = {0};
+    _Alignas(16) uint64_t context[CONTEXT_SIZE / sizeof(uint64_t)] = {0};
     result->stage = REPLAY_CREATE_CONTEXT;
     api->construct_context(context);
-    void *world = read_pointer(context, 0x10);
+    void *world = read_pointer(context, CONTEXT_WORLD);
     if (input->direct_attack) {
         api->set_direct_attack(world, 1);
     }
@@ -491,9 +518,9 @@ static enum ReplayDocumentStatus simulate(
     void *score = read_pointer(world, 0x40);
     int reached_end = score && tick == result->document.end_tick;
     if (score) {
-        result->destruction = read_integer(score, 0x1d0);
+        result->destruction = read_integer(score, SCORE_DESTRUCTION);
         result->stars = api->get_score_stars(score);
-        result->score_finalized = ((const uint8_t *)score)[0x1ba];
+        result->score_finalized = ((const uint8_t *)score)[SCORE_FINALIZED];
     }
     result->stage = REPLAY_DISPOSE;
     api->destroy_context(context);
