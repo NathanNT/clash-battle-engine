@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "tick_ms": 16,
+  "actions": [
+    {"type": "deploy_troop", "requested_at_ms": 0, "effective_at_ms": 16, "sequence": 1, "source_id": 4000001, "level": 1, "x": 2, "y": 14}
+  ]
+}

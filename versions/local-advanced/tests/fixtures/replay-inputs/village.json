@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "ruleset": "clash-battle-engine-home-village-18.600.3-policy-v1",
+  "width": 50,
+  "height": 50,
+  "seed": 7,
+  "duration_ms": 180000,
+  "buildings": [
+    {"entity_id": 1, "source_id": 1000001, "level": 1, "x": 10, "y": 10},
+    {"entity_id": 2, "source_id": 1000008, "level": 1, "x": 17, "y": 10},
+    {"entity_id": 3, "source_id": 1000009, "level": 1, "x": 17, "y": 18}
+  ]
+}

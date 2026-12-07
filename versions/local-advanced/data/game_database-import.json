@@ -1,0 +1,10 @@
+{
+  "format": "clash-battle-engine-game-database-import-v1",
+  "source_root": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\game_database",
+  "source_manifest_sha256": "989fa563ca3c8263626fc3e02dda89805ae21c6d50f97e85e0717ec1d9181213",
+  "apk_version": "18.600.5",
+  "content_version": "18.600.3",
+  "archive_file": "game_database-18.600.3.zip",
+  "archive_sha256": "c17690c29f843905605d86530bf86a2b94b6fa3afac2b457556574ff6dee85e7",
+  "file_count": 8420
+}

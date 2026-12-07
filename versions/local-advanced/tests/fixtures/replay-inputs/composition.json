@@ -1,0 +1,10 @@
+{
+  "format_version": 1,
+  "units": [
+    {"source_id": 4000000, "level": 1, "count": 1},
+    {"source_id": 4000001, "level": 1, "count": 1},
+    {"source_id": 4000003, "level": 1, "count": 1},
+    {"source_id": 4000005, "level": 1, "count": 1},
+    {"source_id": 4000006, "level": 1, "count": 1}
+  ]
+}

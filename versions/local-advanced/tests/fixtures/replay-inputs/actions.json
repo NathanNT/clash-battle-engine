@@ -1,0 +1,11 @@
+{
+  "format_version": 1,
+  "tick_ms": 16,
+  "actions": [
+    {"type": "deploy_troop", "requested_at_ms": 0, "effective_at_ms": 16, "sequence": 1, "source_id": 4000000, "level": 1, "x": 2, "y": 10},
+    {"type": "deploy_troop", "requested_at_ms": 0, "effective_at_ms": 16, "sequence": 2, "source_id": 4000003, "level": 1, "x": 2, "y": 12},
+    {"type": "deploy_troop", "requested_at_ms": 1600, "effective_at_ms": 1616, "sequence": 3, "source_id": 4000001, "level": 1, "x": 2, "y": 14},
+    {"type": "deploy_troop", "requested_at_ms": 3200, "effective_at_ms": 3216, "sequence": 4, "source_id": 4000005, "level": 1, "x": 2, "y": 18},
+    {"type": "deploy_troop", "requested_at_ms": 4800, "effective_at_ms": 4816, "sequence": 5, "source_id": 4000006, "level": 1, "x": 2, "y": 20}
+  ]
+}

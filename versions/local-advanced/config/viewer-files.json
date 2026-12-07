@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "default_village": "../tests/fixtures/replay-inputs/village.json",
+  "default_composition": "../tests/fixtures/replay-inputs/composition.json",
+  "village_directories": ["../tests/fixtures/replay-inputs"],
+  "composition_directories": ["../tests/fixtures/replay-inputs"]
+}

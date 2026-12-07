@@ -1,0 +1,2 @@
+# Keep the archived source and generated catalogues byte-identical on checkout.
+* -text

@@ -1,0 +1,14 @@
+{
+  "format": "clash-battle-engine-coverage-v1",
+  "entities": {
+    "1000001": {"levels": "1-18", "sheet": "buildings/1000001.md"},
+    "1000008": {"levels": "1-21", "sheet": "buildings/1000008.md"},
+    "1000009": {"levels": "1-21", "sheet": "buildings/1000009.md"},
+    "1000010": {"levels": "1-19", "sheet": "buildings/1000010.md"},
+    "4000000": {"levels": "1-13", "sheet": "troops/4000000.md"},
+    "4000001": {"levels": "1-14", "sheet": "troops/4000001.md"},
+    "4000003": {"levels": "1-14", "sheet": "troops/4000003.md"},
+    "4000005": {"levels": "1-13", "sheet": "troops/4000005.md"},
+    "4000006": {"levels": "1-12", "sheet": "troops/4000006.md"}
+  }
+}

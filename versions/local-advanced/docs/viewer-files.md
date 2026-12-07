@@ -1,0 +1,16 @@
+# Viewer files and troop modes
+
+On ordinary startup, the Viewer restores the last successfully loaded Village and Composition JSON files. It checks each file independently. If one is missing, malformed, or no longer compatible with Core, the Viewer tries that type's configured default and reports the problem in the Simulation panel. If the default also fails, the Viewer still opens and leaves that input unloaded. Explicit `--village`, `--composition`, `--scenario`, or `--replay` arguments take priority; `--scenario` and `--replay` suppress automatic Village/Composition loading. Smoke runs do not change the remembered selection.
+
+The checked-in [file catalog configuration](../config/viewer-files.json) defines `default_village`, `default_composition`, `village_directories`, and `composition_directories`. Paths are absolute or relative to the configuration file's folder. Each directory can be a local repository checkout. The Viewer recursively scans `.json` files in those folders and lists only files that pass the Core Village or Composition parser. The dropdowns can switch to any compatible file. **Rescan configured folders** reloads the configuration and rescans without restarting. Start with `--files-config PATH` to use another configuration file. Remote Git URLs must first be checked out to a local directory; the Viewer does not fetch them.
+
+The **Browse...** buttons retain the system file picker for JSON files elsewhere on the filesystem. A successfully loaded file is added to the current dropdown and remembered. Invalid files leave the current battle and loaded selection intact. The saved selection is `last-files.json` under the platform's SDL preference directory for organization `Clash Battle Engine` and application `Viewer` (on Windows, normally `%APPDATA%\Clash Battle Engine\Viewer\`). `--selection-file PATH` chooses another persistence file, useful for separate Viewer profiles. The configuration is a project file; the saved selection is private to the user and is not committed to the repository.
+
+The left troop panel has two modes:
+
+- **Composition** uses the loaded Composition JSON's exact source IDs, levels, and remaining counts. Switching back to it preserves those selections and counts; Unlimited deployments do not consume Composition units.
+- **Unlimited** lists every troop and explicit level currently deployable by the scoped Core rules. Each listed type has its own level slider; the selected level is passed to Core. Quantity is unlimited, even when a Composition JSON is loaded. Imported troops without Core combat behavior are excluded because they cannot be deployed without inventing rules.
+
+Switching modes does not reset the current village or battle. Both modes use the same Core troop deployment and combat path. Unlimited deployments carry `ignore_army_limit: 1` in saved replay commands so replay and snapshot restoration reproduce them. If any Unlimited troop was deployed, the final [HP-weighted army ratio](battle-outcome.md) uses all actually deployed troops as its denominator rather than the loaded Composition's capacity.
+
+Pass `--unlimited-troops` when starting the Viewer to open with Unlimited mode already selected. The mode can still be changed immediately in the left panel.

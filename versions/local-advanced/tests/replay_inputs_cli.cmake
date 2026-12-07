@@ -1,0 +1,17 @@
+set(replay "${output}/replay-inputs-canonical.json")
+execute_process(COMMAND "${exe}" replay-inputs "${village}" "${composition}" "${actions}" --save-replay "${replay}"
+  RESULT_VARIABLE inputs_result OUTPUT_VARIABLE inputs_output ERROR_VARIABLE inputs_error)
+if(NOT inputs_result EQUAL 0)
+  message(FATAL_ERROR "three-file replay failed: ${inputs_error}")
+endif()
+execute_process(COMMAND "${exe}" replay "${replay}"
+  RESULT_VARIABLE canonical_result OUTPUT_VARIABLE canonical_output ERROR_VARIABLE canonical_error)
+if(NOT canonical_result EQUAL 0 OR NOT canonical_output STREQUAL inputs_output)
+  message(FATAL_ERROR "canonical replay changed the three-file result: ${canonical_error}")
+endif()
+string(FIND "${inputs_output}" "\"time_ms\":27888" time_found)
+string(FIND "${inputs_output}" "\"source_id\":4000006" wizard_found)
+string(FIND "${inputs_output}" "\"source_id\":1000001,\"level\":1,\"kind\":\"structure\",\"wp_lvl\":0" weapon_index_found)
+if(time_found EQUAL -1 OR wizard_found EQUAL -1 OR weapon_index_found EQUAL -1)
+  message(FATAL_ERROR "Village or Composition did not initialize the simulation")
+endif()

@@ -1,0 +1,31 @@
+{
+  "format": "clash-battle-engine-integration-handoff-v1",
+  "imported_on": "2026-09-23",
+  "apk_version": "18.600.5",
+  "logic_data_version": "18.600.3",
+  "entity_values_archive": "../../../data/game_database-18.600.3.zip",
+  "entity_values_archive_sha256": "c17690c29f843905605d86530bf86a2b94b6fa3afac2b457556574ff6dee85e7",
+  "source_root": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\analysis",
+  "files": [
+    {
+      "name": "cocrl-minimal-integration-guide-18.600.5.md",
+      "source_path": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\analysis\\cocrl-minimal-integration-guide-18.600.5.md",
+      "sha256": "060cfcb135ec8c8f370a3165a3140b95eac2f194d74a11e76be77bbc255b3bb9"
+    },
+    {
+      "name": "cocrl-16ms-integration-contract-18.600.5.md",
+      "source_path": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\analysis\\cocrl-16ms-integration-contract-18.600.5.md",
+      "sha256": "299a87497745631fdc0ac5ebad683085b4327717b80397dad6eb186cbed65e49"
+    },
+    {
+      "name": "combat-behavior-catalogue-checkpoint-2026-09-23.md",
+      "source_path": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\analysis\\combat-behavior-catalogue-checkpoint-2026-09-23.md",
+      "sha256": "9f1527b6a1010596cad3d187f8ff486105a60b75c474b9c2f35a46a7fe3e1f9e"
+    },
+    {
+      "name": "combat-field-coverage-audit-18.600.5.json",
+      "source_path": "C:\\Users\\Utilisateur\\Desktop\\bugcrowd\\clash-of-clans\\analysis\\combat-field-coverage-audit-18.600.5.json",
+      "sha256": "758c68e04f98833189b443776114c451896f23b0412ef46d4c68bf9d04159785"
+    }
+  ]
+}
