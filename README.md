@@ -1,29 +1,33 @@
 # Clash Battle Engine
 
-Run Clash of Clans battle scenarios offline to compare strategies.
+[Lire en français](README.fr.md)
 
-We started with a deterministic C++ simulator. Each new unit or building meant reverse-engineering its rules, implementing them, and checking them against the game. Even a simplified model needed extensive validation, since a small difference in timing or targeting can change the rest of a battle. We archived that implementation. The [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive) preserves the work for anyone who wants to continue it.
+Run Clash of Clans battle scenarios offline to compare strategies. The current prototype reuses the native combat engine and advances battles one tick at a time.
 
-The new approach reuses the game's native combat engine. It advances the same battle logic tick by tick, so we can focus on importing scenarios, speeding up repeated simulations, and building tools to compare or discover strategies.
+## Village Workshop
 
-## Related projects
+The web app loads a village layout from the catalogue or a JSON file, fills in building levels from the selected profile, and accepts a custom army composition. During a replay, it displays scheduled deployments and native building health, then shows stars and destruction in the side panel.
 
-| Project | Access | Role |
-| --- | --- | --- |
-| Clash Battle Engine | Public | Runs battles offline and provides tools for testing strategies. |
-| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports village data in a structured format for use in simulation tools. |
-| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Research and versioned game data. It is the reference for combat mechanics, game data, and file formats across these projects. |
-| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogues public village layouts and their in-game copy links for later reuse in simulations. |
+![Isometric view of a Town Hall 19 replay in the Village Workshop](docs/images/village-workshop-isometric.png)
 
-## Current prototype
+![Top-down view of the same Town Hall 19 replay, showing the tile grid and results](docs/images/village-workshop-top-down.png)
 
-The launcher runs local replays offline with the native combat engine from the Android ARM64 19.32.4 client, which includes Town Hall 19. It returns stars, destruction, and the final tick, and can read building health at a chosen tick. Android 18.600.5 is also supported through its own build profile.
+## Project status
 
-## Run a local replay
+The local prototype runs the Android x86-64 19.32.4 engine in an offline VM, without the game APK or a phone. Resident workers share the same engine interface and maintain independent battle states. The simulation API can load a scenario, advance it to a chosen tick, queue a deployment, read the current state and reset the battle. This supports interactive replays and reinforcement learning experiments. The resident library is kept locally as a `.so`.
 
-Use the Android ARM64 19.32.4 client with its local game data and an existing Frida Gadget connection. Start the client offline with airplane mode on and Wi-Fi off, and forward its Gadget port to `127.0.0.1:27043` over USB. The replay runner checks the game PID and offline state through ADB.
+| Workload | Median request latency | Throughput with 4 workers |
+| --- | ---: | ---: |
+| Reference replay, result only | 3.19 ms | 971 simulations/s |
+| Full Town Hall 19 village, four snapshots | 35.86 ms | 97 simulations/s |
 
-Build the bridge with Android NDK r30 and use a Python environment with the Frida client matching your Gadget (16.5.9 for the verified setup).
+These are warm measurements from a four-vCPU VM. The reference replay spent 1.75 ms in the native engine. The full-village workload had 447 buildings and 49 traps. Exact comparison with the recorded ARM64 outcome covers the reference battle and its no-deployment control.
+
+## Public replay runner
+
+The runner in this repository uses the Android ARM64 19.32.4 client and an existing Frida Gadget connection. Android 18.600.5 has a separate build profile.
+
+Start the client offline with airplane mode on and Wi-Fi off, and forward its Gadget port to `127.0.0.1:27043` over USB. Build the bridge with Android NDK r30 and use a Python environment with the Frida client matching your Gadget (16.5.9 for the verified setup).
 
 ```powershell
 .\tools\clash-replay\build.ps1 -NdkRoot $ndkPath -ClientBuild '19.32.4'
@@ -32,14 +36,19 @@ py tools/clash-replay/inspect_document.py examples/reference-19.32.4/attack.json
   --reference examples/reference-19.32.4/result.json
 ```
 
-Use `--at-tick` followed by a tick number to include a building-health snapshot in the result. The sample adapts the retained 18.600.5 reference's troop deployment ID to 19.32.4. The verified replay matches the earlier score and final tick. Use the build profile that matches the game and replay files.
+Use `--at-tick` to include a building-health snapshot. The build profile must match the game and replay files.
 
-## Custom battles
+## Legacy C++ simulator
 
-The next milestone is a packaged launcher that takes a village layout, an army composition, and deployment orders as editable inputs.
+We started with a deterministic C++ simulator. Each new unit or building required reconstructing, implementing and validating its rules. A small difference in timing or targeting could change the rest of the battle. The [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive) preserves the C++ engine and viewer for anyone who wants to continue that work.
 
-- **Village.** Create a layout or import one from Clash Layout Resolver, with the building levels needed for the simulation.
-- **Army.** Choose troop types, levels, and quantities.
-- **Deployments.** Specify which troops to deploy, where, and when.
+## Related projects
 
-The scenario tools will convert those inputs to the game's native format and verify the layout and army the engine actually loads. With that workflow in place, the focus is on running batches efficiently and comparing strategies across scenarios.
+| Project | Access | Role |
+| --- | --- | --- |
+| Clash Battle Engine | Public | Offline battle experiments and strategy testing. |
+| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports village layouts in a structured format. |
+| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Research and versioned reference data for mechanics, game data and file formats. |
+| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogues public village layouts and in-game copy links. |
+
+This project and its screenshots are unofficial and have no endorsement from Supercell. [Supercell Fan Content Policy](https://supercell.com/en/fan-content-policy/)
