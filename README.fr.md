@@ -1,10 +1,6 @@
-# Clash Battle Engine
-
-[Read in English](README.md)
+# Clash Battle Engine · Atelier de village
 
 Simulez des combats de Clash of Clans hors ligne pour comparer des stratégies. Le prototype actuel réutilise le moteur de combat natif et avance tick par tick.
-
-## Atelier de village
 
 L’application web charge un plan du catalogue ou un fichier JSON, attribue les niveaux des bâtiments selon le profil choisi et accepte une composition personnalisée. Pendant le rejeu, elle affiche les déploiements programmés et les points de vie renvoyés par le moteur, puis les étoiles et le pourcentage de destruction dans le panneau latéral.
 
@@ -54,3 +50,5 @@ Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle trou
 | [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogue les plans de villages publics et les liens permettant de les copier dans le jeu. |
 
 Ce projet et ses captures sont réalisés de manière indépendante, sans affiliation avec Supercell. [Politique de Supercell sur le contenu de fans](https://supercell.com/en/fan-content-policy/)
+
+[EN](README.md) · [FR](README.fr.md)

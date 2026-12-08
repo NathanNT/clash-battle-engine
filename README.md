@@ -1,10 +1,6 @@
-# Clash Battle Engine
-
-[Lire en français](README.fr.md)
+# Clash Battle Engine · Village Workshop
 
 Run Clash of Clans battle scenarios offline to compare strategies. The current prototype reuses the native combat engine and advances battles one tick at a time.
-
-## Village Workshop
 
 The web app loads a village layout from the catalogue or a JSON file, fills in building levels from the selected profile, and accepts a custom army composition. During a replay, it displays scheduled deployments and native building health, then shows stars and destruction in the side panel.
 
@@ -54,3 +50,5 @@ We started with a deterministic C++ simulator. Each new unit or building require
 | [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogues public village layouts and in-game copy links. |
 
 This project and its screenshots are unofficial and have no endorsement from Supercell. [Supercell Fan Content Policy](https://supercell.com/en/fan-content-policy/)
+
+[EN](README.md) · [FR](README.fr.md)
