@@ -13,6 +13,12 @@ is not an exact reproduction of the original game.
 - A playable TH18 practice scene with buildings, troops, walls, traps, and
   documented source provenance.
 
+## Legacy C++ viewer
+
+A captured battle in the advanced C++ viewer shows troops attacking a small village with a Town Hall, cannons, and archer towers. The screenshot was taken 3.584 seconds into the simulation.
+
+![Legacy C++ viewer showing troops attacking seven buildings](docs/images/legacy-cpp-battle.png)
+
 ## Fixed-step timing
 
 The simulator uses a fixed 16 ms step. Existing catalogue durations and combat
@@ -60,9 +66,9 @@ rights holder’s policy before redistributing downloaded Viewer assets.
 
 ## Status
 
-The project is under active TH18-conformity development. It is suitable for
-deterministic simulation and experimentation, but its results should not be
-treated as authoritative results from the original game.
+This branch preserves the deterministic C++ engine and viewer for further
+experimentation. Its combat behavior is an approximation. The [main branch](https://github.com/NathanNT/clash-battle-engine/tree/main) documents
+the current offline replay project.
 
 ## License
 
