@@ -1,4 +1,4 @@
-# Clash Battle Engine · Atelier de village
+# Clash Battle Engine
 
 Simulez des combats de Clash of Clans hors ligne pour comparer des stratégies. Le prototype actuel réutilise le moteur de combat natif et avance tick par tick.
 

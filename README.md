@@ -1,4 +1,4 @@
-# Clash Battle Engine · Village Workshop
+# Clash Battle Engine
 
 Run Clash of Clans battle scenarios offline to compare strategies. The current prototype reuses the native combat engine and advances battles one tick at a time.
 
