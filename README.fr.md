@@ -8,9 +8,11 @@ Simulez des combats de Clash of Clans hors ligne pour comparer des stratégies. 
 
 L’application web charge un plan du catalogue ou un fichier JSON, attribue les niveaux des bâtiments selon le profil choisi et accepte une composition personnalisée. Pendant le rejeu, elle affiche les déploiements programmés et les points de vie renvoyés par le moteur, puis les étoiles et le pourcentage de destruction dans le panneau latéral.
 
-![Vue isométrique d’un rejeu HDV 19 dans l’Atelier de village](docs/images/village-workshop-isometric.png)
+Les deux captures montrent le village HDV 18 Défense nº 1 au départ, avec le résultat du rejeu à droite.
 
-![Vue de haut du même rejeu HDV 19, avec le quadrillage et les résultats](docs/images/village-workshop-top-down.png)
+![Vue isométrique du village initial HDV 18 Défense nº 1](docs/images/village-workshop-isometric.png)
+
+![Vue de haut du village initial HDV 18 Défense nº 1](docs/images/village-workshop-top-down.png)
 
 ## État du projet
 

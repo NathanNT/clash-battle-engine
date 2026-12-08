@@ -8,9 +8,11 @@ Run Clash of Clans battle scenarios offline to compare strategies. The current p
 
 The web app loads a village layout from the catalogue or a JSON file, fills in building levels from the selected profile, and accepts a custom army composition. During a replay, it displays scheduled deployments and native building health, then shows stars and destruction in the side panel.
 
-![Isometric view of a Town Hall 19 replay in the Village Workshop](docs/images/village-workshop-isometric.png)
+Both screenshots show the starting layout of Town Hall 18 Defense #1 alongside the replay score.
 
-![Top-down view of the same Town Hall 19 replay, showing the tile grid and results](docs/images/village-workshop-top-down.png)
+![Isometric view of the starting village for Town Hall 18 Defense #1](docs/images/village-workshop-isometric.png)
+
+![Top-down view of the starting village for Town Hall 18 Defense #1](docs/images/village-workshop-top-down.png)
 
 ## Project status
 
