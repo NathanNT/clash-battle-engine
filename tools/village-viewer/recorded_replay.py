@@ -38,6 +38,11 @@ def integer(value, low, high):
     return value
 
 
+def make_recording(document, score):
+    return {"format": FORMAT, "version": 1, "build": BUILD, "document": document,
+            "result": {key: score[key] for key in SCORE}}
+
+
 def recording_input(value):
     if not isinstance(value, dict):
         raise invalid()

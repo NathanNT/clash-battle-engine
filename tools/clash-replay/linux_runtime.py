@@ -72,7 +72,8 @@ def _docker_runtime(archive, bundle=None):
         options.extend(["--volume", f"{bundle.resolve()}:{DEFAULT_BUNDLE}:ro"])
     linker, worker, *arguments = _arguments(DEFAULT_BUNDLE, DEFAULT_LINKER)
     library_path = f"{DEFAULT_BUNDLE}/lib"
-    if all((PROJECT_WORKER / name).is_file() for name in ("replay-worker", "libclash_sim.so")):
+    prepared = bundle is not None and (bundle / "apk-sha256").is_file()
+    if not prepared and all((PROJECT_WORKER / name).is_file() for name in ("replay-worker", "libclash_sim.so")):
         directory = "/data/local/tmp/clash-playground-worker"
         options.extend(["--volume", f"{PROJECT_WORKER}:{directory}:ro"])
         library_path = f"{directory}:{library_path}"

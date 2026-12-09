@@ -6,6 +6,24 @@ Le pont charge le moteur Clash of Clans Android x86-64 19.32.4. Chaque
 worker garde ses tables en mémoire et exécute un combat à la fois.
 Le serveur web et les intégrations Python utilisent la même interface.
 
+## Premier combat
+
+Utilise Python 3.11 ou plus récent, le NDK Android r30 et
+l’[APK universel compatible](../village-viewer/README.fr.md#lancer-le-mode-complet).
+Sous Linux x86-64 ou WSL2, lance Docker et fournis l’archive système Android.
+
+```sh
+python3 -B tools/clash-replay/verify_reference.py \
+  --apk /chemin/vers/Clash.apk --ndk /chemin/vers/android-ndk-r30 \
+  --resident-runtime /chemin/vers/android-api34-x86_64.tar
+```
+
+Pour une VM Android x86-64 hors ligne, remplace `--resident-runtime` par
+`--android-serial emulator-5554`. Sous Windows, utilise `py -3` et des
+chemins Windows. Le premier lancement compile le pont et le worker dans
+`.tools/game-runtime/`, prépare les tables et vérifie le combat de référence.
+Les lancements suivants réutilisent le cache.
+
 ## Runtime local
 
 L’exécutable `replay-worker` se trouve dans [`bin/android-x86_64/`](bin/android-x86_64/).
@@ -35,9 +53,10 @@ Les anciennes archives du pipeline RL restent compatibles.
   peuvent également être restaurés depuis cette archive.
 
 Les chemins précis sont dans le [contrat des archives](README.md#local-runtime).
-Docker charge le pont du dépôt. Une installation locale de Bionic charge
-le pont et l’exécutable de son bundle. Utilise un bundle compilé depuis
-ce dépôt pour disposer des fonctions actuelles.
+Quand tu fournis un bundle préparé par le démarrage rapide, Docker charge
+son pont et son worker. Pour une archive plus ancienne, Docker peut utiliser un pont et un worker
+compatibles placés dans le dépôt. Utilise un bundle compilé depuis les
+sources actuelles pour disposer des fonctions récentes.
 
 ## Vérifier et piloter le moteur
 
@@ -71,3 +90,5 @@ python3 -B tools/clash-replay/rl_example.py --resident-runtime /chemin/vers/root
 
 Pour recompiler le pont à partir des sources, consulte la
 [commande NDK](README.md#build-the-bridge).
+Les [mesures publiées](../../docs/performance.md) donnent aussi la commande
+pour un bundle et une archive système préparés séparément.

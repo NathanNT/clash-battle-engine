@@ -14,11 +14,12 @@ from time import perf_counter_ns
 
 from clash_sim import ReplayPool
 from linux_runtime import linux_worker_command
-from run_standalone import DOCUMENTS, FIXTURES, SCORE, adb_at, verified_bytes
+from run_standalone import SCORE, adb_at
+from verify_reference import REFERENCE as REFERENCE_DIR
 
 
-REFERENCE = "th19-yeti9-local.json"
-CONTROL = "th19-yeti9-no-actions.json"
+REFERENCE = "reference"
+CONTROL = "no-deployments"
 TICKS = (0, 800, 2500, 3750)
 
 
@@ -39,6 +40,9 @@ def signature(result):
 
 
 def measure(workers, samples, warmup, stress, documents, workload, ticks, bundle, command):
+    reference = json.loads(documents[REFERENCE])
+    deployment = reference["cmd"][0]["c"]
+    expected_score = json.loads((REFERENCE_DIR / "result.json").read_bytes())
     start = perf_counter_ns()
     with ReplayPool(workers, bundle=bundle, worker_command=command) as pool:
         setup_ms = since(start)
@@ -65,14 +69,14 @@ def measure(workers, samples, warmup, stress, documents, workload, ticks, bundle
                 started = perf_counter_ns()
                 session.reset()
                 reset_times.append(since(started))
-                session.step_to(8)
+                session.step_to(deployment["base"]["t"])
                 started = perf_counter_ns()
-                done = session.step_to(3750, (4_000_053, 5_376, 11_520))
+                done = session.step_to(reference["end_tick"], (deployment["d"], deployment["x"], deployment["y"]))
                 step_times.append(since(started))
-                if (done["stars"], done["destruction"]) != (3, 100):
+                if any(done[key] != value for key, value in expected_score.items()):
                     raise RuntimeError("Interactive replay result changed.")
 
-        stress_start = {row["pid"]: row for row in pool.memory()}
+        stress_start = sum(row["cpuNs"] for row in pool.memory())
         start = perf_counter_ns()
         with ThreadPoolExecutor(max_workers=workers) as executor:
             names = [workload[index % len(workload)] for index in range(stress)]
@@ -83,7 +87,7 @@ def measure(workers, samples, warmup, stress, documents, workload, ticks, bundle
         after.sort(key=lambda row: row["pid"])
         if [row["pid"] for row in before] != [row["pid"] for row in after]:
             raise RuntimeError("Worker pool changed during the benchmark.")
-        cpu_ms = sum(row["cpuNs"] - stress_start[row["pid"]]["cpuNs"] for row in after) / 1_000_000
+        cpu_ms = (sum(row["cpuNs"] for row in after) - stress_start) / 1_000_000
         guest = {"abi": "x86_64", "cpus": os.cpu_count()}
         if pool.adb is not None:
             guest = {"abi": adb_at(pool.adb, "shell", "getprop", "ro.product.cpu.abi").stdout.strip(),
@@ -117,12 +121,13 @@ def main():
     args = parser.parse_args()
     if any(not 1 <= count <= 64 for count in args.workers) or min(args.samples, args.warmup, args.stress) < 1:
         parser.error("Choose positive sample counts and 1–64 workers.")
-    if args.resident_runtime and (sys.platform != "linux" or args.bundle):
-        parser.error("--resident-runtime requires Linux and supplies its own bundle.")
+    if args.resident_runtime and sys.platform != "linux":
+        parser.error("--resident-runtime requires Linux.")
     command = linux_worker_command(archive=args.resident_runtime, bundle=args.bundle) if sys.platform == "linux" else None
-    reference = verified_bytes(FIXTURES / REFERENCE, DOCUMENTS[REFERENCE])
-    documents = {REFERENCE: reference, CONTROL: {**json.loads(reference), "cmd": []}}
-    end_tick, workload = TICKS[-1], [REFERENCE, CONTROL]
+    reference = (REFERENCE_DIR / "attack.json").read_bytes()
+    parsed = json.loads(reference)
+    documents = {REFERENCE: reference, CONTROL: {**parsed, "cmd": []}}
+    end_tick, workload = parsed["end_tick"], [REFERENCE, CONTROL]
     if args.document:
         documents["custom"] = args.document.read_bytes()
         end_tick = json.loads(documents["custom"])["end_tick"]

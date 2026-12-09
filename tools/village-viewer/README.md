@@ -26,7 +26,7 @@ Use Python 3.11 or later and the [universal APK 19.32.4 (190032005)](https://www
 99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0
 ```
 
-Provide a matching local `libclash_sim.so` in [the worker directory](../clash-replay/bin/android-x86_64/). The first run uses that bridge and the APK to prepare the local game database and worker bundle. A cached setup can start again without passing `--apk`. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
+Follow the [engine quickstart](../clash-replay/README.md#first-combat) to compile the bridge and prepare the local game database and bundle. If you already built the compatible bridge separately, place it in [the worker directory](../clash-replay/bin/android-x86_64/) and pass `--apk` to prepare the same cache. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
 
 ### Linux x86-64 or WSL2
 
@@ -124,8 +124,9 @@ the language of messages and catalog labels.
 | `POST /api/replay` | Import and replay a native document or a `clash-playground-replay` envelope. |
 
 Pass the same scene selection and `layoutRevision` when starting an attack
-from the catalog. A saved replay envelope can carry expected stars,
-destruction and final tick for comparison. Add these settings to the
+from the catalog. Use `"recording": true` in a planned attack to include
+a replay file with its expected stars, destruction and final tick.
+See the [catalog replay example](../../docs/catalog-replay.md). Add these settings to the
 preview, planned or live request to derive reproducible attacker levels.
 
 ```json

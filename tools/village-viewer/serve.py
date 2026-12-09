@@ -32,8 +32,8 @@ from composition_library import CompositionLibrary
 from defense_profile import ANGLES, HERO_DATA, HERO_FLAG, REPLAY_ROLES, defense_for_replay, fill_defenses, guardians, layout_choice, placement_settings
 from game_version import PROVENANCE as GAME_PROVENANCE
 from local_replay import ReplayUnavailable, build_replay, sync_result
-from recorded_replay import (SCORE as RECORDING_SCORE, recording_input, recording_inventory, recording_orders, recording_ticks,
-                             recording_village, set_recorded_defenses)
+from recorded_replay import (SCORE as RECORDING_SCORE, make_recording, recording_input, recording_inventory,
+                             recording_orders, recording_ticks, recording_village, set_recorded_defenses)
 from replay_view import ReplayView
 from supercharge import supercharge_hitpoint_bonus
 from troop_progression import apply_army_progression, apply_troop_progression
@@ -776,6 +776,8 @@ class Viewer(BaseHTTPRequestHandler):
                                    "pending": sorted(roles - REPLAY_ROLES), "seed": scene["defenseSeed"]}
         if "battleModifier" in document:
             response["battleModifier"] = req["battleModifier"]
+        if req.get("recording") is True:
+            response["recording"] = make_recording(document, response["result"])
         self.json(response)
 
 

@@ -211,12 +211,18 @@ def validate_jcl(jcl: dict[str, Any]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("resolver_record", type=Path, help="schema-valid resolver JSON from the official process")
-    parser.add_argument("--output", type=Path, required=True, help="output .jcl file")
+    destination = parser.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--output", type=Path, help="output .jcl file")
+    destination.add_argument("--validate-input", action="store_true", help="check the import schema without game data")
     parser.add_argument("--database", type=Path)
     args = parser.parse_args()
+    record = json.loads(args.resolver_record.read_text(encoding="utf-8"))
+    if args.validate_input:
+        _validate(record, RESOLVER_SCHEMA, "resolver record")
+        print(f"Validated layout input: {args.resolver_record.name}")
+        return 0
     if args.output.suffix.lower() != ".jcl":
         parser.error("--output must end in .jcl")
-    record = json.loads(args.resolver_record.read_text(encoding="utf-8"))
     jcl = build_jcl(record, args.database or database_for_record(record))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(jcl, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")

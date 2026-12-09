@@ -12,6 +12,7 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from run_standalone import DATA, LIBRARIES, ROOT, verified_bytes, write_engine_assets
+from clash_sim import build_worker
 
 GAME_TOOLS = ROOT / "tools/game-data"
 WORKER = Path(__file__).resolve().parent / "bin/android-x86_64"
@@ -55,7 +56,7 @@ def prepare_database(stage):
     build(raw, mapping, stage / "game_database")
 
 
-def prepare_bundle(apk, stage, bundle):
+def prepare_bundle(apk, stage, bundle, *, ndk=None):
     lib = bundle / "lib"
     lib.mkdir(parents=True)
     for name, expected in LIBRARIES.items():
@@ -63,10 +64,13 @@ def prepare_bundle(apk, stage, bundle):
         if hashlib.sha256(data).hexdigest() != expected:
             raise ValueError(f"Unexpected Android library: {name}")
         (lib / name).write_bytes(data)
-    checksums = dict(line.split()[::-1] for line in (WORKER / "SHA256SUMS").read_text().splitlines())
-    (lib / "libclash_sim.so").write_bytes(verified_bytes(WORKER / "libclash_sim.so", checksums["libclash_sim.so"]))
     worker = bundle / "replay-worker"
-    worker.write_bytes(verified_bytes(WORKER / "replay-worker", checksums["replay-worker"]))
+    if ndk is not None:
+        build_worker(bundle, ndk=ndk, library_dir=lib)
+    else:
+        checksums = dict(line.split()[::-1] for line in (WORKER / "SHA256SUMS").read_text().splitlines())
+        (lib / "libclash_sim.so").write_bytes(verified_bytes(WORKER / "libclash_sim.so", checksums["libclash_sim.so"]))
+        worker.write_bytes(verified_bytes(WORKER / "replay-worker", checksums["replay-worker"]))
     worker.chmod(0o755)
     _, effects = inspect_index(stage / "assets/logic/effects_logic.scindex", {}, set())
     raw = stage / "raw_csv"
@@ -82,7 +86,7 @@ def ready_bundle(bundle):
                     ("replay-worker", "lib/libclash_sim.so", "lib/libg.so", "assets/logic/buildings.csv")))
 
 
-def prepare(apk_path, *, bundle=DEFAULT_BUNDLE):
+def prepare(apk_path, *, bundle=DEFAULT_BUNDLE, ndk=None):
     if matching_database(DATA) and ready_bundle(bundle):
         return bundle
     if DATA.exists() and not matching_database(DATA):
@@ -105,7 +109,7 @@ def prepare(apk_path, *, bundle=DEFAULT_BUNDLE):
                     PROVENANCE["content_version"], PROVENANCE["fingerprint_sha"]):
                 raise ValueError("APK content fingerprint differs from the supported game data.")
             if not ready_bundle(bundle):
-                prepare_bundle(apk, data_stage, bundle_stage)
+                prepare_bundle(apk, data_stage, bundle_stage, ndk=ndk)
         if not matching_database(DATA):
             prepare_database(data_stage)
             DATA.parent.mkdir(parents=True, exist_ok=True)
@@ -121,9 +125,10 @@ def prepare(apk_path, *, bundle=DEFAULT_BUNDLE):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", required=True, type=Path)
+    parser.add_argument("--ndk", type=Path, help="compile the worker and bridge locally with Android NDK r30")
     args = parser.parse_args()
     try:
-        path = prepare(args.apk)
+        path = prepare(args.apk, ndk=args.ndk)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Could not prepare the game runtime: {error}\n")
     print(f"Game data and worker bundle ready at {path}")

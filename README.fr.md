@@ -14,14 +14,14 @@ Explore un village d’exemple dans le navigateur avec Python 3.11 ou plus réce
 python3 tools/village-viewer/preview.py
 ```
 
-Pour jouer un combat, fournis l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/) et une copie locale compatible du pont `libclash_sim.so`. Le lanceur vérifie les fichiers et prépare le moteur et les tables localement. Le Playground récupère le [catalogue public Clash Layout DB](https://github.com/NathanNT/clash-layout-db) et met les fichiers en cache par HDV.
+Suis le [démarrage rapide du moteur](tools/clash-replay/README.fr.md#premier-combat). Il compile le pont localement avec le NDK Android r30, prépare les données depuis l’APK compatible et vérifie un combat de référence. Lance ensuite l’interface avec le runtime préparé.
 
 ```sh
 # Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
-bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --resident-runtime /chemin/vers/android-api34-x86_64.tar
+bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/android-api34-x86_64.tar
 
 # Exécuter le moteur dans une VM Android x86-64 hors ligne via ADB
-bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --android-serial emulator-5554
+bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
 Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le [guide de Clash Playground](tools/village-viewer/README.fr.md#lancer-le-mode-complet) explique comment exporter l’environnement Linux, lancer l’application depuis Windows et mettre le catalogue en cache pour jouer hors ligne.
@@ -31,6 +31,8 @@ Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le [guide de Clash Pla
 Le worker charge le moteur natif une fois et avance chaque combat tick par tick. Les modes direct et planifié partagent la même simulation. Tu peux exporter un combat terminé pour retrouver son village et rejouer ses ordres. Les interfaces Python et C pilotent aussi des simulations par lots, l’avancement pas à pas et la collecte d’état pour la recherche de stratégies. [Guide du moteur résident](tools/clash-replay/README.fr.md)
 
 Le dépôt contient les sources du pont et l’exécutable du worker. Le mode complet utilise des copies locales de `libclash_sim.so` et de `libg.so`, les bibliothèques Android et les données de jeu correspondantes.
+
+L’[exemple de rejeu](docs/catalog-replay.md) part d’un layout du catalogue, lance le combat par API et produit un fichier à ouvrir dans le Playground. Les [benchmarks reproductibles](docs/performance.md) indiquent le temps de démarrage, la latence à chaud, le débit et la mémoire des workers.
 
 ## Projets liés
 

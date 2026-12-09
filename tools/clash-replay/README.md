@@ -7,6 +7,28 @@ library in local resident workers. Each worker loads its tables once and
 holds one battle context at a time. The web application and Python clients
 use the same workers.
 
+## First combat
+
+Use Python 3.11 or later, Android NDK r30 and the
+[supported universal APK](../village-viewer/README.md#start-the-full-application).
+For Linux x86-64 or WSL2, supply the local Android userland archive and
+start Docker. See [how to export the userland](../village-viewer/README.md#linux-x86-64-or-wsl2).
+
+```sh
+python3 -B tools/clash-replay/verify_reference.py \
+  --apk /path/to/Clash.apk --ndk /path/to/android-ndk-r30 \
+  --resident-runtime /path/to/android-api34-x86_64.tar
+```
+
+For an offline Android x86-64 VM, use `--android-serial emulator-5554`
+instead of `--resident-runtime`. On Windows, run the command with
+`py -3` and Windows paths. Set `--adb /path/to/adb` if needed.
+
+The first run compiles the worker and bridge and prepares the game tables
+from the APK. It stores the binaries under `.tools/game-runtime/` and
+checks the reference combat three times, plus a no-deployment control.
+Later runs reuse the prepared files.
+
 ## Local runtime
 
 The checkout ships the worker executable in [`bin/android-x86_64/`](bin/android-x86_64/).
@@ -44,10 +66,10 @@ The previous RL archives are also supported.
 | `extracts/derived/clash-layout-db/data/` | Optional catalog metadata. |
 | `extracts/derived/village-viewer/compositions/` | Optional saved compositions. |
 
-Use the 19.32.4 x86-64 library and matching content. The Docker path mounts
-the bridge and executable from this checkout. With Bionic installed on the
-host, the launcher uses the bridge and executable inside the installed
-bundle. Use a bundle built from this checkout for all current features.
+Use the 19.32.4 x86-64 library and matching content. When supplied a
+prepared bundle, Docker uses its worker and bridge. With legacy archives
+and bundles, Docker can use a compatible worker and bridge from the checkout.
+Use a bundle built from this checkout for all current features.
 The Python process and containers can operate offline once the local assets
 and Python package are installed.
 
@@ -133,5 +155,7 @@ python3 -B tools/clash-replay/rl_example.py --resident-runtime /path/to/rootfs.t
 
 The benchmark checks repeat results while collecting cold setup time,
 resident p50/p95/p99 latency, parallel throughput and memory.
+See the [published measurements](../../docs/performance.md) for the command
+with a separately prepared bundle and Android userland archive.
 The [training example](rl_example.py) runs two native environments and
 computes a reward from building health and stars.

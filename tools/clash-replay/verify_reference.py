@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Verify the checked-in replay against its recorded result on Linux."""
+"""Prepare and verify the checked-in replay on Linux or an offline Android VM."""
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from clash_sim import ReplayPool
 from export_bionic import DEFAULT_BIONIC
 from linux_runtime import linux_worker_command
-from prepare_game import DEFAULT_BUNDLE, ready_bundle
+from prepare_game import DEFAULT_BUNDLE, prepare, ready_bundle
 
 
 REFERENCE = Path(__file__).resolve().parents[2] / "examples/reference-19.32.4"
@@ -20,12 +21,27 @@ def main():
     parser.add_argument("--resident-bundle", type=Path)
     parser.add_argument("--android-serial")
     parser.add_argument("--adb", default="adb")
+    parser.add_argument("--apk", type=Path, help="prepare the local game database and runtime from the supported APK")
+    parser.add_argument("--ndk", type=Path, help="compile the worker and bridge with Android NDK r30 on first setup")
     args = parser.parse_args()
     archive = args.resident_runtime
     bundle = args.resident_bundle
+    if args.android_serial and archive:
+        parser.error("Choose Linux or an Android VM.")
+    if args.ndk and not args.apk:
+        parser.error("--ndk requires --apk.")
+    if args.apk:
+        if not (args.android_serial or archive or DEFAULT_BIONIC.is_file()):
+            parser.error("Supply --resident-runtime for Linux or --android-serial for an offline Android VM.")
+        if args.ndk is not None and not (args.ndk / "source.properties").is_file():
+            parser.error("--ndk must point to an unpacked Android NDK.")
+        try:
+            bundle = prepare(args.apk, bundle=bundle or DEFAULT_BUNDLE, ndk=args.ndk)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            parser.exit(1, f"Could not prepare the game runtime: {error}\n")
+        if not args.android_serial:
+            archive = archive or DEFAULT_BIONIC
     if args.android_serial:
-        if archive:
-            parser.error("Choose Linux or an Android VM.")
         pool = ReplayPool(1, adb=args.adb, bundle=bundle or DEFAULT_BUNDLE, android_serial=args.android_serial)
     else:
         if bundle is None and ready_bundle(DEFAULT_BUNDLE) and (archive or DEFAULT_BIONIC.is_file()):
