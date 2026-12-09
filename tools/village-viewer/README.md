@@ -26,7 +26,7 @@ Use Python 3.11 or later and the [universal APK 19.32.4 (190032005)](https://www
 99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0
 ```
 
-The first run produces the local game database and the Android worker bundle from that APK. A cached setup can start again without passing `--apk`. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
+Provide a matching local `libclash_sim.so` in [the worker directory](../clash-replay/bin/android-x86_64/). The first run uses that bridge and the APK to prepare the local game database and worker bundle. A cached setup can start again without passing `--apk`. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
 
 ### Linux x86-64 or WSL2
 

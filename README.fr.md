@@ -14,7 +14,7 @@ Explore un village d’exemple dans le navigateur avec Python 3.11 ou plus réce
 python3 tools/village-viewer/preview.py
 ```
 
-Pour jouer un combat, fournis l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Le lanceur vérifie son empreinte et prépare le moteur et les tables localement. Le Playground récupère le [catalogue public Clash Layout DB](https://github.com/NathanNT/clash-layout-db) et met les fichiers en cache par HDV.
+Pour jouer un combat, fournis l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/) et une copie locale compatible du pont `libclash_sim.so`. Le lanceur vérifie les fichiers et prépare le moteur et les tables localement. Le Playground récupère le [catalogue public Clash Layout DB](https://github.com/NathanNT/clash-layout-db) et met les fichiers en cache par HDV.
 
 ```sh
 # Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
@@ -30,7 +30,7 @@ Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le [guide de Clash Pla
 
 Le worker charge le moteur natif une fois et avance chaque combat tick par tick. Les modes direct et planifié partagent la même simulation. Tu peux exporter un combat terminé pour retrouver son village et rejouer ses ordres. Les interfaces Python et C pilotent aussi des simulations par lots, l’avancement pas à pas et la collecte d’état pour la recherche de stratégies. [Guide du moteur résident](tools/clash-replay/README.fr.md)
 
-Le dépôt contient le pont original `libclash_sim.so`, son exécutable et leurs sources. Le mode complet utilise une copie locale de `libg.so`, des bibliothèques Android et des données de jeu correspondantes.
+Le dépôt contient les sources du pont et l’exécutable du worker. Le mode complet utilise des copies locales de `libclash_sim.so` et de `libg.so`, les bibliothèques Android et les données de jeu correspondantes.
 
 ## Projets liés
 

@@ -14,7 +14,7 @@ Explore a sample village in the browser with Python 3.11 or later.
 python3 tools/village-viewer/preview.py
 ```
 
-For combat, supply the [universal APK 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). The launcher verifies its hash and builds the game tables and worker bundle locally. The app fetches the public catalog from [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) and caches Town Hall packs as you open them.
+For combat, supply the [universal APK 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/) and a matching local `libclash_sim.so` bridge. The launcher verifies the files and builds the game tables and worker bundle locally. The app fetches the public catalog from [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) and caches Town Hall packs as you open them.
 
 ```sh
 # Linux x86-64 or WSL2 with Docker and a local Android userland archive
@@ -30,7 +30,7 @@ Open [Clash Playground](http://127.0.0.1:8788/). See the [Playground guide](tool
 
 The worker loads the native combat engine once and advances each battle tick by tick. Live and scheduled attacks share the same simulation code. Export a completed attack to inspect the village and replay its commands. The Python and C interfaces also support headless batch runs, stepping and optional state capture for strategy search and reinforcement learning. [Resident engine guide](tools/clash-replay/README.md)
 
-This checkout contains the original bridge `libclash_sim.so`, its worker executable and sources. The full runtime uses a locally supplied copy of `libg.so`, Android libraries and matching game data.
+This checkout contains the bridge sources and worker executable. The full runtime uses a locally supplied `libclash_sim.so`, `libg.so`, Android libraries and matching game data.
 
 ## Related projects
 

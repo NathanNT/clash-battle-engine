@@ -22,7 +22,7 @@ et zoomer. Les liens **EN** et **FR** choisissent la langue.
 
 Utilise Python 3.11 ou plus récent et l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Son empreinte SHA-256 est indiquée dans le [guide anglais](README.md#start-the-full-application).
 
-Le premier lancement prépare les tables et le moteur à partir de l’APK. Les lancements suivants réutilisent ces fichiers. Le Playground télécharge le catalogue public puis charge chaque HDV à la demande. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
+Place une copie locale compatible de `libclash_sim.so` dans le [dossier du worker](../clash-replay/bin/android-x86_64/). Le premier lancement utilise ce pont et l’APK pour préparer les tables et le moteur. Les lancements suivants réutilisent ces fichiers. Le Playground télécharge le catalogue public puis charge chaque HDV à la demande. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
 
 ### Linux x86-64 ou WSL2
 

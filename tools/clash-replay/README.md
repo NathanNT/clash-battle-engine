@@ -9,9 +9,10 @@ use the same workers.
 
 ## Local runtime
 
-The checkout ships the bridge and worker in
-[`bin/android-x86_64/`](bin/android-x86_64/). The [Playground launcher](../village-viewer/README.md#start-the-full-application)
-can build the runtime and game tables from the pinned universal APK. Python clients can prepare the same files directly.
+The checkout ships the worker executable in [`bin/android-x86_64/`](bin/android-x86_64/).
+Place a matching local copy of `libclash_sim.so` in the same directory.
+The [Playground launcher](../village-viewer/README.md#start-the-full-application)
+uses that bridge and the pinned universal APK to prepare the runtime and game tables.
 
 ```sh
 python3 tools/clash-replay/prepare_game.py --apk /path/to/Clash.apk

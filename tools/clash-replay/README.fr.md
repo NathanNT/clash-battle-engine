@@ -8,9 +8,10 @@ Le serveur web et les intégrations Python utilisent la même interface.
 
 ## Runtime local
 
-Le pont `libclash_sim.so` et son exécutable `replay-worker` se trouvent
-dans [`bin/android-x86_64/`](bin/android-x86_64/). Le [lanceur](../village-viewer/README.fr.md#lancer-le-mode-complet)
-prépare les tables et le moteur localement à partir de l’APK universel. Les clients Python peuvent préparer les mêmes fichiers.
+L’exécutable `replay-worker` se trouve dans [`bin/android-x86_64/`](bin/android-x86_64/).
+Place une copie locale compatible de `libclash_sim.so` dans le même dossier.
+Le [lanceur](../village-viewer/README.fr.md#lancer-le-mode-complet)
+prépare le moteur à partir de ce pont et de l’APK universel.
 
 ```sh
 python3 tools/clash-replay/prepare_game.py --apk /chemin/vers/Clash.apk
