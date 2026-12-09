@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DERIVED = ROOT / "extracts/derived"
 BUILD = PROVENANCE["apk_version"]
 MAX_AUTOMATIC_UNITS = 60
-TEMPLATE = DERIVED / f"offline-replay-{BUILD}/th19-yeti9-local.json"
+LOCAL_TEMPLATE = DERIVED / f"offline-replay-{BUILD}/th19-yeti9-local.json"
+TEMPLATE = LOCAL_TEMPLATE if LOCAL_TEMPLATE.is_file() else ROOT / f"examples/reference-{BUILD}/attack.json"
 
 
 class ReplayUnavailable(RuntimeError):
@@ -72,6 +73,8 @@ def build_replay(village, scene, composition, orders=None, *, defense=None, libr
     advanced_army = library is not None and isinstance(composition, dict) and composition.get("format_version") == 2
 
     document = json.loads(TEMPLATE.read_bytes())
+    if TEMPLATE != LOCAL_TEMPLATE:
+        document["attacker"]["town_hall_lvl"] = village["village"]["town_hall_level"] - 1
     if army_town_hall is not None:
         if type(army_town_hall) is not int or not 4 <= army_town_hall <= 19:
             raise MessageError("army_progression_invalid")

@@ -1,6 +1,7 @@
 """Adapt saved native replay documents to the visualizer without modifying them."""
 
 import json
+from collections import Counter
 from functools import lru_cache
 
 from armies import DATABASE, troop_entity
@@ -24,6 +25,7 @@ COLLECTIONS = {
 COMMANDS = {PLACE_ATTACKER: "troop", CAST_SPELL: "spell", PLACE_HERO: "hero",
             HERO_ABILITY: "hero_ability", SIEGE_RELEASE: "siege_release", REDEPLOY_RECALL: "recall"}
 HERO_NAMES = {identity: name for name, identity in HERO_DATA.items()}
+LEGACY_HOME_HERO_ALTARS = frozenset({1_000_022, 1_000_025, 1_000_030, 1_000_066})
 
 
 def invalid():
@@ -93,14 +95,18 @@ def recording_village(document):
             index = integer(row.get("lvl", 0), 0, len(definition["rows"]) - 1)
             level = definition["rows"][index]["explicit_level_markers"].get(marker)
             key = f"{table}:{source}"
-            definitions[key] = {"entity": definition}
-            objects.append({
+            placement = {
                 "definition_key": key, "record_index": identity, "kind": kind, "level": level,
                 "level_index": index, "x": integer(row.get("x"), 0, 49), "y": integer(row.get("y"), 0, 49),
                 "data": {"table": table, "global_id": source, "name": definition["identity"]["name"]},
                 "state": {key: row[key] for key in REPLAY_STATE if key in row},
                 "supercharge": integer(row.get("m_currentMiniLevel", -1), -1, 2) + 1,
-            })
+            }
+            # The pinned engine skips old Home Village altars when loading these recordings.
+            if collection == "buildings" and source in LEGACY_HOME_HERO_ALTARS:
+                continue
+            definitions[key] = {"entity": definition}
+            objects.append(placement)
             if collection == "buildings":
                 placed[identity] = identity, source, index
             if source == TOWN_HALL:
@@ -150,17 +156,7 @@ def set_recorded_defenses(scene, town_hall, crafted):
 
 
 def recording_orders(document, groups):
-    attacker = document["attacker"]
-    levels = {}
-    for key in ("unit_upgrades", "spell_upgrades", "hero_upgrade", "sieges_upgrades"):
-        upgrades = attacker.get(key, [])
-        if not isinstance(upgrades, list):
-            raise invalid()
-        for entry in upgrades:
-            if not isinstance(entry, dict):
-                raise invalid()
-            source = integer(entry.get("id"), 1, 2**31 - 1)
-            levels[source] = integer(entry.get("cnt"), 0, 999)
+    levels = recording_upgrades(document["attacker"])
     events = []
     previous_tick = 0
     for command in document["cmd"]:
@@ -201,6 +197,56 @@ def recording_orders(document, groups):
                 event[axis] = integer(payload.get(axis), 0, 50 * TILE_UNITS - 1) / TILE_UNITS
         events.append(event)
     return events
+
+
+def recording_upgrades(attacker):
+    levels = {}
+    for key in ("unit_upgrades", "spell_upgrades", "hero_upgrade", "sieges_upgrades"):
+        upgrades = attacker.get(key, [])
+        if not isinstance(upgrades, list):
+            raise invalid()
+        for entry in upgrades:
+            if not isinstance(entry, dict):
+                raise invalid()
+            source = integer(entry.get("id"), 1, 2**31 - 1)
+            levels[source] = integer(entry.get("cnt"), 0, 999)
+    return levels
+
+
+def recording_inventory(document, orders, groups):
+    """Project the saved attack roster and the events that spend it."""
+    attacker = document["attacker"]
+    levels = recording_upgrades(attacker)
+    roster, slots = [], {}
+    for kind, group in (("troop", "units"), ("hero", "heroes"), ("spell", "spells"), ("siege", "sieges")):
+        if kind == "hero":
+            counts = {source: 1 for source in attacker.get("home_village_hero_line_up", []) if type(source) is int}
+        else:
+            counts = Counter()
+            for row in attacker.get(group, []):
+                if isinstance(row, dict) and type(row.get("id")) is int and type(row.get("cnt")) is int and row["cnt"] > 0:
+                    counts[row["id"]] += row["cnt"]
+        for source, count in counts.items():
+            key = HERO_NAMES.get(source, source)
+            if key not in groups[group]:
+                continue
+            native_level = levels.get(source, 0) + 1
+            visual_level = next((level for level, native in groups[group][key].get("nativeLevels", {}).items()
+                                 if native == native_level), native_level)
+            slots[kind, key] = len(roster)
+            roster.append({"kind": kind, "source_id": key, "level": visual_level, "count": count})
+
+    spends = []
+    remaining = [entry["count"] for entry in roster]
+    for order, command in zip(orders, document["cmd"], strict=True):
+        kind = order.get("kind", "troop")
+        if order.get("status") == "rejected" or (kind in ("troop", "spell") and command["c"].get("a") is True):
+            continue
+        slot = slots.get((kind, order["sourceId"]))
+        if slot is not None and remaining[slot]:
+            remaining[slot] -= 1
+            spends.append([order["tick"], slot])
+    return {"roster": roster, "spends": spends}
 
 
 def recording_ticks(end):

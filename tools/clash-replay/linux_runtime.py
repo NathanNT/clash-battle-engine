@@ -47,7 +47,7 @@ def _installed_runtime(bundle):
                                           bundle / "lib/libg.so", bundle / "lib/libclash_sim.so"))
 
 
-def _docker_runtime(archive):
+def _docker_runtime(archive, bundle=None):
     if not archive.is_file():
         raise SimulationError(f"Linux runtime not found at {archive}. Supply the RL engine’s rootfs.tar archive.")
     docker = shutil.which("docker")
@@ -66,6 +66,10 @@ def _docker_runtime(archive):
             raise SimulationError(f"Could not prepare the Docker runtime. {imported.stderr.strip()}")
     options = [docker, "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges"]
+    if bundle is not None:
+        if not (bundle / "lib/libg.so").is_file() or not (bundle / "assets/logic/buildings.csv").is_file():
+            raise SimulationError(f"Incomplete game bundle at {bundle}.")
+        options.extend(["--volume", f"{bundle.resolve()}:{DEFAULT_BUNDLE}:ro"])
     linker, worker, *arguments = _arguments(DEFAULT_BUNDLE, DEFAULT_LINKER)
     library_path = f"{DEFAULT_BUNDLE}/lib"
     if all((PROJECT_WORKER / name).is_file() for name in ("replay-worker", "libclash_sim.so")):
@@ -81,7 +85,7 @@ def linux_worker_command(*, archive=None, bundle=None):
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "AMD64"):
         raise SimulationError("The resident runtime requires Linux x86-64 or WSL2.")
     if archive is not None:
-        return _docker_runtime(Path(archive).resolve())
+        return _docker_runtime(Path(archive).resolve(), Path(bundle) if bundle is not None else None)
     candidate = Path(bundle or os.environ.get("CLASH_BUNDLE", DEFAULT_BUNDLE))
     if _installed_runtime(candidate):
         return local_worker_command(bundle=candidate)

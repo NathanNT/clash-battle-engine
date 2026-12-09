@@ -14,13 +14,17 @@ Explore un village d’exemple dans le navigateur avec Python 3.11 ou plus réce
 python3 tools/village-viewer/preview.py
 ```
 
-Pour le combat en direct, les attaques planifiées et l’import de rejeux, utilise le runtime local Android x86-64 19.32.4 et les données correspondantes sous Linux ou WSL2. Place `rootfs.tar` et `workspace.tar.gz` dans le même dossier, puis lance la commande suivante.
+Pour jouer un combat, fournis l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Le lanceur vérifie son empreinte et prépare le moteur et les tables localement. Le Playground récupère le [catalogue public Clash Layout DB](https://github.com/NathanNT/clash-layout-db) et met les fichiers en cache par HDV.
 
 ```sh
-bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/rootfs.tar
+# Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
+bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --resident-runtime /chemin/vers/android-api34-x86_64.tar
+
+# Exécuter le moteur dans une VM Android x86-64 hors ligne via ADB
+bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --android-serial emulator-5554
 ```
 
-Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le lanceur prépare la dépendance Python, restaure les données locales et charge le pont fourni dans le runtime. Les prérequis, chemins et erreurs courantes sont détaillés dans le [guide de Clash Playground](tools/village-viewer/README.fr.md).
+Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le [guide de Clash Playground](tools/village-viewer/README.fr.md#lancer-le-mode-complet) explique comment exporter l’environnement Linux, lancer l’application depuis Windows et mettre le catalogue en cache pour jouer hors ligne.
 
 ## Simulation et rejeux
 

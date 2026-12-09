@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 
 from clash_sim import ReplayPool
+from export_bionic import DEFAULT_BIONIC
 from linux_runtime import linux_worker_command
+from prepare_game import DEFAULT_BUNDLE, ready_bundle
 
 
 REFERENCE = Path(__file__).resolve().parents[2] / "examples/reference-19.32.4"
@@ -14,14 +16,25 @@ REFERENCE = Path(__file__).resolve().parents[2] / "examples/reference-19.32.4"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    runtime = parser.add_mutually_exclusive_group()
-    runtime.add_argument("--resident-runtime", type=Path)
-    runtime.add_argument("--resident-bundle", type=Path)
+    parser.add_argument("--resident-runtime", type=Path)
+    parser.add_argument("--resident-bundle", type=Path)
+    parser.add_argument("--android-serial")
+    parser.add_argument("--adb", default="adb")
     args = parser.parse_args()
-    command = linux_worker_command(archive=args.resident_runtime, bundle=args.resident_bundle)
+    archive = args.resident_runtime
+    bundle = args.resident_bundle
+    if args.android_serial:
+        if archive:
+            parser.error("Choose Linux or an Android VM.")
+        pool = ReplayPool(1, adb=args.adb, bundle=bundle or DEFAULT_BUNDLE, android_serial=args.android_serial)
+    else:
+        if bundle is None and ready_bundle(DEFAULT_BUNDLE) and (archive or DEFAULT_BIONIC.is_file()):
+            bundle = DEFAULT_BUNDLE
+            archive = archive or DEFAULT_BIONIC
+        pool = ReplayPool(1, worker_command=linux_worker_command(archive=archive, bundle=bundle))
     document = json.loads((REFERENCE / "attack.json").read_bytes())
     expected = json.loads((REFERENCE / "result.json").read_bytes())
-    with ReplayPool(1, worker_command=command) as pool:
+    with pool:
         for _ in range(3):
             result = pool.run(document)
             actual = {key: result[key] for key in expected}

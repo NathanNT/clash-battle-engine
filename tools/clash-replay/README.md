@@ -10,11 +10,23 @@ use the same workers.
 ## Local runtime
 
 The checkout ships the bridge and worker in
-[`bin/android-x86_64/`](bin/android-x86_64/). For the Docker-backed path,
-supply a local Linux-readable Android root filesystem and a matching viewer
-data archive. See the [Playground launcher](../village-viewer/README.md#start-the-full-application).
+[`bin/android-x86_64/`](bin/android-x86_64/). The [Playground launcher](../village-viewer/README.md#start-the-full-application)
+can build the runtime and game tables from the pinned universal APK. Python clients can prepare the same files directly.
 
-- `rootfs.tar` must provide the Android x86-64 Bionic linker and system
+```sh
+python3 tools/clash-replay/prepare_game.py --apk /path/to/Clash.apk
+python3 tools/clash-replay/verify_reference.py --android-serial emulator-5554
+```
+
+For Linux, use the local Android userland archive described in the launcher guide.
+
+```sh
+python3 tools/clash-replay/verify_reference.py --resident-runtime /path/to/android-api34-x86_64.tar
+```
+
+The previous RL archives are also supported.
+
+- A bundled `rootfs.tar` provides the Android x86-64 Bionic linker and system
   libraries, the matching game library at
   `/data/local/tmp/clash-bundle/lib/libg.so`, its native dependencies
   alongside it and the battle tables under
@@ -38,7 +50,7 @@ bundle. Use a bundle built from this checkout for all current features.
 The Python process and containers can operate offline once the local assets
 and Python package are installed.
 
-## Verify the runtime
+## Verify the archived runtime
 
 ```sh
 python3 -B tools/clash-replay/verify_reference.py --resident-runtime /path/to/rootfs.tar

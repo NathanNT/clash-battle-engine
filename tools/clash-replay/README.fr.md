@@ -9,9 +9,21 @@ Le serveur web et les intégrations Python utilisent la même interface.
 ## Runtime local
 
 Le pont `libclash_sim.so` et son exécutable `replay-worker` se trouvent
-dans [`bin/android-x86_64/`](bin/android-x86_64/). Le [lanceur
-Linux](../village-viewer/README.fr.md#lancer-le-mode-complet) utilise
-deux archives locales.
+dans [`bin/android-x86_64/`](bin/android-x86_64/). Le [lanceur](../village-viewer/README.fr.md#lancer-le-mode-complet)
+prépare les tables et le moteur localement à partir de l’APK universel. Les clients Python peuvent préparer les mêmes fichiers.
+
+```sh
+python3 tools/clash-replay/prepare_game.py --apk /chemin/vers/Clash.apk
+python3 tools/clash-replay/verify_reference.py --android-serial emulator-5554
+```
+
+Sous Linux, utilise l’archive système Android locale décrite dans le guide du lanceur.
+
+```sh
+python3 tools/clash-replay/verify_reference.py --resident-runtime /chemin/vers/android-api34-x86_64.tar
+```
+
+Les anciennes archives du pipeline RL restent compatibles.
 
 - `rootfs.tar` fournit Bionic, les bibliothèques système et la
   bibliothèque de jeu x86-64 19.32.4, avec ses dépendances et ses tables.

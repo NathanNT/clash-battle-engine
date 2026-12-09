@@ -32,4 +32,4 @@ if ! "$python" -c 'import jsonschema' 2>/dev/null; then
     fi
 fi
 
-exec "$python" -B "$here/serve.py" --resident-backend linux --resident-workers 2 "$@"
+exec "$python" -B "$here/serve.py" --resident-workers 2 --public-layouts "$@"

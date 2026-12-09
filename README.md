@@ -14,13 +14,17 @@ Explore a sample village in the browser with Python 3.11 or later.
 python3 tools/village-viewer/preview.py
 ```
 
-For live battles, scheduled attacks and replay import, use the local Android x86-64 19.32.4 runtime and matching data on Linux or WSL2. Put `rootfs.tar` and `workspace.tar.gz` in the same directory and run the launcher.
+For combat, supply the [universal APK 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). The launcher verifies its hash and builds the game tables and worker bundle locally. The app fetches the public catalog from [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) and caches Town Hall packs as you open them.
 
 ```sh
-bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/rootfs.tar
+# Linux x86-64 or WSL2 with Docker and a local Android userland archive
+bash tools/village-viewer/run_linux.sh --apk /path/to/Clash.apk --resident-runtime /path/to/android-api34-x86_64.tar
+
+# Run the worker in an offline Android x86-64 VM through ADB
+bash tools/village-viewer/run_linux.sh --apk /path/to/Clash.apk --android-serial emulator-5554
 ```
 
-Open [Clash Playground](http://127.0.0.1:8788/). The launcher prepares the Python dependency, restores the local data and loads the bundled bridge into the runtime. See the [Playground guide](tools/village-viewer/README.md) for requirements, alternate paths and troubleshooting.
+Open [Clash Playground](http://127.0.0.1:8788/). See the [Playground guide](tools/village-viewer/README.md#start-the-full-application) for exporting the Linux userland, starting from a Windows host and playing offline after caching the catalog.
 
 ## Simulation and replays
 

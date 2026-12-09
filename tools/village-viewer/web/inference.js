@@ -41,6 +41,9 @@ const linkSubmit = document.getElementById("import-army-link");
 const finalResult = document.getElementById("show-final-result");
 const status = document.getElementById("inference-status");
 const progress = document.getElementById("replay-progress");
+const replayReserve = document.getElementById("replay-reserve");
+const reserveUnits = document.getElementById("replay-reserve-units");
+const reserveCount = document.getElementById("replay-reserve-count");
 const clock = document.getElementById("replay-clock");
 const time = document.getElementById("replay-time");
 const deployment = document.getElementById("replay-deployment");
@@ -58,7 +61,13 @@ const defenseLayer = document.getElementById("replay-layer-defenses");
 const liveDefenseOption = document.getElementById("live-defense-option");
 const liveDefenseToggle = document.getElementById("live-defenses");
 const layerCount = document.getElementById("replay-layer-count");
-const speedField = document.getElementById("replay-speed-value");
+const replayRate = document.getElementById("replay-rate");
+const replaySpeeds = [...replayRate.querySelectorAll("[data-replay-speed]")];
+const replayCustomSpeed = document.getElementById("replay-custom-speed");
+const replayCustomEntry = document.getElementById("replay-custom-entry");
+const replaySpeedInput = document.getElementById("replay-speed-value");
+const replayRateError = document.getElementById("replay-rate-error");
+let replaySpeed = 1;
 const fpsField = document.getElementById("replay-fps");
 const instantField = document.getElementById("replay-instant");
 const restore = document.getElementById("restore-village");
@@ -184,22 +193,68 @@ function showStatus(text, error = false) {
 }
 
 function displaySettings() {
-  const speed = speedField.valueAsNumber;
   const fps = fpsField.valueAsNumber;
-  return { speed: speed >= .1 && speed <= 100 ? speed : 1,
+  return { speed: replaySpeed,
     fps: Number.isInteger(fps) && fps >= 5 && fps <= 60 ? fps : 30,
     instant: instantField.checked };
 }
 
 const settingsKey = "atelier-village-replay-display-v1";
 
+function parseMultiplier(input) {
+  const parsed = /^(?:[×x]\s*)?([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?)$/i.exec(input.trim());
+  return parsed ? Number(parsed[1].replace(",", ".")) : undefined;
+}
+
+const validReplaySpeed = value => value >= .1 && value <= 100;
+
+function updateReplayRate() {
+  replayRate.hidden = !engineReady || instantField.checked ||
+    (mode.value === "live" && !activePlayback && !importedReplay && replayReserve.hidden);
+  let custom = true;
+  for (const button of replaySpeeds) {
+    const selected = Number(button.dataset.replaySpeed) === replaySpeed;
+    button.setAttribute("aria-pressed", String(selected));
+    if (selected) custom = false;
+  }
+  replayCustomSpeed.setAttribute("aria-pressed", String(custom));
+  replayCustomSpeed.textContent = custom ? `×${displayedMultiplier.format(replaySpeed)}` : t("replay_custom_speed");
+  replayCustomSpeed.setAttribute("aria-label", custom ? `${t("live_custom_multiplier")} ${replayCustomSpeed.textContent}` : t("live_custom_multiplier"));
+}
+
+function showReplaySpeedInput(visible) {
+  replayCustomEntry.hidden = !visible;
+  replayCustomSpeed.hidden = visible;
+  replayRateError.textContent = "";
+  replaySpeedInput.removeAttribute("aria-invalid");
+  if (visible) {
+    replaySpeedInput.value = String(replaySpeed).replace(".", locale === "fr-FR" ? "," : ".");
+    replaySpeedInput.focus();
+    replaySpeedInput.select();
+  }
+}
+
+function commitReplaySpeed(refocus = false) {
+  if (replayCustomEntry.hidden) return;
+  const speed = parseMultiplier(replaySpeedInput.value);
+  if (!validReplaySpeed(speed)) {
+    replayRateError.textContent = t("replay_invalid_speed");
+    replaySpeedInput.setAttribute("aria-invalid", "true");
+    return;
+  }
+  replaySpeed = speed;
+  showReplaySpeedInput(false);
+  updateDisplaySettings();
+  if (refocus) replayCustomSpeed.focus();
+}
+
 function updateDisplaySettings() {
   const enabled = layers.filter(layer => layer.checked).map(layer => layer.value);
   const activeLayers = layers.filter(layer => layer.checked && !layer.disabled);
   layerCount.value = t("replay_layers_count", { count: activeLayers.length, total: layers.length });
-  speedField.disabled = instantField.checked;
   fpsField.disabled = instantField.checked || !activeLayers.length;
-  if (!speedField.checkValidity() || !fpsField.checkValidity()) return;
+  updateReplayRate();
+  if (!fpsField.checkValidity()) return;
   const playback = displaySettings();
   try { localStorage.setItem(settingsKey, JSON.stringify({ ...playback, layers: enabled })); } catch {}
   activePlayback?.update(playback);
@@ -208,13 +263,30 @@ function updateDisplaySettings() {
 try {
   const saved = JSON.parse(localStorage.getItem(settingsKey));
   if (Array.isArray(saved?.layers)) for (const layer of layers) layer.checked = saved.layers.includes(layer.value);
-  if (saved?.speed >= .1 && saved.speed <= 100) speedField.value = saved.speed;
+  if (validReplaySpeed(saved?.speed)) replaySpeed = Number(saved.speed);
   if (Number.isInteger(saved?.fps) && saved.fps >= 5 && saved.fps <= 60) fpsField.value = saved.fps;
   instantField.checked = saved?.instant === true;
 } catch {}
-for (const field of [...layers, speedField, fpsField, instantField]) {
+for (const field of [...layers, fpsField, instantField]) {
   field.addEventListener("change", updateDisplaySettings);
 }
+for (const button of replaySpeeds) button.addEventListener("click", () => {
+  replaySpeed = Number(button.dataset.replaySpeed);
+  showReplaySpeedInput(false);
+  updateDisplaySettings();
+});
+replayCustomSpeed.addEventListener("click", () => showReplaySpeedInput(true));
+replaySpeedInput.addEventListener("blur", () => commitReplaySpeed());
+replaySpeedInput.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    commitReplaySpeed(true);
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    showReplaySpeedInput(false);
+    replayCustomSpeed.focus();
+  }
+});
 updateDisplaySettings();
 
 function mapPlanningAvailable() {
@@ -238,7 +310,7 @@ function currentLiveSpeed() {
 function updateLiveSpeed() {
   const value = currentLiveSpeed();
   const custom = !speedPresets.includes(value);
-  rateControls.hidden = mode.value !== "live" || Boolean(activeReplay);
+  rateControls.hidden = mode.value !== "live" || Boolean(activeReplay || importedReplay) || !replayReserve.hidden;
   const disabled = liveStarting || ratePending || liveControlPending;
   for (const button of rateButtons) {
     button.disabled = disabled;
@@ -288,10 +360,9 @@ async function setLiveSpeed(value) {
 }
 
 async function commitCustomSpeed(fromKeyboard = false) {
-  const parsed = /^(?:[×x]\s*)?([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?)$/i.exec(rateInput.value.trim());
-  const speed = parsed ? Number(parsed[1].replace(",", ".")) : NaN;
+  const speed = parseMultiplier(rateInput.value);
   if (!validLiveSpeed(speed)) {
-    showLiveSpeedError(parsed ? "live_invalid_speed" : "live_speed_invalid_number");
+    showLiveSpeedError(speed === undefined ? "live_speed_invalid_number" : "live_invalid_speed");
     return;
   }
   showCustomSpeed(false);
@@ -306,10 +377,11 @@ function updateLaunch() {
   const locked = playing || liveStarting;
   const reviewing = Boolean(importedReplay);
   const hasRecording = Boolean(liveState?.recordingAvailable);
-  planner.hidden = !ready || interactive;
+  const showingReserve = !replayReserve.hidden;
+  planner.hidden = !ready || interactive || reviewing || showingReserve;
   orderQueue.hidden = planner.hidden || !orders.length;
   armyPicker.hidden = locked;
-  armySection.hidden = reviewing;
+  armySection.hidden = reviewing || showingReserve;
   battleSettings.hidden = locked || reviewing;
   openReplayFile.disabled = !engineReady || locked || Boolean(activeReplay);
   closeReplayFile.hidden = replayFileName.hidden = !reviewing;
@@ -348,6 +420,7 @@ function updateLaunch() {
   action.disabled = Boolean(activeReplay);
   for (const button of orderList.querySelectorAll("button")) button.disabled = Boolean(activeReplay);
   updateLiveSpeed();
+  updateReplayRate();
   updateUnitCards();
   const visible = ready && mapPlanningAvailable() && !activeReplay;
   const selected = deploymentUnits().find(unit => unit.source_id === selectedSource);
@@ -369,6 +442,8 @@ function resetReplay() {
   finalResult.hidden = true;
   finalResult.onclick = null;
   progress.hidden = true;
+  replayReserve.hidden = true;
+  reserveUnits.replaceChildren();
   result.hidden = true;
   updateLaunch();
   showIdleStatus();
@@ -712,32 +787,38 @@ function showComposition(updateSieges = true) {
   units.hidden = !army.length;
   units.replaceChildren(...army.map(unit => {
     const row = document.createElement("li");
+    const loadout = unit.kind === "hero" ? loadoutIcons(heroes.get(unit.source_id)) : null;
     const card = document.createElement("button");
     card.type = "button";
-    card.className = "unit-card";
-    card.dataset.source = unit.source_id;
-    card.dataset.kind = unit.kind;
-    card.setAttribute("aria-pressed", String(selectedSource === unit.source_id));
-    const details = document.createElement("div");
-    details.className = "unit-details";
-    const name = document.createElement("strong");
-    name.textContent = unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id);
-    name.title = name.textContent;
-    const level = document.createElement("span");
-    level.className = "unit-level";
-    level.textContent = t("short_level", { level: unit.level });
-    const count = document.createElement("span");
-    count.className = "unit-count";
-    details.append(name);
-    if (unit.kind !== "recall") details.append(level);
-    const loadout = unit.kind === "hero" ? loadoutIcons(heroes.get(unit.source_id)) : null;
     if (loadout) card.setAttribute("aria-description", [...loadout.children].map(badge => badge.title).join(", "));
-    card.append(unitPortrait(unit, loadout), details, count);
+    buildUnitCard(card, unit, loadout);
     row.append(card);
     return row;
   }));
   updateUnitCards();
   if (updateSieges) updateSiegePicker();
+}
+
+function buildUnitCard(card, unit, loadout) {
+  card.className = "unit-card";
+  card.dataset.source = unit.source_id;
+  card.dataset.kind = unit.kind;
+  const details = document.createElement("div");
+  details.className = "unit-details";
+  const name = document.createElement("strong");
+  name.textContent = unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id);
+  name.title = name.textContent;
+  details.append(name);
+  if (unit.kind !== "recall") {
+    const level = document.createElement("span");
+    level.className = "unit-level";
+    level.textContent = t("short_level", { level: unit.level });
+    details.append(level);
+  }
+  const count = document.createElement("span");
+  count.className = "unit-count";
+  card.append(unitPortrait(unit, loadout), details, count);
+  return count;
 }
 
 function showOrderHint(text, error = false) {
@@ -953,8 +1034,38 @@ function attackInput() {
     armyProgression: troopProgressionSettings() };
 }
 
+function replayReserveTimeline(inventory) {
+  if (!inventory?.roster.length) return () => {};
+  const { roster, spends } = inventory;
+  const remaining = roster.map(unit => unit.count);
+  let total = remaining.reduce((sum, count) => sum + count, 0);
+  let next = 0;
+  const cards = roster.map(unit => {
+    const card = document.createElement("li");
+    const count = buildUnitCard(card, unit);
+    count.textContent = `×${unit.count.toLocaleString(locale)}`;
+    return { card, count };
+  });
+  reserveUnits.replaceChildren(...cards.map(({ card }) => card));
+  reserveCount.value = total.toLocaleString(locale);
+  replayReserve.hidden = false;
+  return tick => {
+    if (!(spends[next]?.[0] <= tick)) return;
+    while (spends[next]?.[0] <= tick) {
+      const [, index] = spends[next++];
+      const { card, count } = cards[index];
+      remaining[index] -= 1;
+      total -= 1;
+      count.textContent = `${remaining[index]}/${roster[index].count}`;
+      card.toggleAttribute("data-spent", remaining[index] === 0);
+    }
+    reserveCount.value = total.toLocaleString(locale);
+  };
+}
+
 function playReplay(replay, responseMs) {
   const { result: score, orderCount } = replay;
+  const updateReserve = replayReserveTimeline(replay.inventory);
   const settings = displaySettings();
   const markerPortraits = new Map();
   const positions = replay.visualization.layers.includes("actors");
@@ -1044,6 +1155,7 @@ function playReplay(replay, responseMs) {
       deployment.textContent = `${order.ordinal}/${orderCount} · ${name}`;
     },
     progress(elapsed, duration) {
+      updateReserve(elapsed / replay.tickMs);
       time.value = elapsed;
       const displayedTime = `${Math.floor(elapsed / 1000)} / ${Math.floor(duration / 1000)} s`;
       if (clock.textContent !== displayedTime) clock.textContent = displayedTime;
@@ -1056,7 +1168,7 @@ function playReplay(replay, responseMs) {
 }
 
 async function requestReplay(path, payload, file) {
-  if (!speedField.reportValidity() || !fpsField.reportValidity()) return;
+  if (!fpsField.reportValidity()) return;
   const started = performance.now();
   clearLiveFrame();
   resetReplay();

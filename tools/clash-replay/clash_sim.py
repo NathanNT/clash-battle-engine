@@ -46,9 +46,9 @@ def encode_document(document: dict | bytes) -> bytes:
     return data
 
 
-def _default_workers(adb):
-    cpuinfo = adb_at(adb, "shell", "cat", "/proc/cpuinfo").stdout
-    available = adb_at(adb, "shell", "cat", "/proc/meminfo").stdout
+def _default_workers(adb, serial):
+    cpuinfo = adb_at(adb, "shell", "cat", "/proc/cpuinfo", serial=serial).stdout
+    available = adb_at(adb, "shell", "cat", "/proc/meminfo", serial=serial).stdout
     cores = len(re.findall(r"^processor\s*:", cpuinfo, re.MULTILINE))
     memory = re.search(r"^MemAvailable:\s*(\d+)", available, re.MULTILINE)
     memory_slots = int(memory[1]) // (192 * 1024) if memory else 1
@@ -277,11 +277,12 @@ class ReplayPool:
     """Share a staged engine across independent worker processes."""
 
     def __init__(self, workers=0, *, adb=DEFAULT_ADB, ndk=DEFAULT_NDK,
-                 libraries=DEFAULT_LIBRARIES, bundle=None, worker_command=None):
+                 libraries=DEFAULT_LIBRARIES, bundle=None, worker_command=None, android_serial=None):
         limit = 64 if worker_command is None else 256
         if type(workers) is not int or not 0 <= workers <= limit:
             raise ValueError(f"Expected 0–{limit} replay workers. Zero selects automatically.")
         self.adb = Path(adb) if worker_command is None else None
+        self.android_serial = android_serial or SERIAL
         self._resources = ExitStack()
         self._idle = Queue()
         self._lifecycle = threading.Lock()
@@ -292,8 +293,11 @@ class ReplayPool:
                 self._command = list(worker_command)
                 self.workers = workers or min(limit, os.cpu_count() or 1)
             else:
-                prepare_guest(self.adb)
-                self.workers = workers or _default_workers(self.adb)
+                if android_serial:
+                    check_guest(self.adb, self.android_serial)
+                else:
+                    prepare_guest(self.adb)
+                self.workers = workers or _default_workers(self.adb, self.android_serial)
                 self._command = self._adb_worker_command(bundle, ndk, libraries)
             with ThreadPoolExecutor(max_workers=min(self.workers, 32)) as executor:
                 futures = [executor.submit(self._new_worker) for _ in range(self.workers)]
@@ -321,14 +325,15 @@ class ReplayPool:
                 verified_bytes(payload / "lib" / name, digest)
             if not (payload / "replay-worker").is_file() or not (payload / "lib/libclash_sim.so").is_file():
                 raise SimulationError("The Android x86-64 bundle is incomplete.")
-        remote = adb_at(self.adb, "shell", "mktemp", "-d", "/data/local/tmp/replay-check-XXXXXX").stdout.strip()
+        serial = self.android_serial
+        remote = adb_at(self.adb, "shell", "mktemp", "-d", "/data/local/tmp/replay-check-XXXXXX", serial=serial).stdout.strip()
         if not re.fullmatch(r"/data/local/tmp/replay-check-[A-Za-z0-9]{6}", remote):
             raise SimulationError("Unexpected VM staging directory.")
-        self._resources.callback(adb_at, self.adb, "shell", "rm", "-r", remote, check=False)
-        adb_at(self.adb, "push", str(payload), remote)
+        self._resources.callback(adb_at, self.adb, "shell", "rm", "-r", remote, check=False, serial=serial)
+        adb_at(self.adb, "push", str(payload), remote, serial=serial, timeout=180)
         staged = f"{remote}/{payload.name}"
-        adb_at(self.adb, "shell", "chmod", "700", f"{staged}/replay-worker")
-        return [str(self.adb), "-s", SERIAL, "shell", "-T", "env", f"LD_LIBRARY_PATH={staged}/lib",
+        adb_at(self.adb, "shell", "chmod", "700", f"{staged}/replay-worker", serial=serial)
+        return [str(self.adb), "-s", serial, "shell", "-T", "env", f"LD_LIBRARY_PATH={staged}/lib",
                 f"{staged}/replay-worker", f"{staged}/lib/libg.so", f"{staged}/assets"]
 
     def _new_worker(self):
@@ -370,7 +375,7 @@ class ReplayPool:
                 raise SimulationError("The worker pool is closed.")
             if worker.broken:
                 if self.adb is not None:
-                    check_guest(self.adb)
+                    check_guest(self.adb, self.android_serial)
                 replacement = self._new_worker()
                 with self._lifecycle:
                     self._workers.discard(worker)

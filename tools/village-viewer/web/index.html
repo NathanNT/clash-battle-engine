@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{lang}}"{{preview_attribute}}>
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,7 +55,7 @@
           <input type="file" id="file-input" accept=".json,.jcl,.cjson,application/json" class="visually-hidden">
         </div>
       </section>
-      <section class="panel-block" id="fill-panel">
+      <section class="panel-block">
         <div class="section-title"><h2>{{fill}}</h2></div>
         <div class="fields">
           <fieldset id="mode-options" class="mode-options">
@@ -211,7 +211,7 @@
         </select>
       </header>
       <div class="inference-setup">
-        <div class="inference-setting-fields">
+        <div class="replay-file-controls">
           <input type="file" id="replay-file" accept=".json,application/json" hidden>
           <button type="button" class="panel-toggle" id="import-replay" disabled>
             <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-import"/></svg>
@@ -220,6 +220,13 @@
           <p class="field-hint" id="replay-file-name" hidden></p>
           <button type="button" class="panel-toggle" id="close-replay-file" hidden>{{close_replay_file}}</button>
         </div>
+        <section class="replay-reserve" id="replay-reserve" hidden>
+          <div class="section-title">
+            <h2 id="replay-reserve-heading">{{replay_reserve}}</h2>
+            <output id="replay-reserve-count" aria-live="off"></output>
+          </div>
+          <ul class="composition-units" id="replay-reserve-units" aria-labelledby="replay-reserve-heading"></ul>
+        </section>
         <section class="inference-army">
           <div class="attack-army-picker" id="attack-army-picker">
             <div class="attack-army-heading">
@@ -323,9 +330,6 @@
               <label class="toggle"><input id="replay-layer-defenses" type="checkbox" value="defenses" checked disabled>{{replay_layer_defenses}}</label>
             </fieldset>
             <div class="replay-rates">
-              <label for="replay-speed-value">{{replay_speed}}
-                <span><input id="replay-speed-value" type="number" min="0.1" max="100" step="any" value="1" required> ×</span>
-              </label>
               <label for="replay-fps" title="{{replay_fps_help}}">{{replay_fps}}
                 <span><input id="replay-fps" type="number" min="5" max="60" step="1" value="30" required> {{fps_unit}}</span>
               </label>
@@ -397,6 +401,20 @@
                 <input id="live-speed-value" type="text" inputmode="decimal" autocomplete="off" aria-label="{{live_custom_multiplier}}" aria-describedby="live-rate-error">
               </div>
             </div>
+          </div>
+        </div>
+        <div class="replay-rate" id="replay-rate" hidden>
+          <p class="field-hint is-error live-rate-error" id="replay-rate-error" role="status"></p>
+          <div class="live-rate-presets replay-rate-presets" role="group" aria-label="{{replay_speed}}">
+            <button type="button" data-replay-speed="0.5" aria-pressed="false">{{replay_half_speed}}</button>
+            <button type="button" data-replay-speed="1" aria-pressed="true">×1</button>
+            <button type="button" data-replay-speed="2" aria-pressed="false">×2</button>
+            <button type="button" data-replay-speed="4" aria-pressed="false">×4</button>
+            <button type="button" id="replay-custom-speed" aria-pressed="false">{{replay_custom_speed}}</button>
+            <label class="live-custom-entry" id="replay-custom-entry" hidden>
+              <span aria-hidden="true">×</span>
+              <input id="replay-speed-value" type="text" inputmode="decimal" autocomplete="off" aria-label="{{live_custom_multiplier}}" aria-describedby="replay-rate-error">
+            </label>
           </div>
         </div>
         <div class="replay-progress" id="replay-progress" hidden>

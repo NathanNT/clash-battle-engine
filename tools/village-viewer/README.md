@@ -20,44 +20,56 @@ language. On Windows, use `py -3` in place of `python3`.
 
 ## Start the full application
 
-Use Linux x86-64 or WSL2, Python 3.11 or later, and a compatible
-**Clash of Clans 19.32.4 Android x86-64** runtime. With a local
-`rootfs.tar` and its matching `workspace.tar.gz`, run the Docker-backed launcher.
+Use Python 3.11 or later and the [universal APK 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/), with the following SHA-256.
 
-```sh
-bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/rootfs.tar
+```text
+99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0
 ```
 
-The launcher installs `jsonschema` in a checkout-local virtual environment
-if needed. It imports the runtime into Docker once, restores the required
-data under `extracts/derived/`, then starts two native workers and the
-web server on loopback. The worker containers have networking disabled.
-Open [localhost:8788](http://127.0.0.1:8788/).
+The first run produces the local game database and the Android worker bundle from that APK. A cached setup can start again without passing `--apk`. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
+
+### Linux x86-64 or WSL2
+
+Install Docker and start its daemon. With an already exported Android 14 x86-64 Bionic archive, run the launcher from the checkout.
+
+```sh
+bash tools/village-viewer/run_linux.sh --apk /path/to/Clash.apk --resident-runtime /path/to/android-api34-x86_64.tar
+```
+
+To create the archive once, boot an Android 14 (API 34) Google APIs x86-64 userdebug emulator. Enable airplane mode in the VM and keep Wi-Fi off. Use `adb devices` to identify its serial. The exporter reads the system libraries from that VM through its standard `su 0` shell. The default destination is `.tools/game-runtime/android-api34-x86_64.tar`, which the launcher discovers automatically. Subsequent Linux launches can run with the VM shut down.
+
+```sh
+python3 tools/clash-replay/export_bionic.py --android-serial emulator-5554
+bash tools/village-viewer/run_linux.sh --apk /path/to/Clash.apk
+```
+
+### Android x86-64 VM
+
+Keep the same VM offline with Wi-Fi off. The host serves the web application and sends battle inputs to its worker over ADB.
+
+```sh
+bash tools/village-viewer/run_linux.sh --apk /path/to/Clash.apk --android-serial emulator-5554
+```
+
+From Windows or another compatible host with Python and Android platform tools, run the equivalent commands from the checkout.
+
+```sh
+python -m pip install jsonschema==4.25.1
+python tools/village-viewer/serve.py --apk /path/to/Clash.apk --android-serial emulator-5554
+```
 
 | Option | Use |
 | --- | --- |
-| `--resident-data /path/to/workspace.tar.gz` | Select the data archive explicitly. The launcher normally looks next to the runtime. |
-| `--port 8789` | Choose another port if one is in use. |
-| `--resident-workers 4` | Set the size of the worker pool. A live attack reserves one worker. |
-| `--layouts /path/to/layouts` | Load an additional or replacement folder of resolved OpenLayout files. |
-| `--army-library /path/to/armies` | Read and save editable armies in another directory. |
-| `--sprite-archive /path/to/assets` | Load local viewer artwork. |
-| `--rendered-sprites /path/to/renders` | Prefer local renders organized by asset container and export name. |
+| `--prefetch-layouts` | Cache all resolved Town Hall packs at startup. |
+| `--offline-layouts` | Use the downloaded index and packs without network access. |
+| `--no-public-layouts` and `--layouts` | Select a local layout directory. |
+| `--port 8789` | Choose a different browser port. |
+| `--resident-workers 4` | Select the size of the worker pool. A live attack reserves one worker. |
+| `--replay-adb /path/to/adb` | Use an explicit ADB executable for the VM. |
+| `--sprite-archive` and `--rendered-sprites` | Supply local sprites. The renderer uses shapes where sprites are unavailable. |
+| `--resident-data` | Restore data from an existing compatible RL workspace archive. |
 
-`CLASH_PLAYGROUND_PYTHON` selects an existing environment. With Bionic
-already installed on Linux and the data already restored, the launcher can
-start without Docker. Pass `--resident-bundle /path/to/bundle` when the
-installed runtime uses a nondefault bundle directory. The [runtime
-contract](../clash-replay/README.md#local-runtime) lists the required files.
-On WSL2, a checkout in the Linux home directory speeds up the first restore
-of the large layout and game-data catalog.
-
-The full mode needs game files supplied locally. A release or search index
-snapshot from another game version is incompatible with the pinned worker.
-If Docker cannot start, confirm the daemon is running and accessible to the
-current user. If game data are missing, check the archive and entry paths.
-Without matching local artwork, the map uses geometric markers. The root
-README screenshots show the full application with local artwork.
+The launcher can also reuse an existing Bionic installation or the previous `rootfs.tar` and `workspace.tar.gz` pair. See the [runtime guide](../clash-replay/README.md#local-runtime) for the layouts of those files and the reference replay check.
 
 ## Set up an attack
 

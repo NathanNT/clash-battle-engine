@@ -8,6 +8,7 @@ import csv
 import hashlib
 import json
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -30,8 +31,8 @@ from battle_modifiers import battle_modifiers
 from composition_library import CompositionLibrary
 from defense_profile import ANGLES, HERO_DATA, HERO_FLAG, REPLAY_ROLES, defense_for_replay, fill_defenses, guardians, layout_choice, placement_settings
 from game_version import PROVENANCE as GAME_PROVENANCE
-from local_replay import TEMPLATE, ReplayUnavailable, build_replay, sync_result
-from recorded_replay import (SCORE as RECORDING_SCORE, recording_input, recording_orders, recording_ticks,
+from local_replay import ReplayUnavailable, build_replay, sync_result
+from recorded_replay import (SCORE as RECORDING_SCORE, recording_input, recording_inventory, recording_orders, recording_ticks,
                              recording_village, set_recorded_defenses)
 from replay_view import ReplayView
 from supercharge import supercharge_hitpoint_bonus
@@ -39,6 +40,9 @@ from troop_progression import apply_army_progression, apply_troop_progression
 sys.path.insert(0, str(ROOT / "tools/clash-replay"))
 from clash_sim import DEFAULT_ADB, ReplayPool, SimulationError
 from linux_runtime import DEFAULT_RUNTIME, linux_worker_command, restore_viewer_data
+from export_bionic import DEFAULT_BIONIC
+from prepare_game import DEFAULT_BUNDLE as PREPARED_BUNDLE, matching_database, prepare, ready_bundle
+from public_layouts import PublicLayouts
 from live_battle import LiveBattles, LiveOrders, live_speed
 
 DERIVED = ROOT / "extracts/derived"
@@ -48,7 +52,7 @@ BENCHMARK = DERIVED / "layout-resolution-benchmark-30"
 WEB = HERE / "web"
 REFERENCE_SPRITES = DERIVED / "village-viewer/reference-sprites"
 COMPOSITION_EXAMPLES = ROOT.parent / "cocRL/tests/fixtures/replay-inputs"
-CATEGORIES = {"war", "farm", "defence", "trophy", "hybrid"}
+CATEGORIES = {"war", "farm", "defence", "trophy", "hybrid", "troll"}
 LAYOUT_KEY = re.compile(r"th\d+-[a-zA-Z0-9-]+")
 LIVE_ROUTE = re.compile(r"/api/live/([a-zA-Z0-9_-]{24})/(step|recording|replay)")
 SLUGS = {"town hall": "town-hall", "bob's hut": "bobs-hut", "bob’s hut": "bobs-hut", "siege workshop": "workshop"}
@@ -245,15 +249,17 @@ def layout_metadata():
 
 
 class Layouts:
-    def __init__(self, folder):
+    def __init__(self, folder, public=None):
         self.folder = folder
-        self.metadata = layout_metadata()
+        self.public = public
+        self.public_index = dict(public.metadata()) if public else {}
+        self.metadata = {**self.public_index, **layout_metadata()}
         self.benchmark = list(csv_rows(BENCHMARK / "inputs-compatible.csv"))
         self.names_by_id = {row["layoutId"]: row for row in self.metadata.values()}
 
     def available(self):
-        entries = {}
-        seen = set()
+        entries = {key: (None, info) for key, info in self.public_index.items()}
+        seen = {info["layoutId"] for info in self.public_index.values()}
         for path in sorted(self.folder.glob("th*.json")):
             if not LAYOUT_KEY.fullmatch(path.stem):
                 continue
@@ -275,7 +281,9 @@ class Layouts:
             return None
         if LAYOUT_KEY.fullmatch(key):
             path = self.folder / (key + ".json")
-            return path if path.is_file() else None
+            if path.is_file():
+                return path
+            return self.public.path_for(key) if self.public else None
         if key.startswith("sample-") and (entry := self.available().get(key)):
             return entry[0]
         return None
@@ -427,7 +435,10 @@ def upgrade_options(request):
 
 @lru_cache(maxsize=1)
 def compositions(sprites):
-    examples = []
+    examples = [{"name": "army_starter", "document": {"format_version": 1, "units": [
+        {"source_id": 4_000_000, "level": 1, "count": 12},
+        {"source_id": 4_000_001, "level": 1, "count": 12},
+    ]}}]
     for filename, name in (
         ("composition.json", "army_mixed"),
         ("composition-alt.json", "army_archers_balloon"),
@@ -684,7 +695,9 @@ class Viewer(BaseHTTPRequestHandler):
                                             actor_health="actor-health" in view.layers, **options)
         else:
             native = self.server.replay.run(document, ticks, view=view.fields)
-        return view.result(native, deployments, ticks, placed, end_tick, actor_ticks)
+        response = view.result(native, deployments, ticks, placed, end_tick, actor_ticks)
+        response["inventory"] = recording_inventory(document, deployments, self.server.army_library.groups)
+        return response
 
     def start_live(self, req):
         if not getattr(self.server.replay, "live_available", False):
@@ -787,35 +800,69 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8788)
     parser.add_argument("--layouts", type=Path, default=LAYOUTS)
+    parser.add_argument("--public-layouts", action=argparse.BooleanOptionalAction,
+                        help="Use the public Clash Layout DB snapshot")
+    parser.add_argument("--offline-layouts", action="store_true", help="Use the cached public snapshot without downloading")
+    parser.add_argument("--prefetch-layouts", action="store_true", help="Cache every Town Hall pack before startup")
     parser.add_argument("--army-library", type=Path, default=DERIVED / "village-viewer/compositions")
     parser.add_argument("--sprite-archive", type=Path, default=ROOT.parent / "cocRL/assets")
     parser.add_argument("--rendered-sprites", type=Path, help="version-matched renders in SWF-name/export-name.png folders")
     parser.add_argument("--replay-adb", type=Path, help="ADB executable for the dedicated offline x86-64 VM")
+    parser.add_argument("--apk", type=Path, help="prepare the game engine from the pinned universal APK")
+    parser.add_argument("--android-serial", help="run the engine in this offline Android x86-64 VM")
     parser.add_argument("--resident-workers", type=int, help="resident x86-64 workers (0 selects automatically)")
     parser.add_argument("--resident-backend", choices=("linux", "adb"), help="defaults to Linux on Linux, ADB elsewhere")
     parser.add_argument("--resident-bundle", type=Path, help="reuse a prebuilt x86-64 bundle")
-    parser.add_argument("--resident-runtime", type=Path, help="Linux rootfs.tar from the RL package, run with Docker")
+    parser.add_argument("--resident-runtime", type=Path, help="local Bionic archive or RL rootfs.tar for Docker")
     parser.add_argument("--resident-data", type=Path, help="restore viewer data from the RL workspace.tar.gz")
     args = parser.parse_args()
+    if args.resident_workers is None and (args.apk or args.android_serial):
+        args.resident_workers = 2
     if args.resident_workers is None and (args.resident_backend or args.resident_bundle or args.resident_runtime or args.resident_data):
         parser.error("resident backend, bundle and data options require --resident-workers")
-    backend = args.resident_backend or ("linux" if sys.platform == "linux" and not args.replay_adb else "adb")
-    if args.resident_runtime and (backend != "linux" or args.resident_bundle):
-        parser.error("--resident-runtime uses the Linux backend and already contains a bundle")
-    if args.resident_workers is not None and backend == "linux" and args.replay_adb:
-        parser.error("the Linux backend does not use ADB")
-    if args.resident_data or (args.resident_workers is not None and backend == "linux"
-                              and not (DATABASE.is_dir() and TEMPLATE.is_file())):
+    backend = args.resident_backend or ("adb" if args.android_serial or args.replay_adb or sys.platform != "linux" else "linux")
+    if args.resident_runtime and backend != "linux":
+        parser.error("--resident-runtime uses the Linux backend")
+    if backend == "linux" and (args.replay_adb or args.android_serial):
+        parser.error("ADB options select the Android backend")
+    if args.apk and args.resident_bundle:
+        parser.error("Choose an APK to prepare or a prebuilt bundle")
+    if args.apk:
+        try:
+            args.resident_bundle = prepare(args.apk)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            parser.exit(1, f"Could not prepare the game runtime: {error}\n")
+    elif args.resident_workers is not None and args.resident_bundle is None and ready_bundle(PREPARED_BUNDLE):
+        if backend == "adb" or args.resident_runtime or DEFAULT_BIONIC.is_file():
+            args.resident_bundle = PREPARED_BUNDLE
+    if backend == "linux" and args.resident_bundle == PREPARED_BUNDLE and args.resident_runtime is None:
+        if not DEFAULT_BIONIC.is_file():
+            parser.error("Prepare the Android userland with tools/clash-replay/export_bionic.py or supply --resident-runtime.")
+        args.resident_runtime = DEFAULT_BIONIC
+    if args.resident_data or (args.resident_workers is not None and not args.apk
+                              and not matching_database(DATABASE.parent)):
         archive = args.resident_data or (args.resident_runtime or DEFAULT_RUNTIME).with_name("workspace.tar.gz")
+        if not archive.is_file() and not args.resident_data:
+            parser.error("Provide the universal game APK with --apk to prepare local combat data.")
         try:
             restore_viewer_data(archive)
-            if not (DATABASE.is_dir() and TEMPLATE.is_file()):
-                raise SimulationError("The archive does not contain the expected game database and replay template.")
+            if not matching_database(DATABASE.parent):
+                raise SimulationError("The archive does not contain the supported game database.")
         except (OSError, ValueError, SimulationError) as error:
             parser.exit(1, f"Could not prepare Clash Playground data: {error}\n")
     with ExitStack() as resources:
         server = resources.enter_context(ViewerServer(("127.0.0.1", args.port), Viewer))
-        server.layouts = Layouts(args.layouts)
+        try:
+            use_public = args.public_layouts
+            if use_public is None:
+                use_public = bool(args.apk or args.android_serial)
+            public = PublicLayouts(offline=args.offline_layouts) if (
+                use_public or args.offline_layouts or args.prefetch_layouts) else None
+            if args.prefetch_layouts:
+                public.preload()
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Could not load Clash Layout DB: {error}\n")
+        server.layouts = Layouts(args.layouts, public)
         server.sprites = Sprites(args.sprite_archive, args.rendered_sprites)
         server.army_library = CompositionLibrary(args.army_library, server.sprites)
         server.replay = None
@@ -825,9 +872,11 @@ def main():
                     worker_command = linux_worker_command(archive=args.resident_runtime, bundle=args.resident_bundle)
                     pool = ReplayPool(args.resident_workers, worker_command=worker_command)
                 else:
-                    pool = ReplayPool(args.resident_workers, adb=args.replay_adb or DEFAULT_ADB, bundle=args.resident_bundle)
+                    adb = args.replay_adb or shutil.which("adb") or DEFAULT_ADB
+                    pool = ReplayPool(args.resident_workers, adb=adb, bundle=args.resident_bundle,
+                                      android_serial=args.android_serial)
                 server.replay = resources.enter_context(pool)
-            except (OSError, ValueError, SimulationError, subprocess.SubprocessError) as error:
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                 parser.exit(1, f"Could not start the simulation engine: {error}\n")
         resources.callback(server.live_battles.close)
         print(f"{tr('en', 'app_title')} — http://127.0.0.1:{server.server_port}", flush=True)

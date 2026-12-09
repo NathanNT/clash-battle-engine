@@ -20,34 +20,43 @@ et zoomer. Les liens **EN** et **FR** choisissent la langue.
 
 ## Lancer le mode complet
 
-Utilise Linux x86-64 ou WSL2, Python 3.11 ou plus récent et le runtime
-**Clash of Clans 19.32.4 Android x86-64**. Place le `rootfs.tar` local et
-son `workspace.tar.gz` dans le même dossier.
+Utilise Python 3.11 ou plus récent et l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Son empreinte SHA-256 est indiquée dans le [guide anglais](README.md#start-the-full-application).
+
+Le premier lancement prépare les tables et le moteur à partir de l’APK. Les lancements suivants réutilisent ces fichiers. Le Playground télécharge le catalogue public puis charge chaque HDV à la demande. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
+
+### Linux x86-64 ou WSL2
+
+Démarre Docker. Si tu as déjà une archive Bionic Android 14 x86-64, passe son chemin au lanceur.
 
 ```sh
-bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/rootfs.tar
+bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --resident-runtime /chemin/vers/android-api34-x86_64.tar
 ```
 
-Le lanceur prépare `jsonschema` si nécessaire, importe le runtime une fois
-dans Docker, restaure les données locales et démarre deux workers. Les
-conteneurs des workers fonctionnent hors réseau. L’application s’ouvre sur
-[localhost:8788](http://127.0.0.1:8788/?lang=fr).
+Pour créer cette archive, démarre une VM Android 14 (API 34) Google APIs x86-64 de type userdebug. Active le mode avion et coupe le Wi-Fi. Repère son identifiant avec `adb devices`. Le script utilise le shell `su 0` de la VM pour lire les bibliothèques système et crée une archive locale que le lanceur retrouve automatiquement. Après l’export, Linux peut exécuter le moteur avec la VM éteinte.
 
-| Option | Usage |
-| --- | --- |
-| `--resident-data` | Choisir le chemin de `workspace.tar.gz`. |
-| `--port` | Choisir un autre port. |
-| `--resident-workers` | Régler le nombre de workers. Le direct en occupe un. |
-| `--layouts` et `--army-library` | Indiquer des dossiers de layouts et de compositions. |
-| `--sprite-archive` et `--rendered-sprites` | Fournir des sprites locaux ou des rendus de référence. |
+```sh
+python3 tools/clash-replay/export_bionic.py --android-serial emulator-5554
+bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk
+```
 
-Lance sur un environnement existant en définissant
-`CLASH_PLAYGROUND_PYTHON`. Si Bionic est déjà installé, tu peux lancer
-le worker directement sous Linux, éventuellement avec `--resident-bundle`.
-Consulte les [fichiers attendus](../clash-replay/README.fr.md#runtime-local).
-Sous WSL2, un clone dans le dossier utilisateur Linux accélère la première
-restauration du catalogue.
-Les captures du README montrent le mode complet avec les sprites locaux.
+### VM Android x86-64
+
+Garde la VM hors ligne. L’application web tourne sur l’hôte et communique avec le moteur via ADB.
+
+```sh
+bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --android-serial emulator-5554
+```
+
+Depuis Windows, avec Python et les outils Android installés, lance les commandes équivalentes dans le dépôt.
+
+```sh
+python -m pip install jsonschema==4.25.1
+python tools/village-viewer/serve.py --apk /chemin/vers/Clash.apk --android-serial emulator-5554
+```
+
+`--prefetch-layouts` télécharge tous les plans résolus. Une fois le cache rempli, `--offline-layouts` permet de démarrer sans connexion. `--resident-workers` règle le nombre de workers et `--port` change le port du navigateur. Les options `--sprite-archive` et `--rendered-sprites` chargent tes sprites locaux. Le rendu utilise des formes pour les bâtiments sans sprite.
+
+Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.gz`. Le [guide du moteur](../clash-replay/README.fr.md#runtime-local) détaille les fichiers attendus.
 
 ## Préparer puis jouer l’attaque
 

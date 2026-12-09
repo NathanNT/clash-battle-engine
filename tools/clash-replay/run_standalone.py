@@ -50,6 +50,15 @@ def stage_assets(destination: Path) -> None:
     manifest = json.loads(verified_bytes(
         raw / "manifest.json", "3f61b1baaab6658cae8363ebaea886aa82d421eb69b788b0c2a96757a0b58c2f",
     ))
+    index = verified_bytes(
+        DATA / "scindex-records.jsonl",
+        "169b2c3bfda54cc45e287adbd783ff5c9086bf6a72723ead86b002cf2f16d8d5",
+    )
+    records = (json.loads(line) for line in index.splitlines() if b"effects_logic.scindex" in line)
+    write_engine_assets(destination, raw, manifest, records)
+
+
+def write_engine_assets(destination, raw, manifest, records):
     for folder in ("logic", "csv"):
         (destination / folder).mkdir(parents=True, exist_ok=True)
     for entry in manifest["files"]:
@@ -57,17 +66,8 @@ def stage_assets(destination: Path) -> None:
         folder = "logic" if entry["group"] == "logic" else "csv"
         (destination / folder / original.name).write_bytes(verified_bytes(raw / original, entry["sha256"]))
 
-    index = verified_bytes(
-        DATA / "scindex-records.jsonl",
-        "169b2c3bfda54cc45e287adbd783ff5c9086bf6a72723ead86b002cf2f16d8d5",
-    )
-    effects = {}
-    for line in index.splitlines():
-        if b"effects_logic.scindex" in line:
-            row = json.loads(line)
-            if row["group"] == "logic-effect-data" and row.get("name"):
-                identity = int.from_bytes(uuid.UUID(row["key_uuid"]).bytes[:4], "little")
-                effects[identity] = row["name"]
+    effects = {int.from_bytes(uuid.UUID(row["key_uuid"]).bytes[:4], "little"): row["name"]
+               for row in records if row["group"] == "logic-effect-data" and row.get("name")}
     if len(effects) != 4027 or "XP Gain" not in effects.values():
         raise RuntimeError("The logic effect identities are incomplete.")
 
@@ -89,18 +89,16 @@ def command(args, *, check=True, timeout=60) -> subprocess.CompletedProcess:
     return result
 
 
-def adb_at(adb: Path, *args, check=True) -> subprocess.CompletedProcess:
-    return command([str(adb), "-s", SERIAL, *args], check=check)
+def adb_at(adb: Path, *args, check=True, serial=SERIAL, timeout=60) -> subprocess.CompletedProcess:
+    return command([str(adb), "-s", serial, *args], check=check, timeout=timeout)
 
 
-def check_guest(adb: Path) -> None:
-    if adb_at(adb, "shell", "getprop", "ro.product.cpu.abi").stdout.strip() != "x86_64":
+def check_guest(adb: Path, serial=SERIAL) -> None:
+    if adb_at(adb, "shell", "getprop", "ro.product.cpu.abi", serial=serial).stdout.strip() != "x86_64":
         raise RuntimeError("The dedicated guest does not use native x86-64.")
-    if adb_at(adb, "shell", "pm", "path", PACKAGE, check=False).stdout.strip():
-        raise RuntimeError("The game APK must be absent from the replay VM.")
-    if adb_at(adb, "shell", "pidof", PACKAGE, check=False).stdout.strip():
+    if adb_at(adb, "shell", "pidof", PACKAGE, check=False, serial=serial).stdout.strip():
         raise RuntimeError("The game process must be absent from the replay VM.")
-    connectivity = adb_at(adb, "shell", "dumpsys", "connectivity").stdout
+    connectivity = adb_at(adb, "shell", "dumpsys", "connectivity", serial=serial).stdout
     if not re.search(r"^\s*Active default network:\s*(none|null)\s*$", connectivity, re.MULTILINE):
         raise RuntimeError("The dedicated replay VM must have no active default network.")
 
