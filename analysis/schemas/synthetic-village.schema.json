@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synthetic village generated from a JCL layout",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "provenance", "generation", "village", "source_layout", "definitions", "field_provenance"],
+  "properties": {
+    "format": {"const": "json-clash-village"},
+    "version": {"const": "1.0-synthetic"},
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "source_jcl_sha256", "source_apk_sha256", "source_content_version"],
+      "properties": {
+        "classification": {"const": "synthetic; not an observed official village"},
+        "source_jcl_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_apk_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "source_content_version": {"type": "string"}
+      }
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_town_hall_level", "mode", "seed", "progress_percent", "possible_upgrade_steps", "applied_upgrade_steps", "progression_basis", "decisions"],
+      "properties": {
+        "target_town_hall_level": {"type": "integer", "minimum": 1},
+        "mode": {"enum": ["minimum", "low", "in-between", "progress", "max", "supercharge"]},
+        "seed": {"type": ["integer", "null"], "minimum": 0},
+        "progress_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "possible_upgrade_steps": {"type": ["integer", "null"], "minimum": 0},
+        "applied_upgrade_steps": {"type": ["integer", "null"], "minimum": 0},
+        "wall_progress_percent": {"type": "number", "minimum": 0, "maximum": 100},
+        "possible_wall_upgrade_steps": {"type": "integer", "minimum": 0},
+        "applied_wall_upgrade_steps": {"type": "integer", "minimum": 0},
+        "progression_basis": {"type": "string"},
+        "wall_upgrade_order": {"enum": ["center-out-compartments", "junctions", "perimeter", "random"]},
+        "building_upgrade_order": {"enum": ["random", "grouped"]},
+        "supercharge_level": {"type": "integer", "minimum": 0, "maximum": 2},
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["record_index", "definition_key", "classification", "selected_level", "level_index", "required_town_hall_level", "source_csv_row"],
+            "properties": {
+              "record_index": {"type": "integer", "minimum": 0},
+              "definition_key": {"type": "string"},
+              "classification": {"enum": ["progression-level", "town-hall-fixed", "non-levelled"]},
+              "selected_level": {"type": ["integer", "null"]},
+              "level_index": {"type": ["integer", "null"], "minimum": 0},
+              "required_town_hall_level": {"type": ["integer", "null"], "minimum": 0},
+              "source_csv_row": {"type": ["integer", "null"], "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "source_layout": {"$ref": "#/$defs/layout"},
+    "definitions": {"type": "object"},
+    "village": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["village_type", "town_hall_level", "layout"],
+      "properties": {
+        "village_type": {"const": "home"},
+        "town_hall_level": {"type": "integer", "minimum": 1},
+        "layout": {"$ref": "#/$defs/layout"}
+      }
+    },
+    "field_provenance": {"type": "object", "additionalProperties": {"type": "string"}}
+  },
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "required": ["width", "height", "town_hall_level", "objects"],
+      "properties": {
+        "width": {"type": ["integer", "null"]},
+        "height": {"type": ["integer", "null"]},
+        "town_hall_level": {"type": ["integer", "null"]},
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["record_index", "definition_key", "data", "x", "y", "level", "orientation", "state", "wire_fields"],
+            "properties": {
+              "record_index": {"type": "integer", "minimum": 0},
+              "definition_key": {"type": "string"},
+              "data": {
+                "type": "object",
+                "required": ["table", "name", "global_id"],
+                "properties": {
+                  "table": {"type": "string"},
+                  "name": {"type": ["string", "null"]},
+                  "global_id": {"type": "integer"}
+                }
+              },
+              "x": {"type": "integer"},
+              "y": {"type": "integer"},
+              "level": {"type": ["integer", "null"]},
+              "orientation": {"type": ["integer", "null"]},
+              "state": {"type": "object"},
+              "wire_fields": {"type": "object"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

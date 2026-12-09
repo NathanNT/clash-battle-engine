@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="{{lang}}"{{preview_attribute}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{{app_title}}</title>
+  <link rel="stylesheet" href="/viewer.css">
+  <script type="application/json" id="locale-strings">{{locale_strings}}</script>
+  <script type="module" src="/viewer.js"></script>
+  <script type="module" src="/inference.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="workshop-wordmark">{{wordmark_main}} <span>{{wordmark_accent}}</span></h1>
+    <div class="header-data" aria-live="polite"><span id="header-th">{{town_hall_initial}}</span><span id="header-count">—</span></div>
+    <a class="panel-toggle language-switch" href="/?lang={{other_lang}}" lang="{{other_lang}}" hreflang="{{other_lang}}" aria-label="{{other_language}}" title="{{other_language}}">{{other_label}}</a>
+  </header>
+  <main class="workspace">
+    <button type="button" class="side-tab side-tab-left" id="toggle-village" aria-controls="village-panel" aria-expanded="true" aria-label="{{collapse_village}}" title="{{collapse_village}}">
+      <svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="m9 6 6 6-6 6"/>
+      </svg>
+      <span>{{village}}</span>
+    </button>
+    <aside class="controls" id="village-panel" aria-label="{{village_settings}}">
+      <section class="panel-block">
+        <div class="section-title">
+          <h2>{{village_plan}}</h2>
+          <button class="icon-button" type="button" id="refresh" aria-label="{{refresh_catalogue}}" title="{{refresh_catalogue}}">
+            <svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M20 6v5h-5M20 11a8 8 0 1 0-2 7"/>
+            </svg>
+          </button>
+        </div>
+        <div class="fields">
+          <div class="plan-fields">
+            <label for="catalog-th">{{town_hall}}<select id="catalog-th"></select></label>
+            <div class="layout-picker">
+              <label for="layout-select">{{layout}}</label>
+              <div class="layout-picker-row">
+                <select id="layout-select"></select>
+                <button type="button" class="icon-button" id="layout-sort" disabled
+                        aria-controls="layout-select" aria-label="{{layout_sort}}" title="{{layout_sort}}">
+                  <svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h11M4 18h6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="layout-tags" id="layout-tags" hidden></p>
+          <label class="upload" for="file-input"><span id="file-label">{{import_layout}}</span></label>
+          <input type="file" id="file-input" accept=".json,.jcl,.cjson,application/json" class="visually-hidden">
+        </div>
+      </section>
+      <section class="panel-block" id="fill-panel">
+        <div class="section-title"><h2>{{fill}}</h2></div>
+        <div class="fields">
+          <fieldset id="mode-options" class="mode-options">
+            <legend class="visually-hidden">{{building_levels}}</legend>
+            <label id="supercharge-option">
+              <input name="level-mode" type="radio" value="supercharge" aria-describedby="help-supercharge">
+              <span>{{supercharge}}</span>
+              <span id="help-supercharge" class="mode-tooltip" role="tooltip">{{help_supercharge}}</span>
+            </label>
+            <label>
+              <input name="level-mode" type="radio" value="minimum" aria-describedby="help-minimum">
+              <span>{{minimum}}</span>
+              <span id="help-minimum" class="mode-tooltip" role="tooltip">{{help_minimum}}</span>
+            </label>
+            <label>
+              <input name="level-mode" type="radio" value="progress" aria-describedby="help-progress" checked>
+              <span>{{progress}}</span>
+              <span id="help-progress" class="mode-tooltip" role="tooltip">{{help_progress}}</span>
+            </label>
+          </fieldset>
+          <div class="extra-field" id="progress-field" hidden>
+            <div class="progression-setting">
+              <label for="progress">{{building_progress}}</label>
+              <select id="building-order" aria-label="{{building_order}}">
+                <option value="random">{{upgrade_random}}</option>
+                <option value="grouped">{{upgrade_grouped}}</option>
+              </select>
+              <input id="progress" type="range" min="0" max="100" value="100">
+              <output id="progress-value" for="progress">{{progress_initial}}</output>
+            </div>
+            <div class="progression-setting">
+              <label for="wall-progress">{{wall_progress}}</label>
+              <select id="wall-order" aria-label="{{wall_order}}">
+                <option value="center-out-compartments">{{upgrade_core}}</option>
+                <option value="junctions">{{upgrade_junctions}}</option>
+                <option value="perimeter">{{upgrade_perimeter}}</option>
+                <option value="random">{{upgrade_random}}</option>
+              </select>
+              <input id="wall-progress" type="range" min="0" max="100" value="100">
+              <output id="wall-progress-value" for="wall-progress">{{progress_initial}}</output>
+            </div>
+          </div>
+          <div class="charge-field" id="supercharge-field" hidden>
+            <span id="supercharge-label">{{lightning_level}}</span>
+            <div class="charge-levels" role="group" aria-labelledby="supercharge-label">
+              <button type="button" class="icon-button" data-charge="1" aria-pressed="true" aria-label="{{lightning_one}}"></button>
+              <button type="button" class="icon-button" data-charge="2" aria-pressed="false" aria-label="{{lightning_two}}"></button>
+            </div>
+          </div>
+          <div class="extra-field" id="seed-field" hidden>
+            <label for="seed">{{random_seed}}</label>
+            <input id="seed" type="number" min="0" max="4294967295" value="42" step="1">
+          </div>
+          <output class="field-hint" id="defense-debug-count" aria-live="polite" hidden></output>
+        </div>
+      </section>
+      <section class="panel-block inspector" aria-label="{{placement_details}}">
+        <div class="section-title"><h2>{{inspection}}</h2><button type="button" class="icon-button" id="clear-selection" hidden aria-label="{{clear_selection}}">×</button></div>
+        <div id="inspection-empty" class="field-hint">{{select_building}}</div>
+        <div id="inspection" hidden>
+          <h3 id="inspection-name"></h3>
+          <dl id="inspection-details"></dl>
+          <section id="defense-config" class="defense-config" aria-label="{{defense_profile}}" hidden></section>
+        </div>
+      </section>
+    </aside>
+    <section class="viewport" aria-label="{{village_plan}}" id="viewport">
+      <canvas id="board" tabindex="0" aria-label="{{canvas_iso}}"></canvas>
+      <div class="map-toolbar">
+        <div class="view-caption" aria-live="polite">
+          <div class="layout-caption-heading">
+            <strong id="view-title">{{village}}</strong>
+            <a class="layout-source" id="layout-source" target="_blank" rel="noopener noreferrer"
+               aria-label="{{layout_source_title}}" title="{{layout_source_title}}" hidden>
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <use href="/papicons.svg#arrow-up-right" width="24" height="24"/>
+              </svg>
+            </a>
+          </div>
+          <div class="layout-rating" id="layout-rating" hidden>
+            <span class="rating-stars" id="rating-stars" aria-hidden="true" hidden></span>
+            <span class="rating-value" id="rating-value" hidden></span>
+            <span id="rating-votes" hidden></span>
+          </div>
+          <span class="layout-publication" id="layout-publication" hidden></span>
+          <span id="view-subtitle"></span>
+          <div class="deployment-legend" id="deployment-legend" hidden>
+            <span class="deployable">{{deployable}}</span>
+            <span class="blocked">{{blocked}}</span>
+          </div>
+        </div>
+        <div class="projection-switch" role="group" aria-label="{{view_type}}">
+          <button type="button" id="view-iso" aria-pressed="true" aria-label="{{isometric}}" title="{{isometric}}">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <use href="/papicons.svg#grid" width="24" height="24" transform="matrix(.56 .34 -.56 .34 12 3.84)"/>
+            </svg>
+            <span>{{isometric}}</span>
+          </button>
+          <button type="button" id="view-plan" aria-pressed="false" aria-label="{{top_down}}" title="{{top_down}}">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <use href="/papicons.svg#grid" width="24" height="24"/>
+            </svg>
+            <span>{{top_down}}</span>
+          </button>
+        </div>
+      </div>
+      <div class="view-message" id="view-message" role="status" hidden>
+        <img id="preparation-animation" src="/preparation.gif" width="36" height="30" alt="" hidden>
+        <span id="view-message-text"></span>
+      </div>
+      <div class="viewport-footer">
+        <div class="display-tools" aria-label="{{display}}">
+          <label class="toggle"><input id="show-grid" type="checkbox" checked> <span>{{grid}}</span></label>
+          <label class="toggle"><input id="show-traps" type="checkbox" checked> <span>{{traps}}</span></label>
+          <label class="toggle" title="{{deployment_help}}"><input id="show-deployment" type="checkbox"> <span>{{deployment}}</span></label>
+          <label class="toggle" title="{{defense_debug_help}}"><input id="show-defense-debug" type="checkbox"> <span>{{defense_debug}}</span></label>
+        </div>
+        <div class="camera" aria-label="{{camera}}">
+          <button type="button" id="zoom-out" class="zoom-step" aria-label="{{zoom_out}}" title="{{zoom_out}}">−</button>
+          <output id="zoom-value" aria-label="{{zoom_level}}">{{zoom_initial}}</output>
+          <button type="button" id="zoom-in" class="zoom-step" aria-label="{{zoom_in}}" title="{{zoom_in}}">+</button>
+          <button type="button" id="fit" class="fit" title="{{center_village}}" aria-label="{{center_village}}">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <use href="/papicons.svg#placeholder" width="24" height="24"/>
+            </svg>
+            {{center}}
+          </button>
+        </div>
+      </div>
+    </section>
+    <button type="button" class="side-tab side-tab-right" id="toggle-inference" aria-controls="inference-panel" aria-expanded="false" aria-label="{{expand_inference}}" title="{{expand_inference}}">
+      <svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="m9 6 6 6-6 6"/>
+      </svg>
+      <span>{{attack_panel}}</span>
+    </button>
+    <aside class="controls inference-panel" id="inference-panel" aria-label="{{inference_setup}}" hidden>
+      <header class="inference-heading">
+        <h2>{{attack_panel}}</h2>
+        <div class="inference-modes" role="group" aria-label="{{inference_mode}}">
+          <button type="button" id="inference-mode-planned" data-mode="planned" aria-pressed="true">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-plan"/></svg>
+            {{plan_attack}}
+          </button>
+          <button type="button" id="inference-mode-live" data-mode="live" aria-pressed="false">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-live"/></svg>
+            {{attack_live}}
+          </button>
+        </div>
+        <select id="inference-mode" hidden>
+          <option value="planned">{{planned_inference}}</option>
+          <option value="live">{{live_inference}}</option>
+        </select>
+      </header>
+      <div class="inference-setup">
+        <div class="inference-setting-fields">
+          <input type="file" id="replay-file" accept=".json,application/json" hidden>
+          <button type="button" class="panel-toggle" id="import-replay" disabled>
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-import"/></svg>
+            {{import_replay}}
+          </button>
+          <p class="field-hint" id="replay-file-name" hidden></p>
+          <button type="button" class="panel-toggle" id="close-replay-file" hidden>{{close_replay_file}}</button>
+        </div>
+        <section class="inference-army">
+          <div class="attack-army-picker" id="attack-army-picker">
+            <div class="attack-army-heading">
+              <label for="composition-select">{{composition}}</label>
+            </div>
+            <select id="composition-select">
+              <option value="">{{choose_composition}}</option>
+            </select>
+            <a class="attack-editor" id="edit-army" href="/army-editor?lang={{lang}}">
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-editor"/></svg>
+              <span>{{composition_editor_link}}</span>
+              <svg class="control-icon attack-editor-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#arrow-up-right"/></svg>
+            </a>
+            <form id="army-link-form" class="attack-import">
+              <label class="visually-hidden" for="army-link">{{army_link}}</label>
+              <input id="army-link" type="url" required maxlength="4096" placeholder="{{army_link_placeholder}}" aria-describedby="army-link-hint">
+              <p class="visually-hidden" id="army-link-hint">{{army_link_hint}}</p>
+              <div class="attack-import-actions">
+                <button type="submit" class="panel-toggle" id="import-army-link" title="{{import_army_troops}}">
+                  <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-link"/></svg>
+                  {{army_link}}
+                </button>
+                <button type="button" class="panel-toggle" id="import-composition-file" title="{{import_composition}}">
+                  <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-import"/></svg>
+                  {{composition_json_file}}
+                </button>
+              </div>
+              <input type="file" id="composition-file" accept=".json,application/json" hidden>
+            </form>
+            <p class="field-hint" id="composition-message" role="status" hidden></p>
+          </div>
+          <div id="deployment-planner" hidden>
+            <p class="field-hint" id="deployment-hint" role="status">{{choose_deployment_troop}}</p>
+            <div class="deployment-fields" id="deployment-fields" hidden>
+              <label for="deployment-count">{{deployment_count}}<input id="deployment-count" type="number" min="1" max="400" step="1" value="1"></label>
+              <label for="deployment-second">{{deployment_second}}<input id="deployment-second" type="number" min="0" max="179" step="1" value="1"></label>
+            </div>
+            <button type="button" class="panel-toggle" id="deployment-action" hidden>{{plan_hero_ability}}</button>
+          </div>
+          <ul class="composition-units" id="composition-units" aria-label="{{composition_units}}" hidden></ul>
+        </section>
+        <details class="inference-disclosure" id="deployment-queue" open hidden>
+          <summary>
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-plan"/></svg>
+            <span>{{deployments_title}}</span><output id="deployment-total"></output>
+          </summary>
+          <ol class="deployment-orders" id="deployment-orders" hidden></ol>
+        </details>
+        <div class="inference-preferences">
+          <details class="inference-disclosure" id="battle-settings">
+            <summary>
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-rules"/></svg>
+              <span>{{battle_settings}}</span><span class="inference-summary-value" id="battle-setting-value"></span>
+            </summary>
+            <div class="inference-setting-fields">
+              <label for="battle-modifier">{{battle_modifier}}</label>
+              <select id="battle-modifier" aria-describedby="battle-modifier-effects" disabled>
+                <option value="">{{battle_modifier_none}}</option>
+              </select>
+              <p class="field-hint" id="battle-modifier-effects" hidden></p>
+              <label for="troop-progression-method">{{army_progression}}</label>
+              <select id="troop-progression-method" disabled>
+                <option value="">{{troop_progression_saved}}</option>
+                <option value="uniform">{{troop_progression_uniform}}</option>
+                <option value="random">{{upgrade_random}}</option>
+                <option value="grouped">{{upgrade_grouped}}</option>
+              </select>
+              <div id="troop-progression-controls" hidden>
+                <label for="troop-progression-hall">{{troop_progression_hall}}</label>
+                <select id="troop-progression-hall">
+                  <option value="">{{troop_progression_village_hall}}</option>
+                </select>
+                <div class="troop-progression-range">
+                  <input id="troop-progression" type="range" min="0" max="100" step="1" value="100"
+                    aria-label="{{army_progression}}" aria-describedby="troop-progression-help">
+                  <output id="troop-progression-value" for="troop-progression">{{progress_initial}}</output>
+                </div>
+                <p class="field-hint" id="troop-progression-help">{{army_progression_help}}</p>
+                <p class="field-hint is-error" id="troop-progression-error" role="alert" hidden></p>
+              </div>
+            </div>
+          </details>
+          <div class="inference-setting-fields" id="live-siege-picker" hidden>
+            <label for="live-siege">{{live_siege}}</label>
+            <select id="live-siege"></select>
+          </div>
+          <details class="inference-disclosure replay-options" id="replay-options">
+            <summary>
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-display"/></svg>
+              <span>{{replay_display_settings}}</span><output id="replay-layer-count" aria-live="polite"></output>
+            </summary>
+            <fieldset id="replay-layers">
+              <legend class="visually-hidden">{{replay_display}}</legend>
+              <label class="toggle"><input id="replay-layer-destruction" type="checkbox" value="destruction" checked>{{replay_layer_destruction}}</label>
+              <label class="toggle"><input id="replay-layer-health" type="checkbox" value="health" checked>{{replay_layer_health}}</label>
+              <label class="toggle" title="{{replay_layer_deployments_help}}"><input id="replay-layer-deployments" type="checkbox" value="deployments" checked>{{replay_layer_deployments}}</label>
+              <label class="toggle"><input id="replay-layer-actors" type="checkbox" value="actors" disabled>{{replay_layer_actors}}</label>
+              <label class="toggle"><input id="replay-layer-actor-health" type="checkbox" value="actor-health" disabled>{{replay_layer_actor_health}}</label>
+              <label class="toggle"><input id="replay-layer-projectiles" type="checkbox" value="projectiles" disabled>{{replay_layer_projectiles}}</label>
+              <label class="toggle"><input id="replay-layer-spells" type="checkbox" value="spells" checked disabled>{{replay_layer_spells}}</label>
+              <label class="toggle"><input id="replay-layer-defenses" type="checkbox" value="defenses" checked disabled>{{replay_layer_defenses}}</label>
+            </fieldset>
+            <div class="replay-rates">
+              <label for="replay-speed-value">{{replay_speed}}
+                <span><input id="replay-speed-value" type="number" min="0.1" max="100" step="any" value="1" required> ×</span>
+              </label>
+              <label for="replay-fps" title="{{replay_fps_help}}">{{replay_fps}}
+                <span><input id="replay-fps" type="number" min="5" max="60" step="1" value="30" required> {{fps_unit}}</span>
+              </label>
+            </div>
+            <label class="toggle replay-instant"><input id="replay-instant" type="checkbox">{{instant_replay}}</label>
+          </details>
+          <details class="inference-disclosure" id="live-display" hidden>
+            <summary>
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-display"/></svg>
+              {{live_display}}
+            </summary>
+            <div class="live-display-layers">
+              <label class="toggle" id="live-projectile-option" hidden><input id="live-projectiles" type="checkbox" checked>{{replay_layer_projectiles}}</label>
+              <label class="toggle" id="live-spell-option" hidden><input id="live-spells" type="checkbox" checked>{{replay_layer_spells}}</label>
+              <label class="toggle" id="live-defense-option" hidden><input id="live-defenses" type="checkbox" checked>{{replay_layer_defenses}}</label>
+            </div>
+          </details>
+          <details class="inference-disclosure" id="live-history" hidden>
+            <summary>
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-plan"/></svg>
+              {{live_events}}
+            </summary>
+            <ol class="live-events" id="live-events" aria-label="{{live_events}}" hidden></ol>
+          </details>
+        </div>
+      </div>
+      <section class="inference-actions">
+        <p class="field-hint inference-status" id="inference-status" role="status">{{checking_engine}}</p>
+        <div id="live-battle" hidden>
+          <div id="live-observation">
+            <div class="live-timer">
+              <span id="live-phase" role="status"></span>
+              <time id="live-clock"></time>
+              <progress id="live-time" aria-label="{{live_time_remaining}}"></progress>
+            </div>
+            <dl class="replay-score live-score" id="live-score">
+              <dt>{{stars}}</dt><dd id="live-stars"></dd>
+              <dt>{{destruction}}</dt><dd id="live-destruction"></dd>
+            </dl>
+            <p class="field-hint" id="live-hint" role="status"></p>
+            <div class="live-actions" id="live-controls">
+              <button type="button" class="panel-toggle" id="live-pause">
+                <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-pause"/></svg>
+                <span>{{live_pause}}</span>
+              </button>
+              <button type="button" class="panel-toggle" id="live-finish">
+                <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-stop"/></svg>
+                <span>{{live_finish}}</span>
+              </button>
+              <button type="button" class="panel-toggle" id="live-special" hidden></button>
+            </div>
+          </div>
+          <div class="live-actions" id="live-recording" hidden>
+            <button type="button" class="panel-toggle" id="live-replay">{{live_replay}}</button>
+            <a class="panel-toggle" id="live-download" download>{{live_download}}</a>
+          </div>
+        </div>
+        <div class="live-rate" id="live-rate" hidden>
+          <p class="field-hint is-error live-rate-error" id="live-rate-error" role="status"></p>
+          <div class="live-rate-row">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-forward"/></svg>
+            <div class="live-rate-presets" role="group" aria-label="{{live_speed}}">
+              <button type="button" data-speed="1" aria-pressed="true">×1</button>
+              <button type="button" data-speed="2" aria-pressed="false">×2</button>
+              <button type="button" data-speed="4" aria-pressed="false">×4</button>
+              <button type="button" data-speed="custom" aria-pressed="false" aria-controls="live-custom-entry">{{live_custom_speed}}</button>
+              <div id="live-custom-entry" class="live-custom-entry" hidden>
+                <span aria-hidden="true">×</span>
+                <input id="live-speed-value" type="text" inputmode="decimal" autocomplete="off" aria-label="{{live_custom_multiplier}}" aria-describedby="live-rate-error">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="replay-progress" id="replay-progress" hidden>
+          <progress id="replay-time" aria-label="{{replay_time}}"></progress>
+          <span id="replay-clock"></span>
+          <p class="field-hint" id="replay-deployment"></p>
+          <button type="button" class="panel-toggle" id="show-final-result" hidden>{{show_final_result}}</button>
+        </div>
+        <div id="replay-result" hidden>
+          <div class="section-title"><h2>{{result}}</h2></div>
+          <dl class="replay-score" aria-live="polite">
+            <dt>{{stars}}</dt><dd id="replay-stars"></dd>
+            <dt>{{destruction}}</dt><dd id="replay-destruction"></dd>
+          </dl>
+          <details class="inference-disclosure replay-details">
+            <summary>{{replay_details}}</summary>
+            <dl class="replay-score">
+              <dt>{{native_time}}</dt><dd id="replay-compute"></dd>
+              <dt>{{workshop_time}}</dt><dd id="replay-workshop-time"></dd>
+            </dl>
+            <p id="replay-defense" class="field-hint" hidden></p>
+          </details>
+          <button type="button" class="panel-toggle" id="restore-village">{{restore_village}}</button>
+        </div>
+        <button type="button" class="launch-button" id="run-inference" aria-describedby="inference-status" disabled>
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-play"/></svg>
+          <span>{{run_inference}}</span>
+        </button>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

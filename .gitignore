@@ -4,3 +4,17 @@ __pycache__/
 *.py[cod]
 *.apk
 *.so
+!/tools/clash-replay/bin/android-x86_64/libclash_sim.so
+*.ipa
+*.idb
+*.i64
+*.pt
+*.pth
+*.tar
+*.tar.gz
+*.key
+*.pem
+.env
+.env.*
+/.ruff_cache/
+/.pytest_cache/

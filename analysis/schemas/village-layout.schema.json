@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/clash-of-clans/village-layout.schema.json",
+  "title": "Clash of Clans village/layout resolution record",
+  "type": "object",
+  "required": ["schema_version", "provenance", "input", "resolution", "village"],
+  "properties": {
+    "schema_version": { "enum": ["0.2-static-draft", "0.3-runtime-village"] },
+    "provenance": {
+      "type": "object",
+      "required": ["apk_version", "apk_version_code", "apk_sha256", "content_version", "fingerprint_sha"],
+      "oneOf": [
+        {
+          "properties": {
+            "apk_version": { "const": "18.600.5" },
+            "apk_version_code": { "const": 180600006 },
+            "apk_sha256": { "const": "429d82950dedfe67aec1bcca170c00b91a885898874aeeb009204cf9f426575e" },
+            "content_version": { "const": "18.600.3" },
+            "fingerprint_sha": { "const": "edaa611bbb095ac871fc3a692ae1a3251b5f2843" }
+          }
+        },
+        {
+          "properties": {
+            "apk_version": { "const": "19.32.4" },
+            "apk_version_code": { "const": 190032005 },
+            "apk_sha256": { "const": "99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0" },
+            "content_version": { "const": "19.32.2" },
+            "fingerprint_sha": { "const": "0f8af5ebc59dc7b88f884643c1fb8b57928113d6" }
+          }
+        }
+      ],
+      "additionalProperties": true
+    },
+    "input": {
+      "type": "object",
+      "required": ["kind", "raw"],
+      "properties": {
+        "kind": { "enum": ["uri", "layout_id", "player_tag", "clan_tag", "village_id", "army_share", "connected_session", "visited_session", "attack_session"] },
+        "raw": { "type": "string" },
+        "action": { "type": ["string", "null"] },
+        "normalized_identifier": { "type": ["string", "null"] },
+        "registry_parameters": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "resolution": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["resolved", "invalid_input", "client_guard_rejected", "session_required", "not_found", "version_mismatch", "decode_error", "unsupported_response_version"] },
+        "request_message_id": { "type": ["integer", "null"] },
+        "response_message_id": { "type": ["integer", "null"] },
+        "session_context": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "village": {
+      "type": ["object", "null"],
+      "required": ["village_type", "layout"],
+      "properties": {
+        "village_type": { "enum": ["home", "builder_base", "clan_capital", "npc", "unknown"] },
+        "owner": {
+          "type": ["object", "null"],
+          "properties": {
+            "player_tag": { "type": ["string", "null"] },
+            "id_high": { "type": ["integer", "null"] },
+            "id_low": { "type": ["integer", "null"] }
+          },
+          "additionalProperties": true
+        },
+        "town_hall_level": { "type": ["integer", "null"], "minimum": 0 },
+        "layout": {
+          "type": "object",
+          "required": ["objects"],
+          "properties": {
+            "width": { "type": ["integer", "null"] },
+            "height": { "type": ["integer", "null"] },
+            "objects": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/placed_object" }
+            }
+          },
+          "additionalProperties": true
+        },
+        "army": {
+          "type": ["object", "null"],
+          "properties": {
+            "troops": { "type": "array", "items": { "$ref": "#/$defs/owned_entity" } },
+            "spells": { "type": "array", "items": { "$ref": "#/$defs/owned_entity" } },
+            "heroes": { "type": "array", "items": { "$ref": "#/$defs/owned_entity" } },
+            "pets": { "type": "array", "items": { "$ref": "#/$defs/owned_entity" } },
+            "sieges": { "type": "array", "items": { "$ref": "#/$defs/owned_entity" } }
+          },
+          "additionalProperties": true
+        },
+        "unknown_fields": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "evidence": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    }
+  },
+  "oneOf": [
+    {
+      "title": "resolved village/layout record",
+      "properties": {
+        "resolution": {
+          "type": "object",
+          "required": ["status"],
+          "properties": { "status": { "const": "resolved" } }
+        },
+        "village": { "type": "object" }
+      }
+    },
+    {
+      "title": "unresolved attempt record",
+      "properties": {
+        "resolution": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {
+            "status": {
+              "enum": ["invalid_input", "client_guard_rejected", "session_required", "not_found", "version_mismatch", "decode_error", "unsupported_response_version"]
+            }
+          }
+        },
+        "village": { "type": "null" }
+      }
+    }
+  ],
+  "$defs": {
+    "data_reference": {
+      "type": "object",
+      "required": ["table", "name"],
+      "properties": {
+        "table": { "type": "string" },
+        "name": { "type": ["string", "null"] },
+        "global_id": { "type": ["integer", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "placed_object": {
+      "type": "object",
+      "required": ["kind", "data", "level", "x", "y"],
+      "properties": {
+        "kind": { "enum": ["building", "wall", "trap", "decoration", "obstacle", "village_object", "capital_object", "unknown"] },
+        "data": { "$ref": "#/$defs/data_reference" },
+        "level": { "type": ["integer", "null"], "minimum": 0 },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "orientation": { "type": ["integer", "null"] },
+        "state": { "type": "object" },
+        "wire_fields": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "owned_entity": {
+      "type": "object",
+      "required": ["data", "level"],
+      "properties": {
+        "data": { "$ref": "#/$defs/data_reference" },
+        "level": { "type": ["integer", "null"], "minimum": 0 },
+        "count": { "type": ["integer", "null"], "minimum": 0 },
+        "state": { "type": "object" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

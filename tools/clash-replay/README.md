@@ -1,0 +1,124 @@
+# Resident simulation library
+
+[EN](README.md) · [FR](README.fr.md)
+
+The bridge runs the pinned Clash of Clans 19.32.4 Android x86-64 combat
+library in local resident workers. Each worker loads its tables once and
+holds one battle context at a time. The web application and Python clients
+use the same workers.
+
+## Local runtime
+
+The checkout ships the bridge and worker in
+[`bin/android-x86_64/`](bin/android-x86_64/). For the Docker-backed path,
+supply a local Linux-readable Android root filesystem and a matching viewer
+data archive. See the [Playground launcher](../village-viewer/README.md#start-the-full-application).
+
+- `rootfs.tar` must provide the Android x86-64 Bionic linker and system
+  libraries, the matching game library at
+  `/data/local/tmp/clash-bundle/lib/libg.so`, its native dependencies
+  alongside it and the battle tables under
+  `/data/local/tmp/clash-bundle/assets/`.
+- `workspace.tar.gz` supplies files with these paths relative to its root.
+  The launcher restores the allowlisted data entries from the archive.
+
+| Path | Contents |
+| --- | --- |
+| `extracts/derived/game-data-19.32.4/game_database/` and `release.json` | Game entities and build metadata. |
+| `extracts/derived/game-data-19.32.4/decoded/` | Decoded game tables used by the viewer’s configuration and progression tools. |
+| `extracts/derived/offline-replay-19.32.4/th19-yeti9-local.json` | Same-build native template for constructing attacks. |
+| `extracts/derived/layout-resolution-catalog/layouts/` | Resolved villages for the catalog. Optional if you import individual layouts. |
+| `extracts/derived/clash-layout-db/data/` | Optional catalog metadata. |
+| `extracts/derived/village-viewer/compositions/` | Optional saved compositions. |
+
+Use the 19.32.4 x86-64 library and matching content. The Docker path mounts
+the bridge and executable from this checkout. With Bionic installed on the
+host, the launcher uses the bridge and executable inside the installed
+bundle. Use a bundle built from this checkout for all current features.
+The Python process and containers can operate offline once the local assets
+and Python package are installed.
+
+## Verify the runtime
+
+```sh
+python3 -B tools/clash-replay/verify_reference.py --resident-runtime /path/to/rootfs.tar
+```
+
+The command runs the checked-in native replay three times on a resident worker
+and checks its stars, destruction and final tick against the recorded result.
+It also runs the scenario with deployments removed and checks the score.
+
+## Python
+
+Add `tools/clash-replay/` to your Python import path. The runtime command
+loads a Bionic environment or runs the supplied image with Docker.
+
+```python
+import json
+from pathlib import Path
+
+from clash_sim import ReplayPool
+from linux_runtime import linux_worker_command
+
+command = linux_worker_command(archive=Path("/path/to/rootfs.tar"))
+document = json.loads(Path("examples/reference-19.32.4/attack.json").read_bytes())
+first_tick = document["cmd"][0]["c"]["base"]["t"]
+
+with ReplayPool(2, worker_command=command) as pool:
+    score = pool.run(document)
+    batch = pool.run_many([document, {**document, "cmd": []}])
+    with pool.session({**document, "cmd": []}) as battle:
+        battle.live_step(first_tick, buildings=False, actors=False)
+        observation = battle.live_step(first_tick + 1, document["cmd"], actor_health=True)
+        battle.reset()
+```
+
+`run` and `run_many` accept a native document or its UTF-8 bytes.
+`ticks` and `actor_ticks` independently sample buildings and actors at
+absolute ticks. Each accepts up to 512 sorted, unique ticks.
+`actor_health`, `projectiles`, `spells` and `defenses` add optional
+observations when supported by the worker.
+
+A session leases one worker. `step_to` advances the session and can deploy
+a camp troop. `live_step` queues native commands at the current tick and
+advances toward the requested tick. `commandApplied` reports the observed
+status of a single command. `null` indicates an immediate confirmation
+was unavailable. Use `recalls=True` to observe Recall groups with a compatible worker.
+
+One tick is 16 ms. Coordinates use 512 native units per tile.
+Omit visual observations to measure score-only speed. A reset reloads the
+scenario into the same worker while keeping its game tables in memory.
+`pool.memory()` reports worker RSS and CPU time.
+
+## Build the bridge
+
+Android NDK r30 builds both released binaries from the checked-in sources.
+
+```sh
+python3 -B tools/clash-replay/clash_sim.py \
+  --worker-dir tools/clash-replay/bin/android-x86_64 --ndk /path/to/android-ndk-r30
+```
+
+The C entry points are declared in [`clash_sim.h`](clash_sim.h). Call
+`clash_initialize` with the game library and data paths. Use `clash_run`
+for a whole replay, or `clash_load`, `clash_live_step`, `clash_state` and
+`clash_close` to drive a session. Use the corresponding release functions
+for observation buffers.
+
+The earlier ARM64 client-assisted reference runner remains available with
+its own build profile in [`build.ps1`](build.ps1) and
+[`inspect_document.py`](inspect_document.py).
+
+## Benchmark and training example
+
+Once the launcher has restored the matching data, run the benchmark or learning example.
+
+```sh
+python3 -B tools/clash-replay/benchmark.py --resident-runtime /path/to/rootfs.tar --workers 1 2 4
+python3 -B tools/clash-replay/rl_example.py --resident-runtime /path/to/rootfs.tar
+```
+
+The benchmark checks repeat results while collecting cold setup time,
+resident p50/p95/p99 latency, parallel throughput and memory.
+The [training example](rl_example.py) runs two native environments and
+computes a reward from building health and stars.

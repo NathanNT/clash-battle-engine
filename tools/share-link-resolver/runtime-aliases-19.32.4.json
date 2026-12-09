@@ -1,0 +1,18 @@
+{
+  "format": "game-database-observed-runtime-aliases-v1",
+  "apk_sha256": "99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0",
+  "content_version": "19.32.2",
+  "aliases": [
+    {
+      "runtime_global_id": 94000000,
+      "source_table": "hero_flags.csv",
+      "name": "EmptyHeroFlag",
+      "kind": "village_object",
+      "entity_path": "hero_flags/emptyheroflag-e0bd57586e.json",
+      "classification": "read-only native data name and GlobalID matched across three official layouts; exact unique table name join",
+      "evidence": {
+        "decoded_table_sha256": "edef5abd1bb0b6f41274952b2408ba7524ed133d3b09b5e397dcd166180bb80e"
+      }
+    }
+  ]
+}

@@ -1,54 +1,43 @@
 # Clash Battle Engine
 
-Run Clash of Clans battle scenarios offline to compare strategies. The current prototype reuses the native combat engine and advances battles one tick at a time.
+Clash Playground lets you play and replay Clash of Clans attacks locally. Load a village layout, choose building levels and defense settings, then build or import an army. Play the attack live or schedule the commands and run it at full speed.
 
-The web app loads a village layout from the catalogue or a JSON file, fills in building levels from the selected profile, and accepts a custom army composition. During a replay, it displays scheduled deployments and native building health, then shows stars and destruction in the side panel.
+![Clash Playground in isometric view with Town Hall 18 Defense #1 and an army ready to deploy](docs/images/clash-playground-isometric.png)
 
-Both screenshots show the starting layout of Town Hall 18 Defense #1 alongside the replay score.
+![The same village in top-down view with its grid, walls and buildings](docs/images/clash-playground-top-down.png)
 
-![Isometric view of the starting village for Town Hall 18 Defense #1](docs/images/village-workshop-isometric.png)
+## Run locally
 
-![Top-down view of the starting village for Town Hall 18 Defense #1](docs/images/village-workshop-top-down.png)
+Explore a sample village in the browser with Python 3.11 or later.
 
-## Project status
-
-The local prototype runs the Android x86-64 19.32.4 engine in an offline VM, without the game APK or a phone. Resident workers share the same engine interface and maintain independent battle states. The simulation API can load a scenario, advance it to a chosen tick, queue a deployment, read the current state and reset the battle. This supports interactive replays and reinforcement learning experiments. The resident library is kept locally as a `.so`.
-
-| Workload | Median request latency | Throughput with 4 workers |
-| --- | ---: | ---: |
-| Reference replay, result only | 3.19 ms | 971 simulations/s |
-| Full Town Hall 19 village, four snapshots | 35.86 ms | 97 simulations/s |
-
-These are warm measurements from a four-vCPU VM. The reference replay spent 1.75 ms in the native engine. The full-village workload had 447 buildings and 49 traps. Exact comparison with the recorded ARM64 outcome covers the reference battle and its no-deployment control.
-
-## Public replay runner
-
-The runner in this repository uses the Android ARM64 19.32.4 client and an existing Frida Gadget connection. Android 18.600.5 has a separate build profile.
-
-Start the client offline with airplane mode on and Wi-Fi off, and forward its Gadget port to `127.0.0.1:27043` over USB. Build the bridge with Android NDK r30 and use a Python environment with the Frida client matching your Gadget (16.5.9 for the verified setup).
-
-```powershell
-.\tools\clash-replay\build.ps1 -NdkRoot $ndkPath -ClientBuild '19.32.4'
-py tools/clash-replay/inspect_document.py examples/reference-19.32.4/attack.json `
-  --build 19.32.4 --run --pid $gamePid --serial $deviceSerial --adb $adbPath `
-  --reference examples/reference-19.32.4/result.json
+```sh
+python3 tools/village-viewer/preview.py
 ```
 
-Use `--at-tick` to include a building-health snapshot. The build profile must match the game and replay files.
+For live battles, scheduled attacks and replay import, use the local Android x86-64 19.32.4 runtime and matching data on Linux or WSL2. Put `rootfs.tar` and `workspace.tar.gz` in the same directory and run the launcher.
 
-## Legacy C++ simulator
+```sh
+bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/rootfs.tar
+```
 
-We started with a deterministic C++ simulator. Each new unit or building required reconstructing, implementing and validating its rules. A small difference in timing or targeting could change the rest of the battle. The [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive) preserves the C++ engine and viewer for anyone who wants to continue that work.
+Open [Clash Playground](http://127.0.0.1:8788/). The launcher prepares the Python dependency, restores the local data and loads the bundled bridge into the runtime. See the [Playground guide](tools/village-viewer/README.md) for requirements, alternate paths and troubleshooting.
+
+## Simulation and replays
+
+The worker loads the native combat engine once and advances each battle tick by tick. Live and scheduled attacks share the same simulation code. Export a completed attack to inspect the village and replay its commands. The Python and C interfaces also support headless batch runs, stepping and optional state capture for strategy search and reinforcement learning. [Resident engine guide](tools/clash-replay/README.md)
+
+This checkout contains the original bridge `libclash_sim.so`, its worker executable and sources. The full runtime uses a locally supplied copy of `libg.so`, Android libraries and matching game data.
 
 ## Related projects
 
 | Project | Access | Role |
 | --- | --- | --- |
-| Clash Battle Engine | Public | Offline battle experiments and strategy testing. |
-| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports village layouts in a structured format. |
-| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Research and versioned reference data for mechanics, game data and file formats. |
-| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogues public village layouts and in-game copy links. |
+| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalog of village layouts and share links. |
+| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports share links as structured layouts. |
+| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Versioned research and reference data for the game mechanics, assets and formats. |
 
-This project and its screenshots are unofficial and have no endorsement from Supercell. [Supercell Fan Content Policy](https://supercell.com/en/fan-content-policy/)
+We started with a deterministic C++ simulator. Each new unit or defense added rules to reimplement and validate, and small timing differences could change the result of an attack. The C++ engine, viewer and screenshot are available in the [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive).
+
+The original code is [MIT licensed](LICENSE). Clash Playground and the screenshots are unofficial fan content. [Supercell Fan Content Policy](https://supercell.com/en/fan-content-policy/)
 
 [EN](README.md) · [FR](README.fr.md)

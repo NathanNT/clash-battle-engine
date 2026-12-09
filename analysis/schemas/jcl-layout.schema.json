@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/clash-of-clans/jcl-layout.schema.json",
+  "title": "JSON Clash Layout (JCL) 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jcl_version", "format", "provenance", "input", "resolution", "layout", "definitions", "field_provenance", "source_resolution"],
+  "properties": {
+    "jcl_version": { "const": "1.0" },
+    "format": { "const": "json-clash-layout" },
+    "provenance": {
+      "type": "object",
+      "required": ["source_apk_sha256", "source_content_version", "database_manifest_sha256", "database_runtime_aliases_sha256"],
+      "properties": {
+        "source_apk_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "source_content_version": { "type": "string" },
+        "database_manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "database_runtime_aliases_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "additionalProperties": false
+    },
+    "input": { "type": "object" },
+    "resolution": { "type": "object", "required": ["status"] },
+    "layout": {
+      "type": ["object", "null"],
+      "required": ["width", "height", "town_hall_level", "objects"],
+      "properties": {
+        "width": { "type": ["integer", "null"] },
+        "height": { "type": ["integer", "null"] },
+        "town_hall_level": { "type": ["integer", "null"] },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["record_index", "definition_key", "data", "x", "y", "level", "wire_fields"],
+            "properties": {
+              "record_index": { "type": "integer", "minimum": 0 },
+              "definition_key": { "type": ["string", "null"], "pattern": "^[^:]+:[0-9]+$" },
+              "data": {
+                "type": "object",
+                "required": ["table", "name", "global_id"],
+                "properties": {
+                  "table": { "type": "string" },
+                  "name": { "type": ["string", "null"] },
+                  "global_id": { "type": "integer" }
+                }
+              },
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "level": { "type": ["integer", "null"] },
+              "wire_fields": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "definitions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["source_path", "source_sha256", "entity"],
+        "properties": {
+          "source_path": { "type": "string" },
+          "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "entity": { "type": "object", "required": ["identity", "provenance", "rows"] },
+          "runtime_alias": { "type": "object", "required": ["runtime_global_id", "source_table", "name", "classification", "evidence"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "field_provenance": { "type": "object", "additionalProperties": { "type": "string" } },
+    "source_resolution": { "type": "object" }
+  }
+}

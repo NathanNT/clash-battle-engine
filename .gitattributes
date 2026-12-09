@@ -1,3 +1,7 @@
+* text=auto
+
 # Preserve the native recorder's byte stream across platforms.
 examples/reference/attack.json -text
 examples/reference-19.32.4/attack.json -text
+*.sh text eol=lf
+tools/clash-replay/bin/android-x86_64/* binary

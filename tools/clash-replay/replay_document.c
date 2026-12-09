@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdint.h>
+#include "clash_sim.h"
 
 enum { MONOTONIC_CLOCK = 1 };
 
@@ -10,7 +11,7 @@ enum { MONOTONIC_CLOCK = 1 };
 #if COC_CLIENT_BUILD == 190032005
 enum { AVATAR_SIZE = 0x4c0, CONTEXT_SIZE = 0xa8, CONTEXT_WORLD = 0x18,
        SCORE_DESTRUCTION = 0x1f8, SCORE_FINALIZED = 0x1e2, PLACE_ATTACKER = 0x1f1a,
-       BUILDING_LEVEL = 0x158 };
+       BUILDING_LEVEL = 0x158, REDEPLOY_RECALL = 0x1e50 };
 #elif COC_CLIENT_BUILD == 180600006
 enum { AVATAR_SIZE = 0x488, CONTEXT_SIZE = 0x98, CONTEXT_WORLD = 0x10,
        SCORE_DESTRUCTION = 0x1d0, SCORE_FINALIZED = 0x1ba, PLACE_ATTACKER = 0x1ecd,
@@ -232,19 +233,18 @@ typedef struct {
 
 _Static_assert(offsetof(ReplayResult, load_microseconds) == 40, "result timing layout");
 
-typedef struct {
-    int32_t id;
-    int32_t data_id;
-    int32_t level_index;
-    int32_t current_health;
-    int32_t maximum_health;
-} BuildingHealth;
+typedef ClashBuilding BuildingHealth;
+typedef ClashFrame ReplaySnapshot;
 
 typedef struct {
-    int32_t tick;
-    int32_t count;
-    BuildingHealth *buildings;
-} ReplaySnapshot;
+    ReplaySnapshot *buildings;
+    int32_t building_count;
+    ClashActorFrame *actors;
+    int32_t actor_count;
+    int actor_health;
+    ClashProjectileCapture *projectiles;
+    ClashDefenseCapture *defenses;
+} ReplayCapture;
 
 enum ReplayStage {
     REPLAY_PARSE = 1,
@@ -268,6 +268,11 @@ typedef struct {
     int direct_attack;
 } ReplayInput;
 
+typedef struct {
+    _Alignas(16) uint64_t storage[CONTEXT_SIZE / sizeof(uint64_t)];
+    void *world;
+} ReplayContext;
+
 static void **vtable(void *object) {
     return *(void ***)object;
 }
@@ -286,12 +291,17 @@ static void delete_object(void *object) {
     }
 }
 
+static void delete_command(void *command) {
+    if (command) {
+        ((void (*)(void *))vtable(command)[0])(command);
+        ((void (*)(void *))vtable(command)[2])(command);
+    }
+}
+
 static void free_input(const GameReplayApi *api, ReplayInput *input) {
     if (input->commands) {
         for (int32_t index = 0; index < input->commands->count; index++) {
-            void *command = input->commands->items[index];
-            ((void (*)(void *))vtable(command)[0])(command);
-            ((void (*)(void *))vtable(command)[2])(command);
+            delete_command(input->commands->items[index]);
         }
         api->free_array(input->commands->items);
         api->free_object(input->commands);
@@ -311,6 +321,7 @@ static void *build_avatar(const GameReplayApi *api, const GameObject *node) {
     return avatar;
 }
 
+#if defined(__aarch64__)
 // The game's command factory returns through the ARM64 indirect-result register.
 __attribute__((naked, noinline))
 static void make_command(
@@ -320,6 +331,48 @@ static void make_command(
 ) {
     __asm__ volatile ("mov x8, x1\n\tbr x2");
 }
+#elif defined(__x86_64__)
+static void make_command(int32_t type, void **out, void *factory) {
+    // The System V AMD64 implicit result pointer precedes the explicit argument.
+    ((void (*)(void **, int32_t))factory)(out, type);
+}
+#else
+#error Unsupported replay architecture
+#endif
+
+static void *load_command(const GameReplayApi *api, int32_t type, const GameObject *payload) {
+    void *command = NULL;
+    make_command(type, &command, api->create_command);
+    if (command) {
+        ((void (*)(void *, const GameObject *))vtable(command)[8])(command, payload);
+    }
+    return command;
+}
+
+#if COC_CLIENT_BUILD == 190032005
+static const void *recall_donation_field(const GameReplayApi *api, const GameObject *payload) {
+    GameString key;
+    api->json.string_from_cstr(&key, "a");
+    const void *value = api->get_boolean(payload, &key, 1);
+    api->json.destroy_string(&key);
+    return value;
+}
+
+static int valid_recall_payload(const GameReplayApi *api, const GameObject *payload) {
+    const GameObject *base = get_object(&api->json, payload, "base");
+    if (!base || !recall_donation_field(api, payload)) {
+        return 0;
+    }
+    const GameNumber *tick = get_number(&api->json, base, "t");
+    const GameNumber *group = get_number(&api->json, payload, "i");
+    const GameNumber *x = get_number(&api->json, payload, "x");
+    const GameNumber *y = get_number(&api->json, payload, "y");
+    return tick && !tick->uses_float && tick->integer_value >= 0 &&
+           group && !group->uses_float && group->integer_value >= 0 && group->integer_value < CLASH_RECALL_GROUP_LIMIT &&
+           x && !x->uses_float && x->integer_value >= 0 && x->integer_value < 50 * 512 &&
+           y && !y->uses_float && y->integer_value >= 0 && y->integer_value < 50 * 512;
+}
+#endif
 
 static enum ReplayDocumentStatus build_commands(
     const GameReplayApi *api, const GameArray *nodes, ReplayInput *input
@@ -340,6 +393,11 @@ static enum ReplayDocumentStatus build_commands(
         if (type < 0 || !payload) {
             return REPLAY_DOCUMENT_INVALID_COMMANDS;
         }
+#if COC_CLIENT_BUILD == 190032005
+        if (type == REDEPLOY_RECALL && !valid_recall_payload(api, payload)) {
+            return REPLAY_DOCUMENT_INVALID_COMMANDS;
+        }
+#endif
         if (type == PLACE_ATTACKER) {
             GameObject *base = get_object(&api->json, payload, "base");
             if (!base || !get_number(&api->json, base, "t") ||
@@ -348,12 +406,10 @@ static enum ReplayDocumentStatus build_commands(
                 return REPLAY_DOCUMENT_INVALID_COMMANDS;
             }
         }
-        void *command = NULL;
-        make_command(type, &command, api->create_command);
+        void *command = load_command(api, type, payload);
         if (!command) {
             return REPLAY_DOCUMENT_INVALID_COMMANDS;
         }
-        ((void (*)(void *, const GameObject *))vtable(command)[8])(command, payload);
         commands->items[commands->count++] = command;
     }
     return REPLAY_DOCUMENT_OK;
@@ -454,11 +510,258 @@ static void snapshot_buildings(const GameReplayApi *api, void *world, ReplaySnap
     }
 }
 
-static enum ReplayDocumentStatus simulate(
+#if COC_CLIENT_BUILD == 190032005
+static int actor_awaits_redeployment(const uint8_t *actor) {
+    return actor[0x194] && !actor[0x195];
+}
+#endif
+
+static void snapshot_mobile(const GameReplayApi *api, void *world, ClashActorFrame *frame, size_t offset,
+                            int include_health, int only_alive, int32_t limit, int32_t *omitted) {
+    void *home = read_pointer(world, 0x68);
+    void *vector = home ? read_pointer(home, offset) : NULL;
+    if (!vector) {
+        frame->count = 0;
+        return;
+    }
+    int32_t count = read_integer(vector, 0xc);
+    if (count < 0 || count > read_integer(vector, 8) || count > 4096) {
+        return;
+    }
+    if (count > limit) {
+        if (omitted) *omitted += count - limit;
+        count = limit;
+    }
+    if (count == 0) {
+        frame->count = 0;
+        return;
+    }
+    void **items = read_pointer(vector, 0);
+    if (!items) {
+        return;
+    }
+    frame->actors = api->allocate_array((size_t)count * sizeof(*frame->actors));
+    if (!frame->actors) {
+        return;
+    }
+    int32_t used = 0;
+    for (int32_t index = 0; index < count; index++) {
+        void *object = items[index];
+        void *data = object ? read_pointer(object, 0x18) : NULL;
+        if (!data) {
+            continue;
+        }
+#if COC_CLIENT_BUILD == 190032005
+        if (offset == 8 && only_alive && actor_awaits_redeployment(object)) {
+            continue;
+        }
+#endif
+        void *health = include_health || only_alive ? read_pointer(object, 0x48) : NULL;
+        int32_t hp = health ? read_integer(health, 0x20) : -1;
+        if (only_alive && hp == 0 && read_integer(health, 0x1c) > 0) {
+            continue;
+        }
+        frame->actors[used++] = (ClashActor){
+            .id = read_integer(object, 0x30), .data_id = read_integer(data, 0x18),
+            .x = read_integer(object, 0x20), .y = read_integer(object, 0x24),
+            .current_health = include_health ? hp : -1,
+            .maximum_health = include_health && health ? read_integer(health, 0x1c) : -1,
+        };
+    }
+    frame->count = used;
+}
+
+static void snapshot_actors(const GameReplayApi *api, void *world, ClashActorFrame *frame,
+                           int include_health, int only_alive) {
+    snapshot_mobile(api, world, frame, 8, include_health, only_alive, 4096, NULL);
+}
+
+enum { TESLA_DATA = 1000019, INFERNO_TOWER_DATA = 1000027, BEAM_SAMPLE_LIMIT = 64 };
+
+static int32_t visible_vector(void *vector) {
+    if (!vector || !read_pointer(vector, 0)) return 0;
+    int32_t count = read_integer(vector, 0xc);
+    return count > 0 && count <= 4096 && count <= read_integer(vector, 8) ? count : 0;
+}
+
+static int is_live_character(void *candidate, void **actors, int32_t count) {
+    for (int32_t index = 0; index < count; index++) {
+        if (actors[index] != candidate) continue;
+        const void *health = read_pointer(candidate, 0x48);
+        return health && read_integer(health, 0x20) > 0;
+    }
+    return 0;
+}
+
+static void snapshot_beams(const GameReplayApi *api, void *world, ClashBeamFrame *frame) {
+    *frame = (ClashBeamFrame){0};
+    void *home = read_pointer(world, 0x68);
+    if (!home) return;
+    void *building_vector = read_pointer(home, 0);
+    void *actor_vector = read_pointer(home, 8);
+    int32_t building_count = visible_vector(building_vector);
+    int32_t actor_count = visible_vector(actor_vector);
+    if (!building_count || !actor_count) return;
+
+    void **buildings = read_pointer(building_vector, 0);
+    void **actors = read_pointer(actor_vector, 0);
+    ClashBeam sample[BEAM_SAMPLE_LIMIT];
+    int32_t used = 0;
+    for (int32_t index = 0; index < building_count && used < BEAM_SAMPLE_LIMIT; index++) {
+        void *building = buildings[index];
+        void *data = building ? read_pointer(building, 0x18) : NULL;
+        int32_t kind = data ? read_integer(data, 0x18) : 0;
+        if (kind != INFERNO_TOWER_DATA && kind != TESLA_DATA) continue;
+        const void *health = read_pointer(building, 0x48);
+        void *attack = read_pointer(building, 0x40);
+        if (!attack || !health || read_integer(health, 0x20) <= 0) continue;
+        // Tesla keeps its target between shots. Its exact pulse marker lasts one attack update.
+        if (kind == TESLA_DATA && read_integer(attack, 0xac) != 100) continue;
+
+        // The native attack component holds current mono/multi locks in these slots.
+        size_t last_slot = kind == INFERNO_TOWER_DATA ? 0x48 : 0x28;
+        for (size_t slot = 0x28; slot <= last_slot && used < BEAM_SAMPLE_LIMIT; slot += 8) {
+            void *target = read_pointer(attack, slot);
+            if (!target || !is_live_character(target, actors, actor_count)) continue;
+            sample[used++] = (ClashBeam){
+                .source_id = read_integer(building, 0x30), .target_id = read_integer(target, 0x30),
+                .target_x = read_integer(target, 0x20), .target_y = read_integer(target, 0x24),
+                .source_x = read_integer(building, 0x20), .source_y = read_integer(building, 0x24),
+                .source_data = kind,
+            };
+        }
+    }
+    if (used) {
+        frame->links = api->allocate_array((size_t)used * sizeof(*sample));
+        if (frame->links) {
+            memcpy(frame->links, sample, (size_t)used * sizeof(*sample));
+            frame->count = used;
+        }
+    }
+}
+
+static void capture_spells(const GameReplayApi *api, void *world, ClashSpellCapture *capture, int32_t tick) {
+    if (!capture || tick < capture->first_tick || capture->count >= capture->capacity) return;
+    void *home = read_pointer(world, 0x68);
+    void *vector = home ? read_pointer(home, 0x38) : NULL;
+    int32_t count = visible_vector(vector);
+    void **objects = count ? read_pointer(vector, 0) : NULL;
+    ClashSpellZone sample[64];
+    int32_t used = 0;
+    for (int32_t index = 0; index < count && used < 64; index++) {
+        void *object = objects[index];
+        void *data = object ? read_pointer(object, 0x18) : NULL;
+        if (!data) continue;
+        int32_t type = read_integer(data, 0x18);
+        if (type < 26000000 || type >= 27000000) continue;
+        int32_t level = read_integer(object, 0x130);
+        int32_t levels = read_integer(data, 0xb4);
+        const int32_t *radii = read_pointer(data, 0x170);
+        if (!radii || levels > 256 || level < 0 || level >= levels) continue;
+        int32_t radius = radii[level];
+        if (radius <= 0 || radius > 50 * 512) continue;
+        sample[used++] = (ClashSpellZone){
+            .id = read_integer(object, 0x30), .data_id = type, .radius = radius,
+            .x = read_integer(object, 0x20), .y = read_integer(object, 0x24),
+            .applied = read_integer(object, 0x148) > 0,
+        };
+    }
+    const ClashSpellFrame *previous = capture->count ? &capture->frames[capture->count - 1] : NULL;
+    size_t size = (size_t)used * sizeof(*sample);
+    if (previous && previous->count == used && (!size || !memcmp(previous->zones, sample, size))) return;
+    ClashSpellZone *zones = size ? api->allocate_array(size) : NULL;
+    if (size && !zones) return;
+    if (size) memcpy(zones, sample, size);
+    capture->frames[capture->count++] = (ClashSpellFrame){.tick = tick, .count = used, .zones = zones};
+}
+
+static int building_frozen(void *building) {
+    // Overgrowth shares the attack-disable modifier and also has its own countdown.
+    void *effects = read_pointer(building, 0x108);
+    if (!effects || read_integer(effects, 0xc) <= 0 || read_integer(building, 0x110) > 0) return 0;
+    const void *strengths = read_pointer(effects, 0);
+    return strengths && read_integer(strengths, 0) == 100;
+}
+
+static void capture_defenses(const GameReplayApi *api, void *world, ClashDefenseCapture *capture, int32_t tick) {
+    if (!capture || tick < capture->first_tick || capture->count >= capture->capacity) return;
+    void *home = read_pointer(world, 0x68);
+    if (!home) return;
+    void *building_vector = read_pointer(home, 0);
+    void *trap_vector = read_pointer(home, 0x20);
+    int32_t building_count = visible_vector(building_vector);
+    int32_t trap_count = visible_vector(trap_vector);
+    void **buildings = building_count ? read_pointer(building_vector, 0) : NULL;
+    void **traps = trap_count ? read_pointer(trap_vector, 0) : NULL;
+    ClashDefenseState sample[512];
+    int32_t used = 0;
+    int32_t destroyed = 0;
+    int32_t revenge = -1;
+    for (int32_t index = 0; index < building_count && used < 512; index++) {
+        void *building = buildings[index];
+        const void *data = building ? read_pointer(building, 0x18) : NULL;
+        const void *health = building ? read_pointer(building, 0x48) : NULL;
+        if (!data || !health) continue;
+        int32_t type = read_integer(data, 0x18);
+        if (read_integer(health, 0x20) <= 0) {
+            if (type != 1000010 && read_integer(health, 0x1c) > 0) destroyed++;
+            continue;
+        }
+        int32_t angle = -1;
+        if (type == 1000028 || type == 1000089 || type == 1000086) {
+            int32_t heading = read_integer(building, 0x15c);
+            if (heading >= 0 && heading < 360000) angle = heading / 1000;
+        }
+        int frozen = building_frozen(building);
+        if (frozen || angle >= 0 || type == 1000086) {
+            if (type == 1000086) revenge = used;
+            sample[used++] = (ClashDefenseState){
+                .id = read_integer(building, 0x30), .frozen = frozen, .angle = angle,
+            };
+        }
+    }
+    // DebrisTowerTier1–4 use the native destroyed-building count with thresholds 5, 25 and 50.
+    if (revenge >= 0) sample[revenge].tier = 1 + (destroyed >= 5) + (destroyed >= 25) + (destroyed >= 50);
+    for (int32_t index = 0; index < trap_count && used < 512; index++) {
+        const void *trap = traps[index];
+        if (!trap || read_integer(trap, 0x13c) != 1) continue;
+        sample[used++] = (ClashDefenseState){.id = read_integer(trap, 0x30), .spent = 1, .angle = -1};
+    }
+    const ClashDefenseFrame *previous = capture->count ? &capture->frames[capture->count - 1] : NULL;
+    size_t size = (size_t)used * sizeof(*sample);
+    if (previous && previous->count == used && (!size || !memcmp(previous->states, sample, size))) return;
+    ClashDefenseState *states = size ? api->allocate_array(size) : NULL;
+    if (size && !states) return;
+    if (size) memcpy(states, sample, size);
+    capture->frames[capture->count++] = (ClashDefenseFrame){.tick = tick, .count = used, .states = states};
+}
+
+static void capture_projectiles(const GameReplayApi *api, void *world, ClashProjectileCapture *capture, int32_t tick) {
+    if (!capture) return;
+    capture_spells(api, world, capture->spells, tick);
+    if (!capture->frames || tick < capture->first_tick || tick % CLASH_PROJECTILE_INTERVAL) {
+        return;
+    }
+    if (capture->count == capture->capacity) {
+        capture->omitted++;
+        return;
+    }
+    int32_t index = capture->count++;
+    ClashActorFrame *frame = &capture->frames[index];
+    *frame = (ClashActorFrame){.tick = tick, .count = -1};
+    snapshot_mobile(api, world, frame, 0x10, 0, 0, 64, &capture->omitted);
+    if (frame->count < 0) {
+        frame->count = 0;
+        capture->omitted++;
+    }
+    if (capture->beams) snapshot_beams(api, world, &capture->beams[index]);
+}
+
+static enum ReplayDocumentStatus load_context(
     const GameReplayApi *api, ReplayInput *input, ReplayResult *result, GameTime preparing,
-    ReplaySnapshot *snapshot
+    ReplayContext *replay, int manual_steps
 ) {
-    _Alignas(16) uint64_t context[CONTEXT_SIZE / sizeof(uint64_t)] = {0};
+    void *context = replay->storage;
     result->stage = REPLAY_CREATE_CONTEXT;
     api->construct_context(context);
     void *world = read_pointer(context, CONTEXT_WORLD);
@@ -470,12 +773,11 @@ static enum ReplayDocumentStatus simulate(
     void *auxiliary[2] = {NULL, NULL};
     GameTime start;
     GameTime loaded;
-    GameTime finished;
     api->clock_gettime(MONOTONIC_CLOCK, &start);
     result->stage = REPLAY_LOAD;
     api->load_replay(context, input->village, input->defender, input->attacker,
                      &input->commands, result->document.end_tick, result->document.timestamp,
-                     1, auxiliary, input->modifier, 0, snapshot != NULL);
+                     1, auxiliary, input->modifier, 0, manual_steps);
     api->clock_gettime(MONOTONIC_CLOCK, &loaded);
 
     if (read_pointer(world, 0x30) == input->village) {
@@ -495,41 +797,70 @@ static enum ReplayDocumentStatus simulate(
     result->preparation_microseconds = microseconds_between(preparing, start);
     result->load_microseconds = microseconds_between(start, loaded);
     result->first_tick = read_integer(world, 0x60);
-    int32_t tick = result->first_tick;
-    result->stage = REPLAY_STEP;
-    if (snapshot && snapshot->tick == tick) {
-        snapshot_buildings(api, world, snapshot);
-    }
-    while (tick < result->document.end_tick && read_integer(context, 0) == 5) {
-        api->step_context(context);
-        int32_t next_tick = read_integer(world, 0x60);
-        if (next_tick <= tick) {
-            break;
-        }
-        tick = next_tick;
-        if (snapshot && snapshot->tick == tick) {
-            snapshot_buildings(api, world, snapshot);
-        }
-    }
-    api->clock_gettime(MONOTONIC_CLOCK, &finished);
-    result->simulation_microseconds = microseconds_between(loaded, finished);
-    result->final_tick = tick;
-    result->context_finished = ((const uint8_t *)context)[0x0c];
-    void *score = read_pointer(world, 0x40);
-    int reached_end = score && tick == result->document.end_tick;
+    replay->world = world;
+    return REPLAY_DOCUMENT_OK;
+}
+
+static int32_t read_context_result(const GameReplayApi *api, ReplayContext *replay, ReplayResult *result) {
+    result->final_tick = read_integer(replay->world, 0x60);
+    result->context_finished = ((const uint8_t *)replay->storage)[0x0c];
+    void *score = read_pointer(replay->world, 0x40);
     if (score) {
         result->destruction = read_integer(score, SCORE_DESTRUCTION);
         result->stars = api->get_score_stars(score);
         result->score_finalized = ((const uint8_t *)score)[SCORE_FINALIZED];
     }
+    return score != NULL;
+}
+
+static enum ReplayDocumentStatus simulate(
+    const GameReplayApi *api, ReplayInput *input, ReplayResult *result, GameTime preparing,
+    ReplayCapture capture
+) {
+    ReplayContext replay = {0};
+    enum ReplayDocumentStatus status = load_context(api, input, result, preparing, &replay,
+                                                    capture.building_count > 0 || capture.actor_count > 0 ||
+                                                    capture.projectiles || capture.defenses);
+    if (status != REPLAY_DOCUMENT_OK) {
+        return status;
+    }
+    GameTime loaded;
+    GameTime finished;
+    api->clock_gettime(MONOTONIC_CLOCK, &loaded);
+    int32_t tick = result->first_tick;
+    result->stage = REPLAY_STEP;
+    int32_t building_index = 0;
+    int32_t actor_index = 0;
+    for (;;) {
+        if (building_index < capture.building_count && capture.buildings[building_index].tick == tick) {
+            snapshot_buildings(api, replay.world, &capture.buildings[building_index++]);
+        }
+        if (actor_index < capture.actor_count && capture.actors[actor_index].tick == tick) {
+            snapshot_actors(api, replay.world, &capture.actors[actor_index++], capture.actor_health, 1);
+        }
+        capture_projectiles(api, replay.world, capture.projectiles, tick);
+        if (capture.defenses && !(tick & 1)) capture_defenses(api, replay.world, capture.defenses, tick);
+        if (tick >= result->document.end_tick || read_integer(replay.storage, 0) != 5) {
+            break;
+        }
+        api->step_context(replay.storage);
+        int32_t next_tick = read_integer(replay.world, 0x60);
+        if (next_tick <= tick) {
+            break;
+        }
+        tick = next_tick;
+    }
+    api->clock_gettime(MONOTONIC_CLOCK, &finished);
+    result->simulation_microseconds = microseconds_between(loaded, finished);
+    int reached_end = read_context_result(api, &replay, result) && tick == result->document.end_tick;
     result->stage = REPLAY_DISPOSE;
-    api->destroy_context(context);
+    api->destroy_context(replay.storage);
     return reached_end ? REPLAY_DOCUMENT_OK : REPLAY_DOCUMENT_STEP_FAILED;
 }
 
 static int run_document(
     const GameReplayApi *api, const char *bytes, int32_t length, ReplayResult *result,
-    ReplaySnapshot *snapshot
+    ReplayCapture capture
 ) {
     result->stage = REPLAY_PARSE;
     if (bytes == NULL || length <= 0) {
@@ -551,15 +882,27 @@ static int run_document(
     input.direct_attack = 0;
 
     enum ReplayDocumentStatus status = read_info(&api->json, root, &result->document);
-    if (status == REPLAY_DOCUMENT_OK && snapshot &&
-        (snapshot->tick < 0 || snapshot->tick > result->document.end_tick)) {
-        status = REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+    int32_t previous_tick = -1;
+    for (int32_t index = 0; status == REPLAY_DOCUMENT_OK && index < capture.building_count; index++) {
+        int32_t tick = capture.buildings[index].tick;
+        if (tick <= previous_tick || tick > result->document.end_tick) {
+            status = REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+        }
+        previous_tick = tick;
+    }
+    previous_tick = -1;
+    for (int32_t index = 0; status == REPLAY_DOCUMENT_OK && index < capture.actor_count; index++) {
+        int32_t tick = capture.actors[index].tick;
+        if (tick <= previous_tick || tick > result->document.end_tick) {
+            status = REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+        }
+        previous_tick = tick;
     }
     if (status == REPLAY_DOCUMENT_OK) {
         status = prepare_input(api, root, &input, result);
     }
     if (status == REPLAY_DOCUMENT_OK) {
-        status = simulate(api, &input, result, preparing, snapshot);
+        status = simulate(api, &input, result, preparing, capture);
     }
     free_input(api, &input);
     delete_object(root);
@@ -573,7 +916,29 @@ __attribute__((visibility("default")))
 int run_replay_document(
     const GameReplayApi *api, const char *bytes, int32_t length, ReplayResult *result
 ) {
-    return run_document(api, bytes, length, result, NULL);
+    return run_document(api, bytes, length, result, (ReplayCapture){0});
+}
+
+static int run_replay_capture(const GameReplayApi *api, const char *bytes, int32_t length,
+                              ReplayResult *result, ReplayCapture capture) {
+    for (int32_t index = 0; index < capture.building_count; index++) {
+        capture.buildings[index].count = -1;
+        capture.buildings[index].buildings = NULL;
+    }
+    for (int32_t index = 0; index < capture.actor_count; index++) {
+        capture.actors[index].count = -1;
+        capture.actors[index].actors = NULL;
+    }
+    return run_document(api, bytes, length, result, capture);
+}
+
+__attribute__((visibility("default")))
+int run_replay_timeline(
+    const GameReplayApi *api, const char *bytes, int32_t length, ReplayResult *result,
+    ReplaySnapshot *snapshots, int32_t snapshot_count
+) {
+    return run_replay_capture(api, bytes, length, result,
+                              (ReplayCapture){.buildings = snapshots, .building_count = snapshot_count});
 }
 
 __attribute__((visibility("default")))
@@ -581,7 +946,5 @@ int run_replay_snapshot(
     const GameReplayApi *api, const char *bytes, int32_t length, ReplayResult *result,
     ReplaySnapshot *snapshot
 ) {
-    snapshot->count = -1;
-    snapshot->buildings = NULL;
-    return run_document(api, bytes, length, result, snapshot);
+    return run_replay_timeline(api, bytes, length, result, snapshot, 1);
 }
