@@ -27,6 +27,15 @@
         "mode": {"enum": ["minimum", "low", "in-between", "progress", "max", "supercharge"]},
         "seed": {"type": ["integer", "null"], "minimum": 0},
         "progress_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "progression_range": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": {"type": "integer", "minimum": 1},
+            "to": {"type": "integer", "minimum": 1}
+          }
+        },
         "possible_upgrade_steps": {"type": ["integer", "null"], "minimum": 0},
         "applied_upgrade_steps": {"type": ["integer", "null"], "minimum": 0},
         "wall_progress_percent": {"type": "number", "minimum": 0, "maximum": 100},

@@ -415,9 +415,10 @@ def visual_scene(village, sprites):
 
 @lru_cache(maxsize=8, typed=True)
 def saved_scene(path, modified, th, mode, seed, progress, sprites, *, wall_progress=None,
-                building_order="random", wall_order=CORE_ORDER, supercharge=None):
+                progression_range=None, building_order="random", wall_order=CORE_ORDER, supercharge=None):
     village = generate(saved_jcl(path, modified), th, mode, seed=seed, progress=progress,
-                       wall_progress=wall_progress, building_order=building_order, wall_order=wall_order,
+                       wall_progress=wall_progress, progression_range=progression_range,
+                       building_order=building_order, wall_order=wall_order,
                        supercharge=supercharge)
     scene = visual_scene(village, sprites)
     scene["layoutRevision"] = layout_revision(path, modified)
@@ -429,7 +430,14 @@ def layout_revision(path, modified):
 
 
 def upgrade_options(request):
-    return {"wall_progress": request.get("wallProgress"), "building_order": request.get("buildingOrder", "random"),
+    limits = request.get("progressionRange")
+    if limits is not None:
+        if (not isinstance(limits, dict) or set(limits) != {"from", "to"}
+                or any(type(value) is not int for value in limits.values())):
+            raise MessageError("invalid_progression_range")
+        limits = limits["from"], limits["to"]
+    return {"wall_progress": request.get("wallProgress"), "progression_range": limits,
+            "building_order": request.get("buildingOrder", "random"),
             "wall_order": request.get("wallOrder", CORE_ORDER), "supercharge": request.get("supercharge")}
 
 

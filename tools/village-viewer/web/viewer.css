@@ -547,6 +547,8 @@ select:disabled { opacity: .6; cursor: default; }
 .fields > .field-hint { margin-top: 8px; }
 .extra-field { display: grid; gap: 4px; margin-top: 12px; }
 .extra-field label { display: flex; align-items: center; justify-content: space-between; }
+.progression-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+.progression-range label { display: grid; justify-content: stretch; }
 .progression-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto 4ch; align-items: center; gap: 4px 8px; }
 .progression-setting + .progression-setting { margin-top: 8px; }
 .progression-setting select { grid-column: 2 / -1; width: auto; height: 28px; padding: 2px 6px; font-size: 13px; }

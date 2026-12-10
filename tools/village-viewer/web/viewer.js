@@ -50,6 +50,8 @@ const groundPatterns = new Map();
 const fillingModes = new Set(["minimum", "progress", "supercharge"]);
 const legacyProgress = { max: 100, low: 0, "in-between": 50 };
 const progressSliders = [byId("progress"), byId("wall-progress")];
+const progressionFrom = byId("progression-from");
+const progressionTo = byId("progression-to");
 const chargeButtons = byId("supercharge-field").querySelectorAll("[data-charge]");
 const layoutSortButton = byId("layout-sort");
 const layoutSorts = [
@@ -59,6 +61,7 @@ const layoutSorts = [
 ];
 let layoutSortIndex = -1;
 let chargeLevel = 1;
+let preferredProgressionRange = {};
 let catalogue = [];
 let uploaded = null;
 let scene = null;
@@ -1388,6 +1391,21 @@ export function closeRecordingVillage() {
   installVillage(previous.scene, previous.th, previous.layout, previous.selection, false);
 }
 
+function updateProgressionRange(th) {
+  const to = Math.min(preferredProgressionRange.to ?? th, th);
+  const from = Math.min(preferredProgressionRange.from ?? Math.max(1, to - 1), to);
+  for (const [select, maximum, value] of [[progressionFrom, to, from], [progressionTo, th, to]]) {
+    if (select.options.length !== maximum) {
+      select.replaceChildren(...Array.from({ length: maximum }, (_, index) => {
+        const level = index + 1;
+        return new Option(t("town_hall_short", { level }), level);
+      }));
+    }
+    select.value = String(value);
+  }
+  return { from, to };
+}
+
 async function loadScene(recenter = false) {
   clearTimeout(timer);
   if (villageBeforeRecording?.scene) closeRecordingVillage();
@@ -1403,6 +1421,7 @@ async function loadScene(recenter = false) {
   const th = Number(byId("catalog-th").value);
   const body = { layout: current.id, document: current.document, th, mode };
   if (mode === "progress") {
+    body.progressionRange = updateProgressionRange(th);
     body.progress = Number(byId("progress").value);
     body.wallProgress = Number(byId("wall-progress").value);
     body.buildingOrder = byId("building-order").value;
@@ -1528,6 +1547,9 @@ async function importFile(file) {
     byId("layout-tags").hidden = true;
     const generation = document.generation;
     if (generation) {
+      const { from, to } = generation.progression_range ?? {};
+      preferredProgressionRange = Number.isInteger(from) && Number.isInteger(to) && 1 <= from && from <= to
+        ? { from, to } : {};
       const previous = Object.hasOwn(legacyProgress, generation.mode) ? legacyProgress[generation.mode] : undefined;
       const mode = previous === undefined ? generation.mode : "progress";
       if (fillingModes.has(mode)) byId("mode-options").querySelector(`input[value="${mode}"]`).checked = true;
@@ -1697,6 +1719,12 @@ byId("refresh").addEventListener("click", loadCatalogue);
 byId("view-iso").addEventListener("click", () => setView("iso"));
 byId("view-plan").addEventListener("click", () => setView("plan"));
 byId("mode-options").addEventListener("change", () => loadScene());
+for (const [select, bound] of [[progressionFrom, "from"], [progressionTo, "to"]]) {
+  select.addEventListener("change", () => {
+    preferredProgressionRange[bound] = Number(select.value);
+    loadScene();
+  });
+}
 for (const id of ["building-order", "wall-order"]) {
   byId(id).addEventListener("change", () => loadScene());
 }

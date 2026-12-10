@@ -77,6 +77,14 @@
             </label>
           </fieldset>
           <div class="extra-field" id="progress-field" hidden>
+            <div class="progression-range">
+              <label for="progression-from">{{progression_from}}
+                <select id="progression-from" aria-describedby="help-progress"></select>
+              </label>
+              <label for="progression-to">{{progression_to}}
+                <select id="progression-to" aria-describedby="help-progress"></select>
+              </label>
+            </div>
             <div class="progression-setting">
               <label for="progress">{{building_progress}}</label>
               <select id="building-order" aria-label="{{building_order}}">

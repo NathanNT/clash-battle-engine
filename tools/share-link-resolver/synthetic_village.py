@@ -165,13 +165,24 @@ def _select(levels: list[dict[str, int]], target: int, mode: str, rng: random.Ra
     return rng.choice(candidates)
 
 
-def _upgrade_path(levels: list[dict[str, int]], target: int) -> list[dict[str, int]]:
-    """Actual rows from the prior-TH maximum (or new unlock) to current max."""
-    available = [row for row in levels if row["required_th"] <= target]
-    if not available:
+def _progression_bounds(mode: str, target: int, limits: tuple[int, int] | None) -> tuple[int, int]:
+    if limits is None:
+        return target - 1, target
+    if mode != "progress":
+        raise ValueError("the Town Hall range applies only to progress mode")
+    start, end = limits
+    if type(start) is not int or type(end) is not int or not 1 <= start <= end <= target:
+        raise ValueError("the Town Hall range must be ordered and end at or below the village Town Hall")
+    return start, end
+
+
+def _upgrade_path(levels: list[dict[str, int]], target: int, start: int, end: int) -> list[dict[str, int]]:
+    """Keep later unlocks at their first level until the range reaches them."""
+    if levels[0]["required_th"] > target:
         raise ValueError("a layout contains a structure unavailable at the target Town Hall")
-    previous = [row for row in available if row["required_th"] <= target - 1]
-    floor = previous[-1]["level_index"] if previous else available[0]["level_index"]
+    available = [row for row in levels if row["required_th"] <= end] or levels[:1]
+    floor = next((row["level_index"] for row in reversed(available) if row["required_th"] <= start),
+                 available[0]["level_index"])
     return [row for row in available if row["level_index"] >= floor]
 
 
@@ -259,6 +270,7 @@ def _validate_supercharge(mode, level, target_th, provenance):
 def generate(jcl: dict[str, Any], target_th: int, mode: str, *, seed: int | None = None,
              progress: Decimal | int | float | None = None,
              wall_progress: Decimal | int | float | None = None,
+             progression_range: tuple[int, int] | None = None,
              building_order: str = "random", wall_order: str = CORE_ORDER,
              supercharge: int | None = None,
              source_bytes: bytes | None = None) -> dict[str, Any]:
@@ -274,6 +286,7 @@ def generate(jcl: dict[str, Any], target_th: int, mode: str, *, seed: int | None
         raise ValueError("seed applies only to in-between or progress mode")
     if (mode == "progress") != (progress is not None):
         raise ValueError("progress percentage is required only for progress mode")
+    start_th, end_th = _progression_bounds(mode, target_th, progression_range)
     if wall_progress is not None and mode != "progress":
         raise ValueError("wall progress applies only to progress mode")
     if building_order not in BUILDING_ORDERS or wall_order not in WALL_ORDERS:
@@ -315,7 +328,7 @@ def generate(jcl: dict[str, Any], target_th: int, mode: str, *, seed: int | None
             classification = "town-hall-fixed"
         elif levels:
             if mode == "progress":
-                upgrade_paths[index] = _upgrade_path(levels, target_th)
+                upgrade_paths[index] = _upgrade_path(levels, target_th, start_th, end_th)
                 selected = upgrade_paths[index][0]
             else:
                 selected = _select(levels, target_th, mode, rng)
@@ -411,6 +424,8 @@ def generate(jcl: dict[str, Any], target_th: int, mode: str, *, seed: int | None
         result["generation"]["wall_upgrade_order"] = wall_order
     if wall_percentage is not None:
         result["generation"]["building_upgrade_order"] = building_order
+    if progression_range is not None:
+        result["generation"]["progression_range"] = {"from": start_th, "to": end_th}
     if supercharge is not None:
         result["generation"]["supercharge_level"] = supercharge
     if "buildings:1000097" in definitions and target_th < 17 and result["provenance"]["source_apk_sha256"] == TH19_APK:
@@ -431,6 +446,9 @@ def validate(record: dict[str, Any]) -> None:
     definitions = record["definitions"]
     target = record["village"]["town_hall_level"]
     progression = record["generation"]
+    limits = progression.get("progression_range")
+    start_th, end_th = _progression_bounds(progression["mode"], target,
+                                          (limits["from"], limits["to"]) if limits is not None else None)
     _validate_supercharge(progression["mode"], progression.get("supercharge_level"), target, record["provenance"])
     wall_fields = {"wall_progress_percent", "possible_wall_upgrade_steps", "applied_wall_upgrade_steps"}
     supplied_wall_fields = wall_fields & progression.keys()
@@ -489,9 +507,9 @@ def validate(record: dict[str, Any]) -> None:
             if matching[0] != maximum:
                 raise ValueError(f"generated placement {index} is below its Supercharge baseline")
         if progression["mode"] == "progress" and decision["classification"] == "progression-level":
-            path = _upgrade_path(levels, target)
+            path = _upgrade_path(levels, target, start_th, end_th)
             if matching[0] not in path:
-                raise ValueError(f"generated placement {index} is below the progress baseline")
+                raise ValueError(f"generated placement {index} is outside the progress range")
             if wall_percentage is not None and key == WALL_KEY:
                 possible_wall_steps += len(path) - 1
                 applied_wall_steps += path.index(matching[0])
@@ -520,6 +538,7 @@ def validate(record: dict[str, Any]) -> None:
 
 def generate_file(source: Path, output: Path, target_th: int, mode: str, *, seed: int | None = None,
                   progress: Decimal | int | float | None = None, wall_progress: Decimal | int | float | None = None,
+                  progression_range: tuple[int, int] | None = None,
                   building_order: str = "random", wall_order: str = CORE_ORDER, supercharge: int | None = None,
                   database: Path | None = None) -> dict[str, Any]:
     if source.resolve() == output.resolve():
@@ -530,12 +549,13 @@ def generate_file(source: Path, output: Path, target_th: int, mode: str, *, seed
         raise ValueError("input must be a JSON layout object")
     if document.get("format") == "json-clash-layout":
         result = generate(document, target_th, mode, seed=seed, progress=progress, wall_progress=wall_progress,
-                          building_order=building_order, wall_order=wall_order,
+                          progression_range=progression_range, building_order=building_order, wall_order=wall_order,
                           supercharge=supercharge, source_bytes=raw)
     else:
         jcl = build_jcl(document, database or database_for_record(document))
         result = generate(jcl, target_th, mode, seed=seed, progress=progress, wall_progress=wall_progress,
-                          building_order=building_order, wall_order=wall_order, supercharge=supercharge)
+                          progression_range=progression_range, building_order=building_order, wall_order=wall_order,
+                          supercharge=supercharge)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return result
@@ -549,6 +569,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, help="reproduce in-between or progress mode")
     parser.add_argument("--progress", type=_percentage, help="progress mode percentage from 0 to 100")
     parser.add_argument("--wall-progress", type=_percentage, help="independent wall percentage from 0 to 100")
+    parser.add_argument("--progression-range", nargs=2, type=int, metavar=("FROM", "TO"),
+                        help="Town Hall levels whose maximums define 0%% and 100%%")
     parser.add_argument("--building-order", choices=BUILDING_ORDERS, default="random")
     parser.add_argument("--wall-order", choices=WALL_ORDERS, default=CORE_ORDER)
     parser.add_argument("--supercharge", type=int, choices=(0, 1, 2), help="global charge level for Supercharge mode")
@@ -558,6 +580,7 @@ def main() -> int:
     try:
         result = generate_file(args.layout, args.output, args.th, args.mode, seed=args.seed,
                                progress=args.progress, wall_progress=args.wall_progress,
+                               progression_range=tuple(args.progression_range) if args.progression_range else None,
                                building_order=args.building_order, wall_order=args.wall_order,
                                supercharge=args.supercharge, database=args.database)
     except (OSError, ValueError) as error:
