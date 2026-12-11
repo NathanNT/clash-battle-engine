@@ -2,9 +2,9 @@
 
 Clash Playground permet de jouer et de rejouer des attaques de Clash of Clans en local. Charge un plan de village, règle les niveaux et les défenses, puis crée ou importe une armée. L’attaque peut se jouer en direct ou être programmée et calculée à pleine vitesse.
 
-![Clash Playground en vue isométrique sur le plan Défense n° 1 HDV 18 avec une armée prête à être déployée](docs/images/clash-playground-isometric.png)
+![Clash Playground rejoue une attaque RC Walk Root Riders HDV 17 jouée par un script de stratégie, des premiers déploiements jusqu’à trois étoiles et 100 %](docs/images/clash-playground-attack.gif)
 
-![Le même village en vue de haut avec son quadrillage, ses remparts et ses bâtiments](docs/images/clash-playground-top-down.png)
+![La même attaque en vue de haut, avec les sorts d’invisibilité et de croissance au cœur du village](docs/images/clash-playground-top-down.png)
 
 ## Lancer l’application
 

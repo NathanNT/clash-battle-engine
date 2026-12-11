@@ -2,9 +2,9 @@
 
 Clash Playground lets you play and replay Clash of Clans attacks locally. Load a village layout, choose building levels and defense settings, then build or import an army. Play the attack live or schedule the commands and run it at full speed.
 
-![Clash Playground in isometric view with Town Hall 18 Defense #1 and an army ready to deploy](docs/images/clash-playground-isometric.png)
+![Clash Playground replaying a Town Hall 17 RC Walk Root Riders attack played by a strategy script, from the first deployments to three stars and 100%](docs/images/clash-playground-attack.gif)
 
-![The same village in top-down view with its grid, walls and buildings](docs/images/clash-playground-top-down.png)
+![The same attack in top-down view, with Invisibility and Overgrowth spells over the village core](docs/images/clash-playground-top-down.png)
 
 ## Run locally
 
