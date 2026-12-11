@@ -14,7 +14,7 @@ python3 tools/village-viewer/preview.py
 ```
 
 Ouvre [localhost:8788](http://127.0.0.1:8788/?lang=fr). L’aperçu présente un
-plan d’exemple original avec des repères géométriques. Tu peux basculer entre
+choix de 15 villages avec des repères géométriques. Tu peux basculer entre
 **Isométrique** et **Vue de haut**, inspecter un placement, déplacer la caméra
 et zoomer. Les liens **EN** et **FR** choisissent la langue.
 
@@ -22,7 +22,7 @@ et zoomer. Les liens **EN** et **FR** choisissent la langue.
 
 Utilise Python 3.11 ou plus récent et l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Son empreinte SHA-256 est indiquée dans le [guide anglais](README.md#start-the-full-application).
 
-Le [démarrage rapide](../clash-replay/README.fr.md#premier-combat) compile le pont et prépare les tables et le moteur. Si tu as déjà compilé un pont compatible séparément, place-le dans le [dossier du worker](../clash-replay/bin/android-x86_64/) et passe `--apk` au lanceur pour préparer le même cache. Le Playground télécharge le catalogue public puis charge chaque HDV à la demande. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
+Le [démarrage rapide](../clash-replay/README.fr.md#premier-combat) compile le pont et prépare les tables et le moteur. Si tu as déjà compilé un pont compatible séparément, place-le dans le [dossier du worker](../clash-replay/bin/android-x86_64/) et passe `--apk` au lanceur pour préparer le même cache. Le Playground lit les [15 villages inclus](../../examples/villages/) sur le disque. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
 
 ### Linux x86-64 ou WSL2
 
@@ -54,7 +54,7 @@ python -m pip install jsonschema==4.25.1
 python tools/village-viewer/serve.py --apk /chemin/vers/Clash.apk --android-serial emulator-5554
 ```
 
-`--prefetch-layouts` télécharge tous les plans résolus. Une fois le cache rempli, `--offline-layouts` permet de démarrer sans connexion. `--resident-workers` règle le nombre de workers et `--port` change le port du navigateur. Les options `--sprite-archive` et `--rendered-sprites` chargent tes sprites locaux. Le rendu utilise des formes pour les bâtiments sans sprite.
+Les 15 villages sont disponibles hors ligne dès l’installation. `--prefetch-layouts` vérifie la lecture de tous les plans au démarrage. `--resident-workers` règle le nombre de workers et `--port` change le port du navigateur. Les options `--sprite-archive` et `--rendered-sprites` chargent tes sprites locaux. Le rendu utilise des formes pour les bâtiments sans sprite.
 
 Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.gz`. Le [guide du moteur](../clash-replay/README.fr.md#runtime-local) détaille les fichiers attendus.
 

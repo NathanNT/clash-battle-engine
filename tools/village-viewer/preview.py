@@ -1,46 +1,33 @@
 #!/usr/bin/env python3
-"""Explore an original sample layout with the Playground renderer."""
+"""Explore the bundled villages with the Playground renderer."""
 
 import argparse
 import json
-from functools import cached_property
+from functools import cached_property, lru_cache
+from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from localization import WEB, index_page, language, tr
+from public_layouts import PublicLayouts, describe_layout
 
 
-LAYOUT_ID = "crossroads"
-TOWN_HALL = 12
+LAYOUTS = PublicLayouts()
+TYPES = json.loads(Path(__file__).with_name("preview-types.json").read_bytes())
 
 
-def sample_scene(lang):
+@lru_cache(maxsize=15)
+def sample_scene(key):
+    village = json.loads(LAYOUTS.path_for(key).read_bytes())["village"]
     objects = []
-
-    def place(name, kind, x, y, size, hitpoints, building_class=None):
-        objects.append({"id": len(objects), "name": tr(lang, f"preview_{name}"), "kind": kind, "x": x, "y": y,
-                        "width": size, "height": size, "level": 1, "orientation": None,
-                        "buildingClass": building_class, "hitpoints": hitpoints,
-                        "blocksDeployment": kind != "trap", "sprite": None})
-
-    place("keep", "building", 23, 23, 4, 800)
-    for x, y in ((18, 19), (29, 19), (18, 29), (29, 29)):
-        place("watchtower", "building", x, y, 3, 250, "Defense")
-    for x, y in ((16, 23), (31, 24), (23, 16), (24, 31)):
-        place("storehouse", "building", x, y, 3, 350, "Resource")
-    for x in range(19, 31):
-        if x not in (24, 25):
-            place("wall", "wall", x, 22, 1, 100)
-            place("wall", "wall", x, 27, 1, 100)
-    for y in range(23, 27):
-        place("wall", "wall", 22, y, 1, 100)
-        place("wall", "wall", 27, y, 1, 100)
-    for x, y in ((24, 20), (25, 29), (20, 25), (29, 24)):
-        place("trap", "trap", x, y, 1, None)
+    for index, item in enumerate(village["layout"]["objects"]):
+        style = TYPES[str(item["data"]["global_id"])]
+        objects.append({**style, "id": index, "x": item["x"], "y": item["y"], "level": item["level"],
+                        "orientation": item["orientation"], "hitpoints": None, "sprite": None})
     return {"board": {"left": 0, "top": 0, "right": 50, "bottom": 50},
             "playArea": {"left": 3, "top": 3, "right": 47, "bottom": 47},
-            "defenseKey": LAYOUT_ID, "layoutRevision": "crossroads-v1",
-            "objects": objects, "wallStyles": {}, "generation": {"target_town_hall_level": TOWN_HALL},
+            "defenseKey": key, "layoutRevision": key, "objects": objects, "wallStyles": {},
+            "generation": {"target_town_hall_level": village["town_hall_level"]},
             "defense": {"layout": {}, "generated": {}, "initial": {}}}
 
 
@@ -73,8 +60,7 @@ class Preview(SimpleHTTPRequestHandler):
         if path == "/":
             self.reply(index_page(self.lang, preview=True), "text/html; charset=utf-8")
         elif path == "/api/layouts":
-            self.json([{"th": TOWN_HALL, "id": LAYOUT_ID, "category": tr(self.lang, "category_layout"),
-                        "name": tr(self.lang, "preview_layout")}])
+            self.json([describe_layout(info, self.lang) for _, info in LAYOUTS.metadata()])
         elif path == "/api/defense-catalogue":
             self.json({"guardians": [], "heroes": [], "units": [], "applied": []})
         elif path.startswith("/api/"):
@@ -92,13 +78,13 @@ class Preview(SimpleHTTPRequestHandler):
                 self.send_error(400)
                 return
             body = json.loads(self.rfile.read(count))
-            if not isinstance(body, dict) or body.get("layout") != LAYOUT_ID:
+            if not isinstance(body, dict) or LAYOUTS.path_for(body.get("layout")) is None:
                 self.json({"error": tr(self.lang, "layout_missing")}, 400)
                 return
         except ValueError:
             self.send_error(400)
             return
-        self.json(sample_scene(self.lang))
+        self.json(sample_scene(body["layout"]))
 
     def list_directory(self, path):
         return self.send_error(404)

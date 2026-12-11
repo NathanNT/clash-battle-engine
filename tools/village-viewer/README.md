@@ -4,7 +4,7 @@
 
 Use the browser to inspect layouts and run battles with the local resident engine.
 
-## Explore a sample
+## Explore the villages
 
 Run the preview from the checkout with Python 3.11 or later.
 
@@ -13,7 +13,7 @@ python3 tools/village-viewer/preview.py
 ```
 
 Open [localhost:8788](http://127.0.0.1:8788/). The preview uses the same
-renderer as the full application with an original sample layout and geometric
+renderer as the full application with 15 bundled layouts and geometric
 markers. Use **Isometric** or **Top-down**, inspect a placement, drag to pan,
 and use the wheel or the zoom buttons. The **EN** and **FR** links select the
 language. On Windows, use `py -3` in place of `python3`.
@@ -26,7 +26,7 @@ Use Python 3.11 or later and the [universal APK 19.32.4 (190032005)](https://www
 99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0
 ```
 
-Follow the [engine quickstart](../clash-replay/README.md#first-combat) to compile the bridge and prepare the local game database and bundle. If you already built the compatible bridge separately, place it in [the worker directory](../clash-replay/bin/android-x86_64/) and pass `--apk` to prepare the same cache. The app downloads the public index on startup and each Town Hall pack on first use. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
+Follow the [engine quickstart](../clash-replay/README.md#first-combat) to compile the bridge and prepare the local game database and bundle. If you already built the compatible bridge separately, place it in [the worker directory](../clash-replay/bin/android-x86_64/) and pass `--apk` to prepare the same cache. The app reads the [15 included villages](../../examples/villages/) from disk. Both the worker in Docker and the Android VM run offline. The browser server listens on [localhost:8788](http://127.0.0.1:8788/).
 
 ### Linux x86-64 or WSL2
 
@@ -60,8 +60,8 @@ python tools/village-viewer/serve.py --apk /path/to/Clash.apk --android-serial e
 
 | Option | Use |
 | --- | --- |
-| `--prefetch-layouts` | Cache all resolved Town Hall packs at startup. |
-| `--offline-layouts` | Use the downloaded index and packs without network access. |
+| `--prefetch-layouts` | Read and check each bundled JSON document at startup. |
+| `--offline-layouts` | Use the bundled selection, also the default on a fresh checkout. |
 | `--no-public-layouts` and `--layouts` | Select a local layout directory. |
 | `--port 8789` | Choose a different browser port. |
 | `--resident-workers 4` | Select the size of the worker pool. A live attack reserves one worker. |

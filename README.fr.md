@@ -8,7 +8,7 @@ Clash Playground permet de jouer et de rejouer des attaques de Clash of Clans en
 
 ## Lancer l’application
 
-Explore un village d’exemple dans le navigateur avec Python 3.11 ou plus récent.
+Explore les 15 villages inclus, de l’HDV 7 à l’HDV 19, dans le navigateur avec Python 3.11 ou plus récent.
 
 ```sh
 python3 tools/village-viewer/preview.py
@@ -24,7 +24,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/android-a
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le [guide de Clash Playground](tools/village-viewer/README.fr.md#lancer-le-mode-complet) explique comment exporter l’environnement Linux, lancer l’application depuis Windows et mettre le catalogue en cache pour jouer hors ligne.
+Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le mode complet utilise les mêmes [15 villages](examples/villages/) hors ligne. Le [guide de Clash Playground](tools/village-viewer/README.fr.md#lancer-le-mode-complet) explique comment lancer l’application sous Linux ou Windows.
 
 ## Simulation et rejeux
 
@@ -38,7 +38,7 @@ L’[exemple de rejeu](docs/catalog-replay.md) part d’un layout du catalogue, 
 
 | Projet | Accès | Rôle |
 | --- | --- | --- |
-| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogue de plans de villages et liens de copie. |
+| Clash Layout DB | Privé | Catalogue complet de plans de villages et de liens de copie. |
 | [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Privé | Exporte les liens de partage sous forme de plans structurés. |
 | [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Privé | Recherche et données de référence versionnées sur le jeu, ses ressources et ses formats. |
 | Clash RL | Bientôt | Modèle d’apprentissage par renforcement qui joue des attaques sur ce moteur. En cours de développement. |

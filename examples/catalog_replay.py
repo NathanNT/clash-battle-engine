@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play a downloaded Clash Layout DB plan through the local Playground API."""
+"""Play a resolved village through the local Playground API."""
 
 import argparse
 import json
@@ -20,7 +20,7 @@ def post(server, endpoint, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("layout", type=Path, help="resolved JSON from Clash Layout DB")
+    parser.add_argument("layout", type=Path, help="resolved layout JSON, for example from examples/villages")
     parser.add_argument("--server", default="http://127.0.0.1:8788")
     parser.add_argument("--output", type=Path, default=Path("attack-replay.json"))
     args = parser.parse_args()

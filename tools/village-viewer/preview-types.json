@@ -1,0 +1,466 @@
+{
+  "1000000": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 4,
+    "kind": "building",
+    "name": "Army Camp",
+    "width": 4
+  },
+  "1000001": {
+    "blocksDeployment": true,
+    "buildingClass": "Town Hall",
+    "height": 4,
+    "kind": "building",
+    "name": "Town Hall",
+    "width": 4
+  },
+  "1000002": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Elixir Collector",
+    "width": 3
+  },
+  "1000003": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Elixir Storage",
+    "width": 3
+  },
+  "1000004": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Gold Mine",
+    "width": 3
+  },
+  "1000005": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Gold Storage",
+    "width": 3
+  },
+  "1000006": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Barracks",
+    "width": 3
+  },
+  "1000007": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Laboratory",
+    "width": 3
+  },
+  "1000008": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Cannon",
+    "width": 3
+  },
+  "1000009": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Archer Tower",
+    "width": 3
+  },
+  "1000010": {
+    "blocksDeployment": true,
+    "buildingClass": "Wall",
+    "height": 1,
+    "kind": "wall",
+    "name": "Wall",
+    "width": 1
+  },
+  "1000011": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Wizard Tower",
+    "width": 3
+  },
+  "1000012": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Air Defense",
+    "width": 3
+  },
+  "1000013": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Mortar",
+    "width": 3
+  },
+  "1000014": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Clan Castle",
+    "width": 3
+  },
+  "1000015": {
+    "blocksDeployment": true,
+    "buildingClass": "Worker",
+    "height": 2,
+    "kind": "building",
+    "name": "Builders Hut",
+    "width": 2
+  },
+  "1000019": {
+    "blocksDeployment": false,
+    "buildingClass": "Defense",
+    "height": 2,
+    "kind": "building",
+    "name": "Hidden Tesla",
+    "width": 2
+  },
+  "1000020": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Spell Factory",
+    "width": 3
+  },
+  "1000021": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "X-Bow",
+    "width": 3
+  },
+  "1000022": {
+    "blocksDeployment": true,
+    "buildingClass": "NonFunctional",
+    "height": 3,
+    "kind": "building",
+    "name": "Barbarian King Altar",
+    "width": 3
+  },
+  "1000023": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Dark Elixir Drill",
+    "width": 3
+  },
+  "1000024": {
+    "blocksDeployment": true,
+    "buildingClass": "Resource",
+    "height": 3,
+    "kind": "building",
+    "name": "Dark Elixir Storage",
+    "width": 3
+  },
+  "1000025": {
+    "blocksDeployment": true,
+    "buildingClass": "NonFunctional",
+    "height": 3,
+    "kind": "building",
+    "name": "Archer Queen Altar",
+    "width": 3
+  },
+  "1000026": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Dark Barracks",
+    "width": 3
+  },
+  "1000027": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 2,
+    "kind": "building",
+    "name": "Inferno Tower",
+    "width": 2
+  },
+  "1000028": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 2,
+    "kind": "building",
+    "name": "Air Sweeper",
+    "width": 2
+  },
+  "1000029": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Dark Spell Factory",
+    "width": 3
+  },
+  "1000031": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 4,
+    "kind": "building",
+    "name": "Eagle Artillery",
+    "width": 4
+  },
+  "1000032": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Bomb Tower",
+    "width": 3
+  },
+  "1000059": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 4,
+    "kind": "building",
+    "name": "Siege Workshop",
+    "width": 4
+  },
+  "1000064": {
+    "blocksDeployment": true,
+    "buildingClass": "Worker2",
+    "height": 2,
+    "kind": "building",
+    "name": "BOBs Hut",
+    "width": 2
+  },
+  "1000067": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Scattershot",
+    "width": 3
+  },
+  "1000068": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Pet House",
+    "width": 3
+  },
+  "1000070": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Blacksmith",
+    "width": 3
+  },
+  "1000071": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 4,
+    "kind": "building",
+    "name": "Hero Hall",
+    "width": 4
+  },
+  "1000072": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 2,
+    "kind": "building",
+    "name": "Spell Tower",
+    "width": 2
+  },
+  "1000077": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Monolith",
+    "width": 3
+  },
+  "1000079": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Multi Gear Tower",
+    "width": 3
+  },
+  "1000084": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Multi Archer Tower",
+    "width": 3
+  },
+  "1000085": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Ricochet Cannon",
+    "width": 3
+  },
+  "1000086": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Revenge Tower",
+    "width": 3
+  },
+  "1000089": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Firespitter",
+    "width": 3
+  },
+  "1000093": {
+    "blocksDeployment": true,
+    "buildingClass": "Helper",
+    "height": 3,
+    "kind": "building",
+    "name": "Helper Hut",
+    "width": 3
+  },
+  "1000097": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Crafting Station",
+    "width": 3
+  },
+  "1000102": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Super Wizard Tower",
+    "width": 3
+  },
+  "1000105": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Guardian Building",
+    "width": 3
+  },
+  "1000106": {
+    "blocksDeployment": true,
+    "buildingClass": "Army",
+    "height": 3,
+    "kind": "building",
+    "name": "Squad Barracks",
+    "width": 3
+  },
+  "1000107": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Spiky Tower",
+    "width": 3
+  },
+  "1000108": {
+    "blocksDeployment": true,
+    "buildingClass": "Defense",
+    "height": 3,
+    "kind": "building",
+    "name": "Firecracker Tower",
+    "width": 3
+  },
+  "12000000": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Bomb",
+    "width": 1
+  },
+  "12000001": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Spring Trap",
+    "width": 1
+  },
+  "12000002": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 2,
+    "kind": "trap",
+    "name": "Giant Bomb",
+    "width": 2
+  },
+  "12000005": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Air Bomb",
+    "width": 1
+  },
+  "12000006": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Seeking Air Mine",
+    "width": 1
+  },
+  "12000008": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Skeleton Trap",
+    "width": 1
+  },
+  "12000016": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 1,
+    "kind": "trap",
+    "name": "Tornado Trap",
+    "width": 1
+  },
+  "12000020": {
+    "blocksDeployment": false,
+    "buildingClass": null,
+    "height": 2,
+    "kind": "trap",
+    "name": "Giga Bomb",
+    "width": 2
+  },
+  "94000000": {
+    "blocksDeployment": true,
+    "buildingClass": null,
+    "height": 2,
+    "kind": "village_object",
+    "name": "EmptyHeroFlag",
+    "width": 2
+  }
+}

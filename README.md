@@ -8,7 +8,7 @@ Clash Playground lets you play and replay Clash of Clans attacks locally. Load a
 
 ## Run locally
 
-Explore a sample village in the browser with Python 3.11 or later.
+Explore 15 bundled villages from Town Hall 7 through 19 in the browser with Python 3.11 or later.
 
 ```sh
 python3 tools/village-viewer/preview.py
@@ -24,7 +24,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/android-api34
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Open [Clash Playground](http://127.0.0.1:8788/). See the [Playground guide](tools/village-viewer/README.md#start-the-full-application) for exporting the Linux userland, starting from a Windows host and playing offline after caching the catalog.
+Open [Clash Playground](http://127.0.0.1:8788/). The full application uses the same [15 villages](examples/villages/) offline. See the [Playground guide](tools/village-viewer/README.md#start-the-full-application) for Linux and Windows setup.
 
 ## Simulation and replays
 
@@ -38,7 +38,7 @@ This checkout contains the bridge sources and worker executable. The full runtim
 
 | Project | Access | Role |
 | --- | --- | --- |
-| [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalog of village layouts and share links. |
+| Clash Layout DB | Private | Full catalog of village layouts and share links. |
 | [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports share links as structured layouts. |
 | [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Versioned research and reference data for the game mechanics, assets and formats. |
 | Clash RL | Coming soon | Reinforcement learning model that plays attacks on this engine. Work in progress. |

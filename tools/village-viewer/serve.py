@@ -42,7 +42,7 @@ from clash_sim import DEFAULT_ADB, ReplayPool, SimulationError
 from linux_runtime import DEFAULT_RUNTIME, linux_worker_command, restore_viewer_data
 from export_bionic import DEFAULT_BIONIC
 from prepare_game import DEFAULT_BUNDLE as PREPARED_BUNDLE, matching_database, prepare, ready_bundle
-from public_layouts import PublicLayouts
+from public_layouts import PublicLayouts, describe_layout
 from live_battle import LiveBattles, LiveOrders, live_speed
 
 DERIVED = ROOT / "extracts/derived"
@@ -287,13 +287,6 @@ class Layouts:
         if key.startswith("sample-") and (entry := self.available().get(key)):
             return entry[0]
         return None
-
-
-def describe_layout(info, lang):
-    category = tr(lang, f"category_{info['category']}")
-    number = info.get("number")
-    name = info.get("name") or (tr(lang, "layout_numbered", category=category, number=number) if number else category)
-    return {**{key: value for key, value in info.items() if key != "number"}, "category": category, "name": name}
 
 
 def to_jcl(data):
@@ -809,11 +802,11 @@ class ViewerServer(ThreadingHTTPServer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8788)
-    parser.add_argument("--layouts", type=Path, default=LAYOUTS)
+    parser.add_argument("--layouts", type=Path, help="directory of personal layouts")
     parser.add_argument("--public-layouts", action=argparse.BooleanOptionalAction,
-                        help="Use the public Clash Layout DB snapshot")
-    parser.add_argument("--offline-layouts", action="store_true", help="Use the cached public snapshot without downloading")
-    parser.add_argument("--prefetch-layouts", action="store_true", help="Cache every Town Hall pack before startup")
+                        help="Include the villages shipped with the Playground")
+    parser.add_argument("--offline-layouts", action="store_true", help="Use the bundled offline selection")
+    parser.add_argument("--prefetch-layouts", action="store_true", help="Check all bundled layout documents before startup")
     parser.add_argument("--army-library", type=Path, default=DERIVED / "village-viewer/compositions")
     parser.add_argument("--sprite-archive", type=Path, default=ROOT.parent / "cocRL/assets")
     parser.add_argument("--rendered-sprites", type=Path, help="version-matched renders in SWF-name/export-name.png folders")
@@ -863,16 +856,17 @@ def main():
     with ExitStack() as resources:
         server = resources.enter_context(ViewerServer(("127.0.0.1", args.port), Viewer))
         try:
-            use_public = args.public_layouts
-            if use_public is None:
-                use_public = bool(args.apk or args.android_serial)
-            public = PublicLayouts(offline=args.offline_layouts) if (
-                use_public or args.offline_layouts or args.prefetch_layouts) else None
+            use_public = args.public_layouts if args.public_layouts is not None else args.layouts is None
+            public = PublicLayouts() if use_public or args.offline_layouts or args.prefetch_layouts else None
             if args.prefetch_layouts:
-                public.preload()
+                for key in public.index:
+                    json.loads(public.path_for(key).read_bytes())
+            if public is not None and args.layouts is None:
+                server.layouts = public
+            else:
+                server.layouts = Layouts(args.layouts or LAYOUTS, public)
         except (OSError, ValueError) as error:
-            parser.exit(1, f"Could not load Clash Layout DB: {error}\n")
-        server.layouts = Layouts(args.layouts, public)
+            parser.exit(1, f"Could not load Playground villages: {error}\n")
         server.sprites = Sprites(args.sprite_archive, args.rendered_sprites)
         server.army_library = CompositionLibrary(args.army_library, server.sprites)
         server.replay = None
