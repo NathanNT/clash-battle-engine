@@ -41,6 +41,7 @@ L’[exemple de rejeu](docs/catalog-replay.md) part d’un layout du catalogue, 
 | [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalogue de plans de villages et liens de copie. |
 | [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Privé | Exporte les liens de partage sous forme de plans structurés. |
 | [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Privé | Recherche et données de référence versionnées sur le jeu, ses ressources et ses formats. |
+| Clash RL | Bientôt | Modèle d’apprentissage par renforcement qui joue des attaques sur ce moteur. En cours de développement. |
 
 Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle unité ou défense demandait de réimplémenter et de vérifier ses règles, et des écarts de timing pouvaient changer l’issue du combat. Le moteur C++, son visualiseur et sa capture sont disponibles dans la [branche archive](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 

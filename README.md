@@ -41,6 +41,7 @@ This checkout contains the bridge sources and worker executable. The full runtim
 | [Clash Layout DB](https://github.com/NathanNT/clash-layout-db) | Public | Catalog of village layouts and share links. |
 | [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports share links as structured layouts. |
 | [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Versioned research and reference data for the game mechanics, assets and formats. |
+| Clash RL | Coming soon | Reinforcement learning model that plays attacks on this engine. Work in progress. |
 
 We started with a deterministic C++ simulator. Each new unit or defense added rules to reimplement and validate, and small timing differences could change the result of an attack. The C++ engine, viewer and screenshot are available in the [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 
