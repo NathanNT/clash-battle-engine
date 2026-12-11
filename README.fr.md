@@ -34,14 +34,15 @@ Le dépôt contient les sources du pont et l’exécutable du worker. Le mode co
 
 L’[exemple de rejeu](docs/catalog-replay.md) part d’un layout du catalogue, lance le combat par API et produit un fichier à ouvrir dans le Playground. Les [benchmarks reproductibles](docs/performance.md) indiquent le temps de démarrage, la latence à chaud, le débit et la mémoire des workers.
 
-## Projets liés
+## Projets internes
 
-| Projet | Accès | Rôle |
-| --- | --- | --- |
-| Clash Layout DB | Privé | Catalogue complet de plans de villages et de liens de copie. |
-| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Privé | Exporte les liens de partage sous forme de plans structurés. |
-| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Privé | Recherche et données de référence versionnées sur le jeu, ses ressources et ses formats. |
-| Clash RL | Bientôt | Modèle d’apprentissage par renforcement qui joue des attaques sur ce moteur. En cours de développement. |
+| Projet | Rôle |
+| --- | --- |
+| Clash Layout DB | Notre catalogue compte environ 5 000 plans de villages, classés par HDV et par type de base. Les 15 villages du Playground en sont issus. |
+| Clash Layout Resolver | Convertit un lien de partage en plan structuré. Il peut aussi exporter le village adverse tel que le jeu le charge pour une attaque multijoueur, avec les positions et les niveaux réels des bâtiments. |
+| Scripts de stratégie | Nous développons des scripts d’attaque pour environ 80 compositions d’armée. Chaque stratégie choisit où déployer les troupes et quand lancer les sorts. L’attaque HDV 17 présentée plus haut a été jouée par le script RC Walk Root Riders. |
+| Clash of Clans | Notre projet de recherche documente les mécaniques de combat, les formats de fichiers et les ressources du jeu. Les données de référence sont conservées par version du client. |
+| Clash RL | Un modèle d’apprentissage par renforcement joue sur le moteur et utilise les résultats des combats pour apprendre à choisir ses actions. Sa publication est prévue. |
 
 Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle unité ou défense demandait de réimplémenter et de vérifier ses règles, et des écarts de timing pouvaient changer l’issue du combat. Le moteur C++, son visualiseur et sa capture sont disponibles dans la [branche archive](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 

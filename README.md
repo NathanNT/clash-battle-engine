@@ -34,14 +34,15 @@ This checkout contains the bridge sources and worker executable. The full runtim
 
 [Run a catalog layout through the API and open its replay](docs/catalog-replay.md). See the [reproducible benchmarks](docs/performance.md) for cold start, warm latency, throughput and worker memory.
 
-## Related projects
+## Internal projects
 
-| Project | Access | Role |
-| --- | --- | --- |
-| Clash Layout DB | Private | Full catalog of village layouts and share links. |
-| [Clash Layout Resolver](https://github.com/NathanNT/clash-layout-resolver) | Private | Exports share links as structured layouts. |
-| [Clash of Clans](https://github.com/NathanNT/clash-of-clans) | Private | Versioned research and reference data for the game mechanics, assets and formats. |
-| Clash RL | Coming soon | Reinforcement learning model that plays attacks on this engine. Work in progress. |
+| Project | Role |
+| --- | --- |
+| Clash Layout DB | Our catalog holds about 5,000 village layouts, organized by Town Hall level and base type. The 15 villages in Clash Playground come from this collection. |
+| Clash Layout Resolver | Converts a share link into a structured layout. It can also export the opponent’s village as the game loads it for a multiplayer attack, including the actual building positions and levels. |
+| Attack strategy scripts | We’re developing attack scripts for about 80 army compositions. Each strategy chooses where to deploy troops and when to cast spells. The RC Walk Root Riders script played the Town Hall 17 attack shown above. |
+| Clash of Clans | Our research project documents combat mechanics, file formats and game assets. We keep reference data for each client version we study. |
+| Clash RL | A reinforcement learning model plays attacks on the engine and uses battle outcomes to learn which actions to take. We plan to release the model. |
 
 We started with a deterministic C++ simulator. Each new unit or defense added rules to reimplement and validate, and small timing differences could change the result of an attack. The C++ engine, viewer and screenshot are available in the [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 
