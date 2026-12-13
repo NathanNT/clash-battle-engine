@@ -4,10 +4,7 @@
 </h1>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/clash-playground-v1-en.jpg">
-    <img src="docs/media/clash-playground-v1-en.gif" width="100%" alt="Clash Playground in action, from village and army editing to live battles in the Home Village, Builder Base and Clan Capital">
-  </picture>
+  <img src="docs/media/clash-playground-v1-demo.gif" width="100%" alt="Animated walkthrough of the village and army editors, Home Village battles, Builder Base and Clan Capital">
 </p>
 
 <p align="center">

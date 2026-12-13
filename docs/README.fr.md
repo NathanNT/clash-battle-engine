@@ -4,10 +4,7 @@
 </h1>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="media/clash-playground-v1-en.jpg">
-    <img src="media/clash-playground-v1-en.gif" width="100%" alt="Présentation de Clash Playground en anglais avec les éditeurs, les trois modes de jeu et un combat en direct">
-  </picture>
+  <img src="media/clash-playground-v1-demo.gif" width="100%" alt="Présentation animée des éditeurs et des combats dans le village principal, la Maison des ouvriers et la Capitale de clan">
 </p>
 
 <p align="center">
