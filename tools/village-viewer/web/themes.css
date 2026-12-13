@@ -89,7 +89,7 @@
   & :is(select,input[type=number],input[type=url],input[type=search],.upload,
     #village-picker #village-trigger,.rating-value,.view-message,#level,.editor #new-project .new-settings :is(input,select),
     .editor .search input,.testing #replay-options .toggle,#app-settings) { color:var(--ink); }
-  & :is(.editor .search,#boards select,.plan-choice,.testing #power-dock button) { background:var(--control); }
+  & :is(.editor .search,#boards select,.plan-choice) { background:var(--control); }
   & :is(.plan-choice:hover,.files button:not(:disabled):hover,.map-tools :is(button:not(:disabled),.toggle):hover,
     .editor button:not(:disabled,.mode-tab):hover,#saves button:hover,#app-settings button:hover) {
     color:var(--ink); background-color:var(--hover); border-color:var(--edge);
@@ -130,15 +130,10 @@
   & :is(.view-message.error,.live-custom-entry:has([aria-invalid=true]),.live-events [data-status=rejected],
     .field-hint.is-error,#app-settings #settings-error,.testing #trial #local-rate-error,#defense-debug-count [data-origin=layout],
     .save-entry button:last-child:hover) { color:#a62925; }
-  & :is(#defense-debug-count [data-origin=estimated],.testing #local-ability,.testing #local-powers button:enabled) { color:#83430b; }
+  & #defense-debug-count [data-origin=estimated] { color:#83430b; }
   & :is(#saves h2,#defense-debug-count [data-origin=manual]) { color:var(--accent); }
   & :is(#toast:not(.error),#file-notice:not(.error)) { color:white; }
   & .testing #trial-hud, & #stagebar, & .viewport-footer, & .stage-actions { text-shadow:none; }
-  & #trial-hud #score { color:var(--ink); }
-  & .testing #trial-hud::before { background:var(--panel); border:1px solid var(--rule); }
-  @media (max-height:460px) {
-    & .testing #trial-hud::before { inset:0 10% -2px; }
-  }
   & #stagebar .identity { text-shadow:none; border-radius:10px; background:var(--panel); box-shadow:var(--shadow); padding-right:8px; }
   & #stagebar #name { color:var(--ink); }
   & #stagebar #name:is(:hover,:focus) { background:var(--control); }

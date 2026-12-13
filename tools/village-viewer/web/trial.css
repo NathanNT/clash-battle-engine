@@ -18,9 +18,6 @@
 .testing #trial small { display: block; }
 .trial-panel, .local-scroll { min-width: 0; scrollbar-color: #50525b transparent; scrollbar-width: thin; }
 .trial-panel { background: var(--panel); font-size: 14px; min-height: 0; }
-.testing #score { display: flex; gap: 10px; align-items: center; }
-.testing #trial-stars { width: 45px; flex-basis: 45px; }
-.testing #damage { width: 100%; accent-color: var(--accent); }
 .local-scroll { overflow: auto; overscroll-behavior: contain; }
 .testing #replay-options { border-top: 0; border-bottom: 1px solid var(--rule); }
 .testing #replay-options .toggle { display: flex; cursor: pointer; min-height: 28px; color: #e5e9ef; }
@@ -69,13 +66,15 @@
 }
 .testing #troops button[aria-pressed=true] { background: var(--selected); color: var(--accent); border-color: var(--accent); }
 .testing #troops button:hover { border-color: var(--accent); }
-.testing :is(#local-card,#local-powers) img:not([src]) { display:none; }
+.testing #local-card img:not([src]) { display:none; }
 .testing #local-card:not([data-initials=""])::before { content:attr(data-initials); }
 .testing #troops button[data-hero] { border-color: #a58148; }
 .testing #troops img { width: 46px; height: 46px; display: block; object-fit: contain; border-radius: 9px; }
 .testing #troops b { position: absolute; top: 3px; right: 3px; padding: 2px 3px; color: white; background: #12151add; border-radius: 5px; }
 .testing #troops small { color: var(--secondary); font-size: 11px; line-height: 1.15; font-weight: 400; }
-.testing #local-ability { color: #ffd785; border-color: #956f33; }
+#workspace.testing #troops .power-caption { font-weight:700; font-size:12px; }
+#workspace.testing #troops [data-ready] .power-caption { color:var(--accent); }
+.testing #live-special, .testing #deployment-action { color:var(--accent); white-space:normal; }
 .testing #advance { background: var(--control); color: var(--secondary); border-color: var(--rule); }
 .testing #local-schedule { display: grid; gap: 6px; }
 .testing #local-orders { padding: 0 0 0 18px; font-size: 13px; margin: 2px 0; }
@@ -101,10 +100,6 @@
 #trial-hud #local-name small { display: block; font: 600 12px/14px "Source Sans 3",sans-serif; color: var(--secondary); }
 #trial-hud select { font: 17px "Lilita One",sans-serif; text-overflow: ellipsis; min-height: 28px; padding: 2px 6px; border: none; }
 #trial-hud button { font-size: 24px; height: 37px; min-width: 30px; padding: 2px; }
-#trial-hud #score { justify-content: center; font: 600 14px "Source Sans 3",sans-serif; margin: 5px 0; color: #f0f3f5; }
-#trial-percent { color: var(--accent); font-variant-numeric: tabular-nums; }
-#trial-clock { font-variant-numeric: tabular-nums; }
-#trial-hud #damage { display: block; height: 5px; max-width: 200px; margin: auto; }
 #trial-hud .deployment-legend { justify-content: center; padding-top: 4px; font-variant-numeric: tabular-nums; }
 #trial-toolbar { bottom: 12px; max-width: 97%; }
 #trial-toolbar button { font-size: 13px; }
@@ -113,17 +108,12 @@
 .testing #stage { container-type: inline-size; }
 #trial-quick { position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%); }
 .testing:has(#trial:not([hidden])) #trial-quick { display: none; }
-.testing #power-dock, .testing #local-powers { display: flex; gap: 5px; }
-#power-dock { display: none; }
-.testing #power-dock {
-  position: absolute; bottom: 67px; left: 50%; transform: translateX(-50%);
-  max-width: 95%; overflow: auto; scrollbar-width: thin; padding-bottom: 3px;
+#quick-special { display:none; }
+.testing:has(#trial[hidden]) #quick-special:not([hidden]) {
+  display:flex; position:absolute; bottom:118px; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:94%; color:var(--accent); background:var(--control); border-radius:999px;
+  white-space:normal; text-align:center; min-height:38px;
 }
-.testing #power-dock button { background: #191c21f5; font-size: 13px; padding: 4px 8px; min-height: 36px; }
-.testing #power-dock button:disabled { opacity: .85; color: var(--secondary); }
-.testing:has(#trial[hidden]) #power-dock { bottom: 118px; }
-.testing #local-powers button:enabled { color: #ffe2a1; border-color: #9c753d; }
-.testing #local-powers img { width: 26px; height: 26px; object-fit: contain; }
 .testing #local-config-label { min-width: 0; }
 .testing .trial-panel section { grid-template-columns: minmax(0,1fr); }
 @container (max-width: 740px) {
@@ -143,7 +133,7 @@
   #trial-toolbar { bottom: 6px; }
   #trial-toolbar button { padding: 6px; min-height: 32px; font-size: 12px; }
   .testing #trial-quick { bottom: 56px; gap: 4px; }
-  .testing:has(#trial[hidden]) #power-dock { bottom: 104px; }
+  .testing:has(#trial[hidden]) #quick-special:not([hidden]) { bottom: 104px; }
   .testing #trial-quick button { font-size: 12px; min-height: 32px; }
 }
 @media (max-height: 650px) {

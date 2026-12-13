@@ -404,7 +404,8 @@ function targetCamera() {
   const compact=width<670;
   const upper=trial?(window.innerHeight<=460?36:106):
     Math.max(66,$("stagebar").offsetTop+$("boards").offsetTop+$("boards").offsetHeight+4);
-  const lower=trial?(window.innerWidth<=1040?104:62):compact?78:110;
+  const sideTools=trial && getComputedStyle($("trial-toolbar")).getPropertyValue("--side-tools");
+  const lower=trial?(sideTools?8:window.innerWidth<=1040?104:62):compact?78:110;
   const freeHeight=Math.max(90,height-upper-lower);
   const scale=Math.max(.6, Math.min((width-50)/(extent()*(overview?4.6:2.28)),freeHeight/(extent()*(plan?2.08:1.78))));
   return {x:(width-20)/2-(overview ? .5 : index)*gap()*scale, y:upper+freeHeight/2, scale};

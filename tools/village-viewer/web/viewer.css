@@ -592,12 +592,6 @@ h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .replay-details :is(.replay-score, #replay-defense) { padding-inline: var(--attack-gutter); }
 .replay-details[open] { margin-bottom: 10px; }
 #restore-village:not([hidden]) { margin-bottom: 8px; }
-.live-score { margin-block: 10px 6px; }
-.live-timer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
-.live-timer span { font-size: 14px; font-weight: 600; }
-.live-timer time { color: var(--accent); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.live-timer progress { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: var(--accent); }
-[data-phase="finished"] .live-timer time { font-size: 12px; color: var(--secondary); font-weight: 400; }
 #live-hint { margin-block: 8px 0; }
 .live-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
 .live-actions .panel-toggle { min-height: 32px; border-radius: 999px; }
@@ -1126,6 +1120,7 @@ body > .view-message { position: fixed; }
   background:var(--panel); border:1px solid var(--rule); border-radius:9px; padding:6px 12px;
 }
 [data-preview] :is(.mode-nav,.files,#village-picker,#edit-layout,#toggle-inference,
+  .setting-row:has(#settings-troop-bar,#show-troop-numbers),
   #progression-panel,.upload,#file-input,.toggle:has(#show-defense-debug,#show-animations)) {
   display:none;
 }

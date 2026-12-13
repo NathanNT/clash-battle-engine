@@ -36,6 +36,8 @@ class PublicPreviewTests(unittest.TestCase):
         page = self.fetch("/", **{"Accept-Language": "fr"})
         self.assertIn('<html lang="en" data-preview>', page)
         self.assertIn("Offline preview", page)
+        self.assertNotIn('src="/inference.js"', page)
+        self.assertNotIn('id="score"', page)
         self.assertIn("Aperçu hors ligne", self.fetch("/", Cookie="playground_language=fr"))
         self.assertIn('<html lang="en"', self.fetch("/?lang=en", Cookie="playground_language=fr"))
         self.assertIn("[data-preview]", self.fetch("/viewer.css"))

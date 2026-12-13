@@ -1,6 +1,7 @@
 import {markerLabel} from "./village-depth.js";
 import {armyLabel,englishName} from "./village-labels.js";
 import {readDisplay, saveDisplay} from "./settings.js";
+import {bottomTroops,showBattleScore,troopBar} from "./battle-ui.js";
 import { closeRecordingVillage, compactPanels, getReplayInput, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
   setReplayActors, setReplayBeams, setReplayDefenses, setReplayFrame, setReplayProjectiles, setReplaySpells, setSpellPreview,
   showRecordingVillage, setBattleArt, setBattleClock, setBattleAnimations, setAnimationVisibility, setBuildingVisibility,
@@ -103,7 +104,7 @@ const compositions = new Map();
 const savedArmies = new Map();
 const editArmy = document.getElementById("edit-army");
 const requestedArmy = new URLSearchParams(location.search).get("army");
-const live = Object.fromEntries(["battle", "siege", "observation", "time", "clock", "phase", "score", "stars", "destruction", "hint",
+const live = Object.fromEntries(["battle", "siege", "observation", "phase", "hint",
   "controls", "pause", "finish", "special", "events", "recording", "replay", "download"].map(id =>
   [id, document.getElementById(`live-${id}`)]));
 const liveSiegePicker = document.getElementById("live-siege-picker");
@@ -166,7 +167,20 @@ const liveProjectiles = liveProjectileMotion(setReplayProjectiles);
 const liveBeams = liveProjectileMotion(setReplayBeams, { trails: false, key: beamKey });
 const battle = liveBattle(receiveLiveState, reportLiveError);
 const specialOrders = { hero: "hero_ability", siege: "siege_release" };
-const SCOUTING_MS = 30_000;
+const bar = troopBar(document.getElementById("viewport"), units, () => {
+  if (bottomTroops() && !catalogueRequested) void loadExamples();
+  updateLaunch();
+}, reserveUnits);
+let catalogueRequested = false;
+function homeScore() {
+  if (liveState) {
+    const {status, preparationRemainingMs, endTick, tick, tickMs, result} = liveState;
+    const remaining = status === "preparing" ? preparationRemainingMs : (endTick - tick) * tickMs;
+    showBattleScore(t("live_"+status), result?.destruction ?? 0, result?.stars ?? 0,
+      formatLiveClock(Math.max(0, Math.ceil(remaining / 1000))));
+  } else showBattleScore(t(mode.value === "live" ? "attack_live" : "plan_attack"), 0, 0, formatLiveClock(180));
+}
+homeScore();
 
 for (let level = 4; level <= 19; level += 1) {
   troopProgressionHall.append(new Option(t("town_hall_short", { level }), level));
@@ -369,7 +383,7 @@ updateDisplaySettings();
 
 function mapPlanningAvailable() {
   const inferenceOpen = toggle.getAttribute("aria-expanded") === "true";
-  return compactPanels.matches ? !inferenceOpen && villagePanel.hidden : inferenceOpen;
+  return compactPanels.matches ? !inferenceOpen && villagePanel.hidden : inferenceOpen || bottomTroops();
 }
 
 function attackButton(button, icon, label) {
@@ -504,6 +518,22 @@ function updateLaunch() {
   updateLiveSpeed();
   updateReplayRate();
   updateUnitCards();
+  if (!activeReplay && replayStrip.hidden) homeScore();
+  const shortcuts = [];
+  if (toggle.getAttribute("aria-expanded") !== "true" && !showingReserve && !activeReplay) {
+    if (playing) {
+      if (!live.special.hidden) shortcuts.push({source:live.special,
+        label:live.special.dataset.kind === "hero_ability" ? "troop_bar_ability" : "troop_bar_release"});
+      if (liveState.status === "paused") shortcuts.push({source:live.finish, label:"troop_bar_end"});
+      if (!live.pause.hidden) shortcuts.push({source:live.pause, label:liveState.status === "paused" ? "live_resume" : "live_pause"});
+      else shortcuts.push({source:live.finish, label:"ve_cancel"});
+    } else {
+      if (!interactive && !action.hidden) shortcuts.push({source:action,
+        label:action.dataset.kind === "hero_ability" ? "troop_bar_ability" : "troop_bar_release"});
+      if (interactive || orders.length) shortcuts.push({source:launch, label:interactive ? "troop_bar_prepare" : "troop_bar_start"});
+    }
+  }
+  bar.sync(showingReserve || !armySection.hidden, shortcuts, showingReserve);
   const visible = ready && mapPlanningAvailable() && !activeReplay;
   const selected = deploymentUnits().find(unit => unit.source_id === selectedSource);
   const placing = selected && (interactive ? liveCanDeploy() && liveCount(selected) > 0 : remainingTroops(selected));
@@ -671,7 +701,7 @@ function updateUnitCards() {
     if (count.textContent !== text) count.textContent = text;
     card.disabled = Boolean(activeReplay) || interactive &&
       (!liveState || liveState.status === "finished" || unit.ready === false || !remaining && !liveSpecial(unit));
-    card.setAttribute("aria-pressed", String(selectedSource === unit.source_id));
+    card.setAttribute("aria-pressed", String(!card.disabled && selectedSource === unit.source_id));
   }
 }
 
@@ -842,24 +872,14 @@ function receiveLiveState(next, cause) {
   const finished = next.status === "finished";
   updateRecallCards(finished ? [] : next.recalledGroups ?? []);
   const scouting = next.status === "preparing";
-  const remainingMs = scouting ? next.preparationRemainingMs : (next.endTick - next.tick) * next.tickMs;
-  live.time.hidden = finished;
-  live.time.max = scouting ? SCOUTING_MS : next.endTick * next.tickMs;
-  live.time.value = remainingMs;
-  live.time.setAttribute("aria-label", t(scouting ? "live_scout_time" : "live_time_remaining"));
-  const clockText = finished ? t("live_duration", { time: formatLiveClock(Math.floor(next.tick * next.tickMs / 1000)) }) :
-    formatLiveClock(Math.max(0, Math.ceil(remainingMs / 1000)));
-  if (live.clock.textContent !== clockText) live.clock.textContent = clockText;
-  if (previousStatus !== next.status) live.phase.textContent = t(`live_${next.status}`);
-  live.score.hidden = scouting;
+  if (previousStatus !== next.status) live.phase.textContent = finished ?
+    t("live_duration", {time:formatLiveClock(Math.floor(next.tick * next.tickMs / 1000))}) : t(`live_${next.status}`);
   live.battle.dataset.phase = next.status;
   live.controls.hidden = finished;
   live.pause.hidden = scouting;
   attackButton(live.pause, next.status === "paused" ? "play" : "pause",
     next.status === "paused" ? "live_resume" : "live_pause");
   attackButton(live.finish, "stop", scouting ? "live_cancel" : "live_finish");
-  live.stars.textContent = `${next.result?.stars ?? 0} / 3`;
-  live.destruction.textContent = t("percent", { value: next.result?.destruction ?? 0 });
   live.recording.hidden = !next.recordingAvailable;
   if (next.recordingAvailable) live.download.href = `/api/live/${encodeURIComponent(next.id)}/recording?lang=${language}`;
   if (!liveCanDeploy()) showLiveHint("");
@@ -937,6 +957,8 @@ function buildUnitCard(card, unit, loadout) {
   }
   const count = document.createElement("span");
   count.className = "unit-count";
+  card.dataset.hint = [name.textContent, details.querySelector(".unit-level")?.textContent,
+    card.getAttribute("aria-description")].filter(Boolean).join(" · ");
   card.append(unitPortrait(unit, loadout), details, count);
   return count;
 }
@@ -1003,6 +1025,8 @@ function resetPlan() {
 }
 
 async function loadExamples() {
+  catalogueRequested = true;
+  toggle.removeEventListener("click", loadExamples);
   if (retryEngine) retryEngine.hidden = true;
   engineReady = null;
   showIdleStatus();
@@ -1264,10 +1288,11 @@ async function playReplay(replay, responseMs, file, controller) {
   showStatus(t("replay_running"));
 
   function finish() {
+    showBattleScore(t("live_finished"), score.destruction, score.stars, formatLiveClock(0));
     finishBattleAnimations(score.scoreFinalized && score.stars > 0 && !settings.instant);
     document.getElementById("replay-stars").textContent = `${score.stars} / 3`;
     document.getElementById("result-stars").style.setProperty("--rating-fill", `${score.stars / 3 * 100}%`);
-    stripClock.textContent = [t("stars") + " " + score.stars + "/3", t("percent", { value: score.destruction })].join(" · ");
+    stripClock.textContent = t("live_finished");
     stripProgress.hidden = true;
     stripAction.hidden = false;
     document.getElementById("replay-destruction").textContent = t("percent", { value: score.destruction });
@@ -1292,6 +1317,8 @@ async function playReplay(replay, responseMs, file, controller) {
     updateLaunch();
   }
 
+  let sample = 0;
+  const timeline = replay.scoreFrames ?? [];
   activePlayback = replayPlayback(replay, settings, {
     clock: (tick, done) => setBattleClock(tick, !done && replayEffects.checked && !replayEffects.disabled),
     animating: animatingBattle,
@@ -1331,6 +1358,9 @@ async function playReplay(replay, responseMs, file, controller) {
     },
     progress(elapsed, duration) {
       updateReserve(elapsed / replay.tickMs);
+      while (timeline[sample+1]?.[0] <= elapsed / replay.tickMs) sample++;
+      const [,percent,stars] = timeline[sample] ?? [];
+      showBattleScore(t("replay_running"), percent, stars, formatLiveClock(Math.max(0, Math.ceil((duration-elapsed)/1000))));
       time.value = elapsed;
       stripProgress.value = elapsed;
       const displayedTime = `${Math.floor(elapsed / 1000)} / ${Math.floor(duration / 1000)} s`;
@@ -1354,13 +1384,23 @@ async function requestReplay(path, payload, file) {
   updateLaunch();
   showStatus(t("computing_replay"));
   try {
+    // Keep score samples available when both building overlays are off.
+    // Strip the extra layer before handing the replay to the renderer.
+    const visualization = visualizationSettings();
+    const scoreOnly = visualization.capture === "timeline" &&
+      !visualization.layers.some(layer => layer === "health" || layer === "destruction");
+    if (scoreOnly) visualization.layers.push("destruction");
     const response = await api(path, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, visualization: visualizationSettings() }), signal: controller.signal,
+      body: JSON.stringify({ ...payload, visualization }), signal: controller.signal,
     });
     const replay = await response.json();
     if (activeReplay !== controller) return;
     if (!response.ok) throw new Error(replay.error);
+    if (scoreOnly) {
+      replay.frames = [];
+      replay.visualization.layers = replay.visualization.layers.filter(layer => layer !== "destruction");
+    }
     if (file) resetLive();
     await playReplay(replay, performance.now() - started, file, controller);
   } catch (error) {
@@ -1396,14 +1436,14 @@ async function controlLiveAttack(control) {
   const focusRecording = control === "finish" && document.activeElement === live.finish;
   liveControlPending = true;
   live.pause.disabled = live.finish.disabled = true;
-  updateLiveSpeed();
+  updateLaunch();
   try {
     await battle.send({ control });
   } finally {
     if (liveState?.id === id) {
       liveControlPending = false;
       live.pause.disabled = live.finish.disabled = false;
-      updateLiveSpeed();
+      updateLaunch();
       if (focusRecording && liveState.recordingAvailable) live.replay.focus({ preventScroll: true });
     }
   }
@@ -1556,6 +1596,7 @@ stripAction.addEventListener("click", () => {
 });
 restore.addEventListener("click", () => {
   replayStrip.hidden = true;
+  homeScore();
   setReplayFrame(null);
   replayDrawn = false;
   restore.hidden = true;
@@ -1563,7 +1604,7 @@ restore.addEventListener("click", () => {
 });
 // The map can become interactive before this module finishes loading.
 retryEngine?.addEventListener("click", loadExamples);
-if (toggle.getAttribute("aria-expanded") === "true") void loadExamples();
+if (toggle.getAttribute("aria-expanded") === "true" || bottomTroops()) void loadExamples();
 else toggle.addEventListener("click", loadExamples, { once: true });
 modifier.addEventListener("change", () => {
   try { localStorage.setItem(modifierKey, modifier.value); } catch {}

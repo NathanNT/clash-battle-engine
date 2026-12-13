@@ -90,7 +90,35 @@ The share-link resolver cannot yet recover the full state of a district or a Bui
 
 Set **Starting camps** when creating the base. Use **Both villages** to see the two stages side by side, or use the arrows to switch between the Builder village and O.T.T.O’s Outpost.
 
-Choose the Battle Machine or the Battle Copter for each stage. In **Live** mode, use the ability buttons that appear when you deploy eligible troops. In **Planned** mode, the simulation triggers abilities automatically. Clear the first stage and select **To the outpost** to carry surviving troops into the second stage.
+Choose the Battle Machine or the Battle Copter for each stage. Select a deployed card and choose **Activate ability** in **Live** mode. In **Planned** mode, set the time and choose **Schedule ability**. Unscheduled cards keep their automatic behaviour. Passive abilities need no input. Clear the first stage and select **To the outpost** to carry surviving troops into the second stage.
+
+### Battle display
+
+Use **Settings → Troops below the village** to move deployment cards from
+the attack panel to a scrollable row under the map in all three villages.
+The sidebar is the default. Hover, focus or long-press a card for details.
+The score below the village selector shows damage, stars and time remaining.
+
+### Featured armies
+
+Choose **Featured armies** in the attack panel or the army editor. Edits
+are saved as a personal copy. The templates use the highest available levels
+in the local catalogue. Each Builder lineup uses six camps and one machine.
+The raid armies use 240–250 troop spaces and six or seven spell spaces.
+
+The Builder lineups follow [P.E.K.K.A & Bombers](https://coc.tools/attack?bh=10&s=pekka-spam),
+[Night Witches & Baby Dragons](https://coc.tools/attack?bh=10&s=night-witch-baby-dragon),
+[Baby Dragons & Cannon Cart](https://coc.tools/attack?bh=10&s=baby-dragon-spam),
+[Drop Ship & Baby Dragons](https://coc.tools/attack?bh=9&s=baby-dragon-drop-ship)
+and a [player's Electrofire Wizard lineup](https://www.reddit.com/r/ClashOfClans/comments/15dtil2/)
+paired here with the Battle Machine.
+
+Clan Capital templates use community lineups for
+[Super Miners](https://www.reddit.com/r/ClashOfClans/comments/1nr0gid/),
+[Mountain Golem](https://www.reddit.com/r/ClashOfClans/comments/1cufvw0/),
+[Mega Sparky](https://www.reddit.com/r/ClashOfClans/comments/1jlqv0i/),
+[Hogs](https://www.reddit.com/r/ClashOfClans/comments/1dvcz72/) and
+[Battle Rams](https://www.reddit.com/r/ClashOfClans/comments/1984pun/).
 
 ### Clan Capital
 

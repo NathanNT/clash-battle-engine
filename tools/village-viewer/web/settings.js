@@ -2,7 +2,7 @@ import {api, language, locale, t} from "./i18n.js";
 import {installLandscapes, selectLandscape} from "./landscapes.js";
 
 const key = "playground.appearance.v1";
-const defaults = {theme:"dark", background:"auto", dim:20, grid:true, motion:false, numbers:false};
+const defaults = {theme:"dark", background:"auto", dim:20, grid:true, motion:false, numbers:false, troopBar:false};
 const root = document.documentElement;
 const dialog = document.getElementById("app-settings");
 const form = document.getElementById("settings-form");
@@ -44,7 +44,7 @@ function readSettings() {
     if ([...fields[name]].some(option => option.value === choice)) values[name] = choice;
   }
   if (Number.isInteger(input?.dim) && input.dim >= 0 && input.dim <= 90 && input.dim % 5 === 0) values.dim = input.dim;
-  for (const name of ["grid","motion","numbers"]) {
+  for (const name of ["grid","motion","numbers","troopBar"]) {
     if (typeof input?.[name] === "boolean") values[name] = input[name];
   }
   return values;
@@ -77,6 +77,10 @@ function loadBackgrounds() {
 }
 
 function appearance(values) {
+  if (root.dataset.troopBar !== String(values.troopBar)) {
+    root.dataset.troopBar = String(values.troopBar);
+    document.dispatchEvent(new Event("playground-troop-bar"));
+  }
   if (root.dataset.troopNumbers !== String(values.numbers)) {
     root.dataset.troopNumbers = String(values.numbers);
     document.dispatchEvent(new Event("playground-labels"));
@@ -100,7 +104,8 @@ function setGrid(enabled) {
 
 function selection() {
   return {theme:fields.theme.value, background:fields.background.value, dim:fields.dim.valueAsNumber,
-    grid:fields.grid.checked, motion:fields.motion.checked, numbers:fields.numbers?.checked ?? saved.numbers};
+    grid:fields.grid.checked, motion:fields.motion.checked, numbers:fields.numbers?.checked ?? saved.numbers,
+    troopBar:fields.troopBar.checked};
 }
 
 function preview() {
@@ -115,7 +120,7 @@ function preview() {
 function fill(values, lang) {
   fields.language.value = lang;
   for (const name of ["theme","background","dim"]) fields[name].value = values[name];
-  for (const name of ["grid","motion","numbers"]) if (fields[name]) fields[name].checked = values[name];
+  for (const name of ["grid","motion","numbers","troopBar"]) if (fields[name]) fields[name].checked = values[name];
   preview();
 }
 

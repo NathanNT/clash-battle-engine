@@ -60,6 +60,56 @@ export function trialArmy(items, document) {
   return roster;
 }
 
+// Public lineups are templates, separate from the user's saved armies.
+// Resolve the catalogue's actual IDs and levels, including squad IDs.
+const lineups={
+  builder:[
+    ["pekka","P.E.K.K.A et bombardiers","P.E.K.K.A & Bombers",
+      {"Boxer Giant":2,"Bomber":2,"Power PEKKA":2},"Battle Machine"],
+    ["witches","Sorcières et bébés dragons","Night Witches & Baby Dragons",
+      {"Baby Dragon":3,"Night Witch":2,"Power PEKKA":1},"Battle Copter"],
+    ["dragons","Bébés dragons et charrette","Baby Dragons & Cannon Cart",
+      {"Baby Dragon":5,"Cannon Cart":1},"Battle Copter"],
+    ["drop-ship","Ballon livreur et dragons","Drop Ship & Baby Dragons",
+      {"Cannon Cart":1,"Drop Ship":1,"Baby Dragon":4},"Battle Copter"],
+    ["wizards","Géants et sorciers électrofeu","Giants & Electrofire Wizards",
+      {"Boxer Giant":2,"Bomber":1,"Electrofire Wizard":3},"Battle Machine"],
+  ],
+  capital:[
+    ["miners","Super mineurs et gel","Super Miners & Frost",
+      {"Super Miner":10},{Frost:2,Lightning:1}],
+    ["golem","Golem et chevaucheurs","Mountain Golem & Hogs",
+      {"Mountain Golem":1,"Hog Squad":5,"Super Barbarian":2,"Battle Ram":1},{"Endless Haste":1,Frost:1,Lightning:1}],
+    ["sparky","Méga Sparky et précipitation","Mega Sparky & Haste",
+      {"Mega Sparky":1,"Super Giant":3,"Battle Ram":12,"Super Barbarian":9,"Hog Squad":1},{"Endless Haste":1,Graveyard:2}],
+    ["hogs","Chevaucheurs et cimetière","Hogs & Graveyard",
+      {"Battle Ram":13,"Hog Squad":9,"Super Wizard":5},{Graveyard:3}],
+    ["rams","Béliers et super sorciers","Battle Rams & Super Wizards",
+      {"Battle Ram":24,"Super Giant":6,"Super Wizard":6},{Graveyard:3}],
+  ],
+};
+
+export function featuredArmies(items,kind,language) {
+  const records=[];
+  for(const [key,fr,en,units,support] of lineups[kind]??[]) {
+    const groups=kind==="builder"?{units,heroes:{[support]:1}}:{units,spells:support};
+    const document={format_version:2,units:[],heroes:[],spells:[],sieges:[],squads:[]};
+    let complete=true;
+    for(const [group,selection] of Object.entries(groups)) {
+      for(const [name,count] of Object.entries(selection)) {
+        const item=items[group].find(entry=>entry.alias===name);
+        if(!item?.levels.length) { complete=false; break; }
+        const row={id:item.id,level:item.levels.at(-1)};
+        if(group!=="heroes") row.count=count;
+        document[group].push(row);
+      }
+    }
+    if(complete) records.push({id:"preset-"+kind+"-"+key,village:kind,featured:true,
+      name:language==="fr"?fr:en,document});
+  }
+  return records;
+}
+
 export function exampleArmy(items,kind) {
   const defaults=kind==="builder"
     ? {"Boxer Giant":3,"Raged Barbarian":6,"Sneaky Archer":4,"Battle Machine":1,"Battle Copter":1}
@@ -84,13 +134,14 @@ export function replayTrial(create,commands,planned,end) {
   let state,cursor;
   return at=>{
     const until=Math.max(0,Math.min(end,Math.floor(at)));
-    if(!state || until<state.tick) { state=create(); cursor=0; }
+    if(!state || until<state.tick) {
+      state=create(); cursor=0;
+      if(planned) state.setPlannedPowers(commands);
+    }
     while(!state.finished) {
       while(cursor<commands.length && commands[cursor].at<=state.tick) {
         const order=commands[cursor++];
-        if(order.power==="hero") state.activateHero();
-        else if(order.power==="unit") state.activateUnit(order.id);
-        else state.deploy(order.type,order.x,order.y);
+        state.applyOrder(order);
       }
       if(state.tick>=until) break;
       if(planned) state.stepPlanned();
@@ -98,6 +149,33 @@ export function replayTrial(create,commands,planned,end) {
     }
     return state;
   };
+}
+
+// The first charge is available on deployment. Each charge uses the same
+// cooldown from the machine's ability table, measured in 50 ms trial ticks.
+export function heroRechargeTicks(hero) {
+  if(hero?.charges?.length===0) return Infinity;
+  return Math.ceil((hero?.charges?.[0]?.cooldown??14000)/50);
+}
+
+export function cardPower(card) {
+  const unit=card?.members?.[0];
+  if(!unit) return null;
+  if(card.hero) return unit.charges?.length ? {id:unit.flying?"air":"ground",cooldown:unit.charges[0].cooldown} : null;
+  return unit.powers.find(p=>p.active)??null;
+}
+
+// Planned powers operate on a deployed card, just like the native command.
+// A later deployment of a one-use troop has its own unused ability.
+export function plannedPower(card,orders) {
+  const power=cardPower(card);
+  if(!power) return null;
+  const drop=orders.findLastIndex(o=>o.type===card.type);
+  if(drop<0) return null;
+  const use=orders.findLastIndex(o=>o.power && o.card===card.type);
+  const readyAt=use<drop ? orders[drop].at : power.cooldown ?
+    orders[use].at+Math.ceil(power.cooldown/50) : Infinity;
+  return {power:card.hero?"hero":"unit",card:card.type,readyAt};
 }
 
 export class Trial {
@@ -147,7 +225,9 @@ export class Trial {
     this.finished=false;
   }
   get percent() {
-    return Math.floor(100*this.buildings.filter(t=>!this.hp[t.i]).length/this.buildings.length);
+    const down=this.buildings.filter(t=>!this.hp[t.i]).length;
+    if(!this.buildings.length) return 0;
+    return down===this.buildings.length ? 100 : Math.min(99,Math.ceil(100*down/this.buildings.length));
   }
   get won() { return this.percent===100; }
   get stars() {
@@ -164,17 +244,28 @@ export class Trial {
   }
   // Replay into a fresh trial when changing the time in the planner. Orders
   // at the same tick run in insertion order, before the next combat step.
+  setPlannedPowers(orders) {
+    this.scheduled=new Set(orders.filter(o=>o.power).map(o=>o.card));
+  }
+  applyOrder(order) {
+    if(order.power==="hero") return this.activateHero();
+    if(order.power!=="unit") return this.deploy(order.type,order.x,order.y);
+    if(order.id!==undefined) return this.activateUnit(order.id);
+    for(const unit of [...this.units]) if(unit.type===order.card && unit.active) this.activateUnit(unit.id);
+    return true;
+  }
   previewOrders(orders,at) {
+    this.setPlannedPowers(orders);
     for(const order of orders) {
       if(order.at>at) break;
       while(this.tick<order.at && !this.finished) this.stepPlanned();
-      if(!this.deploy(order.type,order.x,order.y)) return false;
+      if(!this.applyOrder(order) && !order.power) return false;
     }
     while(this.tick<at && !this.finished) this.stepPlanned();
     return true;
   }
   stepPlanned() {
-    if(this.heroCharge===3 || this.hero?.hp<this.hero?.max*.5) this.activateHero();
+    if(!this.scheduled?.has(this.hero?.type) && (this.heroCharge===3 || this.hero?.hp<this.hero?.max*.5)) this.activateHero();
     this.step(true);
   }
   get zone() {
@@ -217,7 +308,7 @@ export class Trial {
       this.units.push(unit);
       if(member.hero) {
         this.hero=unit;
-        this.readyAt=member.charges?.length===0?Infinity:this.tick+100;
+        this.readyAt=member.charges?.length===0?Infinity:this.tick;
         for(const [id,other] of Object.entries(this.army)) if(other.hero && id!==type) this.reserve[id]=0;
       }
     }
@@ -248,7 +339,7 @@ export class Trial {
     if(this.finished || !hero || hero.hp<=0 || this.tick<this.readyAt) return false;
     const charge=this.heroCharge;
     const power=hero.charges?.[charge-1];
-    this.readyAt=this.tick+Math.ceil((power?.cooldown??10000)/50);
+    this.readyAt=this.tick+heroRechargeTicks(hero);
     hero.hp=Math.min(hero.max,hero.hp+(power?.heal??Math.round(hero.max*(.18+.07*charge))));
     const [target]=nearest(hero,this.buildings.filter(t=>this.hp[t.i]));
     const center=hero.flying && target ? target : hero;
@@ -264,7 +355,8 @@ export class Trial {
     return true;
   }
   get heroCharge() {
-    return this.tick>=this.readyAt ? Math.min(3,1+Math.floor((this.tick-this.readyAt)/100)) : 0;
+    if(!this.hero || this.hero.hp<=0 || !(this.tick>=this.readyAt)) return 0;
+    return Math.min(this.hero.charges?.length??3,1+Math.floor((this.tick-this.readyAt)/heroRechargeTicks(this.hero)));
   }
   activateUnit(id) {
     const unit=this.units.find(u=>u.id===id);
@@ -378,7 +470,7 @@ export class Trial {
         if(!target) break;
         goal=target;
       }
-      if(automatic) autoPower(this,u,d);
+      if(automatic && !this.scheduled?.has(u.type)) autoPower(this,u,d);
       if(u.nextSummon<=this.tick) {
         const free=u.summonLimit?u.summonLimit-this.units.filter(v=>v.owner===u.id).length:Infinity;
         const count=Math.min(free,u.summonCount??2);

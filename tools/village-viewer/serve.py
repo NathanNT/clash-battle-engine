@@ -679,6 +679,8 @@ class Viewer(BaseHTTPRequestHandler):
             "/settings.css": ("settings.css", "text/css; charset=utf-8"),
             "/themes.css": ("themes.css", "text/css; charset=utf-8"),
             "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
+            "/battle-ui.js": ("battle-ui.js", "text/javascript; charset=utf-8"),
+            "/battle-ui.css": ("battle-ui.css", "text/css; charset=utf-8"),
             "/landscapes.js": ("landscapes.js", "text/javascript; charset=utf-8"),
             "/fonts/lilita-one-latin.woff2": ("fonts/lilita-one-latin.woff2", "font/woff2"),
             "/fonts/source-sans-3-latin.woff2": ("fonts/source-sans-3-latin.woff2", "font/woff2"),

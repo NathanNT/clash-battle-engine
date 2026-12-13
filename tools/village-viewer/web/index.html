@@ -9,10 +9,11 @@
   <link rel="stylesheet" href="/viewer.css">
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/themes.css">
+  <link rel="stylesheet" href="/battle-ui.css">
   <script type="module" src="/settings.js"></script>
   <script type="application/json" id="locale-strings">{{locale_strings}}</script>
   <script type="module" src="/viewer.js"></script>
-  <script type="module" src="/inference.js"></script>
+  {{battle_script}}
 </head>
 <body class="simulator">
   <header class="topbar">
@@ -156,6 +157,7 @@
             </svg>
           </a>
         </nav>
+{{battle_score}}
         <span class="visually-hidden" id="layout-publication" hidden></span>
         <span class="visually-hidden" id="view-subtitle"></span>
         <div class="deployment-legend" id="deployment-legend" hidden>
@@ -362,15 +364,7 @@
         <button type="button" class="panel-toggle" id="retry-engine" hidden>{{engine_retry}}</button>
         <div id="live-battle" hidden>
           <div id="live-observation">
-            <div class="live-timer">
-              <span id="live-phase" role="status"></span>
-              <time id="live-clock"></time>
-              <progress id="live-time" aria-label="{{live_time_remaining}}"></progress>
-            </div>
-            <dl class="replay-score live-score" id="live-score">
-              <dt>{{stars}}</dt><dd id="live-stars"></dd>
-              <dt>{{destruction}}</dt><dd id="live-destruction"></dd>
-            </dl>
+            <span id="live-phase" role="status" class="visually-hidden"></span>
             <p class="field-hint" id="live-hint" role="status"></p>
             <div class="live-actions" id="live-controls">
               <button type="button" class="panel-toggle" id="live-pause">

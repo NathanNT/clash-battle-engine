@@ -142,7 +142,7 @@ class InterfaceTest(unittest.TestCase):
             self.assertIn("preparation-animation", Controls(source).ids)
         controls = Controls(index_page("fr", "village-editor.html").decode())
         self.assertTrue({"village-panel", "trial", "toggle-village", "toggle-inference",
-                         "trial-army", "local-live", "local-planned", "local-ability",
+                         "trial-army", "local-live", "local-planned", "quick-special",
                          "trial-buildings", "trial-walls", "trial-level"}.issubset(controls.ids))
 
     def test_attack_modes_share_icons_and_keep_their_initial_selection(self):
@@ -159,6 +159,21 @@ class InterfaceTest(unittest.TestCase):
                     self.assertIn("#attack-plan", modes)
                     self.assertIn("#attack-live", modes)
 
+    def test_score_and_optional_troop_bar_are_shared_in_both_languages(self):
+        for lang in ("fr", "en"):
+            for page in ("index.html", "village-editor.html"):
+                with self.subTest(lang=lang, page=page):
+                    source = index_page(lang, page).decode()
+                    ids = Controls(source).ids
+                    for name in ("score", "trial-stage", "trial-percent", "trial-stars", "trial-star-count",
+                                 "trial-clock", "damage", "settings-troop-bar"):
+                        self.assertEqual(ids.count(name), 1, name)
+                    self.assertIn('href="/battle-ui.css"', source)
+                    if page == "index.html":
+                        self.assertIn('src="/inference.js"', source)
+                    self.assertNotIn('id="live-score"', source)
+                    self.assertIn("Troupes sous le village" if lang == "fr" else "Troops below the village", source)
+
     def test_shared_display_controls(self):
         layers = {"replay-layer-" + name for name in ("destruction", "health", "actors", "actor-health",
                                                        "projectiles", "deployments", "spells", "defenses")}
@@ -170,7 +185,10 @@ class InterfaceTest(unittest.TestCase):
             if page == "index.html":
                 self.assertTrue({"live-" + name for name in ("layer-destruction", "health", "actors", "actor-health",
                                   "projectiles", "spells", "defenses", "effects")}.issubset(controls.ids))
-        self.assertTrue({"local-powers", "local-mode", "local-config", "trial-hp", "trial-tile", "trial-size"}.issubset(controls.ids))
+        self.assertTrue({"local-mode", "local-config", "trial-hp", "trial-tile", "trial-size"}.issubset(controls.ids))
+        for page in ("index.html", "village-editor.html"):
+            ids = Controls(index_page("en", page).decode()).ids
+            self.assertTrue({"live-special", "deployment-action"}.issubset(ids), page)
         self.assertTrue({"local-seek", "local-watch", "local-elapsed"}.issubset(controls.ids))
 
     def test_creation_actions_belong_to_editors(self):

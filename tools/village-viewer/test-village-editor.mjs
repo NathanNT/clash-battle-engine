@@ -114,6 +114,23 @@ test("the catalogue contains 15 Builder Bases and 30 Capital layouts across all 
   }
 });
 
+test("a power between simultaneous drops leaves the second unit ready in live play and replay",async()=>{
+  const unit={type:"giant",actor:"Giant",powers:[{id:"block",active:true}]};
+  const army={giant:{type:"giant",count:2,members:[unit]}};
+  const frame=t=>[t,[],t?[22,11].map(id=>[id,1,1,1,100,100,-1,0,1,0]):[],[],[]];
+  const request=async({until})=>({engine:"libg",actors:{1:"Giant"},rejected:[],deployed:{11:0,22:2},
+    frames:[frame(0),frame(3),frame(until)],score:{finalized:false}});
+  const trial=new NativeTrial(build("builder"),modes.builder,0,null,null,army,request,()=>{},assert.fail);
+  const drop={type:"giant",at:0,x:0,y:12};
+  trial.log=[drop,{power:"unit",card:"giant",at:0},{...drop}];
+  await trial.load(0);
+  trial.display(3);
+  for(const state of [trial,trial.replay()(240)]) {
+    assert.equal(state.units.find(u=>u.id===11).readyAt,Infinity);
+    assert.equal(state.units.find(u=>u.id===22).readyAt,0);
+  }
+});
+
 test("a shot launched at a window boundary has the same direction live and in replay",async()=>{
   const frame=t=>[t,[],[],[],[]];
   const sample=(tick,x,y)=>[tick,[[502000000,78000032,x,y]],[]];
@@ -478,6 +495,21 @@ test("Builder trial advances on success with survivors and reinforcements, never
   assert.equal(JSON.stringify(doc),original);
 });
 
+test("damage rounds up on a partial hit count and never awards a clear with one building left",()=>{
+  for(const kind of ["builder","capital"]) {
+    const trial=new Trial(build(kind),modes[kind]);
+    trial.buildings=Array.from({length:3},(_,i)=>({i,group:i?"defense":"hall"}));
+    trial.hp=[1,0,1];
+    assert.equal(trial.percent,34);
+    trial.buildings.push(...Array.from({length:98},(_,i)=>({i:i+3,group:"defense"})));
+    trial.hp=trial.buildings.map((_,i)=>i===0?1:0);
+    assert.equal(trial.percent,99);
+    assert.equal(trial.won,false);
+    trial.hp[0]=0;
+    assert.equal(trial.percent,100);
+  }
+});
+
 test("capital waves retain partial damage and spent traps only in the same district",()=>{
   const doc=build("capital");
   doc.boards[0].items.push({x:25,y:2,key:"Mine",level:1});
@@ -508,11 +540,10 @@ test("Builder machines have separate levels, one deployment per stage and an abi
   assert.ok(a.deploy("machine",1,12));
   assert.ok(!a.deploy("copter",0,12));
   assert.equal(a.hero.flying,false);
-  assert.equal(a.activateHero(),false);
-  for(let i=0;i<100;i++) a.step();
+  assert.equal(a.heroCharge,1);
   assert.ok(a.activateHero());
   assert.equal(a.activateHero(),false);
-  for(let i=0;i<180;i++) a.step();
+  for(let i=0;i<280;i++) a.step();
   assert.ok(a.won);
   const b=a.advance();
   assert.deepEqual(b.reserve,{machine:1,copter:1});

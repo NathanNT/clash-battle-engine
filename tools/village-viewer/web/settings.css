@@ -11,10 +11,6 @@
 :root[data-scene]:not([data-scene=plain]) :is(#trial-hud,#stagebar,.viewport-footer,.deployment-legend) {
   text-shadow:0 1px 2px #090a0d, 0 1px 5px #090a0d;
 }
-:root[data-scene]:not([data-scene=plain]) #trial-hud::before {
-  content:""; position:absolute; z-index:-1; inset:32px 8% -7px; border-radius:14px;
-  background:linear-gradient(transparent,#10131ec9 26%); pointer-events:none;
-}
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
   transition-duration:0s !important; animation-duration:.001ms !important; animation-iteration-count:1 !important;
   scroll-behavior:auto !important;

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/trial.css">
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/themes.css">
+  <link rel="stylesheet" href="/battle-ui.css">
   <script type="module" src="/settings.js"></script>
   <script type="application/json" id="locale-strings">{{locale_strings}}</script>
   <script type="module" src="/village-editor.js"></script>
@@ -61,13 +62,7 @@
             </div>
           </div>
         </div>
-        <div id="score">
-          <span id="trial-stage"></span><span id="trial-percent"></span>
-          <span class="rating-stars" id="trial-stars" aria-hidden="true"></span>
-          <span class="visually-hidden" id="trial-star-count"></span>
-          <time id="trial-clock"></time>
-        </div>
-        <progress max="100" value="0" id="damage" aria-label="{{destruction}}"></progress>
+{{battle_score}}
       </div>
       <div id="trial-toolbar" class="map-tools display-tools" role="group" aria-label="{{display}}" hidden>
         <button id="local-edit" title="{{ve_edit}}" aria-label="{{ve_edit}}"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg><span>{{ve_edit}}</span></button>
@@ -78,10 +73,7 @@
         <button id="local-fast" class="primary">{{attack_panel}}</button>
         <button id="local-end" hidden>{{ve_finish}}</button>
       </div>
-      <div id="power-dock" role="group" aria-label="{{local_powers}}">
-        <button id="local-ability" hidden></button>
-        <div id="local-powers" hidden></div>
-      </div>
+      <button type="button" class="panel-toggle" id="quick-special" hidden></button>
       <div id="stagebar">
         <div class="identity">
 {{village_picker}}
@@ -194,6 +186,7 @@
           <div id="local-schedule" hidden>
             <label for="local-delay">{{local_delay}}</label>
             <input id="local-delay" type="number" step="0.5" min="0" max="179" value="0">
+            <button type="button" class="panel-toggle" id="deployment-action" hidden>{{plan_hero_ability}}</button>
             <ol id="local-orders"></ol>
             <div class="trial-modes"><button id="local-undo">{{ve_undo}}</button><button id="local-clear">{{local_clear}}</button></div>
           </div>
@@ -230,6 +223,7 @@
           <input type="text" inputmode="decimal" id="local-multiplier" value="1.5" maxlength="6" aria-describedby="local-rate-error">
         </label>
         <small id="local-rate-error" role="status" hidden>{{replay_invalid_speed}}</small>
+        <button type="button" class="panel-toggle" id="live-special" hidden></button>
         <button class="primary" id="local-start">{{local_launch}}</button>
         <button id="local-review" hidden>{{local_retry}}</button>
         <button id="advance" hidden>{{ve_finish}}</button>

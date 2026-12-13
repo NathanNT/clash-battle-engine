@@ -78,7 +78,19 @@ Le résolveur de liens ne récupère pas encore l’état complet d’un distric
 
 À la création de la Maison des ouvriers (MCO), choisis les **Camps de départ**. Avec **Les deux villages**, affiche les deux terrains côte à côte. Utilise les flèches pour passer du village des ouvriers à l’avant-poste d’O.T.T.O.
 
-Choisis la Machine de combat ou l’Hélicoptère de combat pour chaque village. En mode **En direct**, les boutons des capacités apparaissent quand tu déploies les troupes concernées. En mode **Planifié**, la simulation déclenche les capacités automatiquement. Une fois le premier village détruit, sélectionne **Vers l’avant-poste** pour poursuivre l’attaque avec les troupes survivantes.
+Active **Réglages → Troupes sous le village** pour déplacer les cartes du
+panneau d’attaque vers une barre défilante sous la carte dans les trois
+villages. Survole une troupe, sélectionne-la au clavier ou fais un appui
+long pour consulter ses pouvoirs. Le score, les étoiles et le temps restant
+s’affichent sous le sélecteur de village.
+
+Dans le panneau d’attaque et dans l’éditeur, **Compositions proposées**
+donne accès à cinq armées pour chaque mode. Les troupes utilisent le niveau
+maximal du catalogue local. Une modification s’enregistre comme copie
+personnelle. Les [sources des dix compositions](README.md#featured-armies)
+détaillent les choix de troupes et de sorts.
+
+Choisis la Machine de combat ou l’Hélicoptère de combat pour chaque village. En **direct**, sélectionne une carte déployée et choisis **Activer le pouvoir**. En mode **Planifié**, règle la seconde et choisis **Programmer le pouvoir**. Les cartes sans ordre de pouvoir conservent leur comportement automatique. Les capacités passives se déclenchent seules. Une fois le premier village détruit, sélectionne **Vers l’avant-poste** pour poursuivre l’attaque avec les troupes survivantes.
 
 ### Capitale de clan
 

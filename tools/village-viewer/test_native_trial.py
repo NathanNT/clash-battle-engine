@@ -96,6 +96,40 @@ class NativeTrials(unittest.TestCase):
         self.assertFalse(idle["actors"])
         self.assertEqual(idle["score"]["percent"], 0)
 
+    def test_builder_active_cards_change_native_frames(self):
+        # Exercise the controls against the same board and timing with
+        # and without input. The worker must produce different observations.
+        for name in ("Boxer Giant", "Bomber", "Power PEKKA", "Cannon Cart",
+                     "Drop Ship", "Baby Dragon", "Night Witch", "Electrofire Wizard",
+                     "Battle Machine", "Battle Copter"):
+            with self.subTest(name=name):
+                key = "builder:BB " + name
+                hero = name.startswith("Battle ")
+                req = self.scenario("builder", key, 35 if hero else 20, defended=True)
+                req["board"]["items"][0].update(level=10, x=20, y=12)
+                req["board"]["items"][1].update(level=10, x=9, y=12)
+                req["board"]["items"].append(dict(key="Wall", level=10, x=8, y=12))
+                req["board"]["items"].append(dict(key="Cannon", level=10, x=16, y=12))
+                req["until"] = 440
+                before = self.simulate(req)["frames"]
+                req["orders"].append(dict(power="hero" if hero else "unit", card=key, at=3))
+                after = self.simulate(req)["frames"]
+                self.assertNotEqual(before, after)
+                if hero:
+                    req["orders"].append(dict(power="hero", at=103))
+                    self.assertEqual(self.simulate(req)["frames"], after)
+                    req["orders"][-1]["at"] = 283
+                    self.assertNotEqual(self.simulate(req)["frames"], after)
+
+    def test_simultaneous_drops_are_distinct_across_a_power(self):
+        key = "builder:BB Boxer Giant"
+        req = self.scenario("builder", key, 20, count=2)
+        req["orders"].insert(1, dict(power="unit", card=key, at=0))
+        result = self.simulate(req)
+        self.assertEqual(result["rejected"], [])
+        self.assertEqual(sorted(result["deployed"].values()), [0, 2])
+        self.assertEqual(set(result["deployed"]), {u[0] for u in result["frames"][1][2]})
+
     def test_powers_change_native_combat(self):
         req = self.scenario("builder", "builder:BB Night Witch", 20, defended=True)
         req["until"] = 80

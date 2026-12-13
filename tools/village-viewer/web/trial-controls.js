@@ -1,12 +1,12 @@
 import {api, language, locale, t} from "./i18n.js";
 import {handleDrawerKey} from "./mode-nav.js";
-import {Trial, replayTrial, localItems, exampleArmy, trialArmy} from "./village-trial.js";
+import {troopBar,showBattleScore} from "./battle-ui.js";
+import {Trial, replayTrial, localItems, exampleArmy, featuredArmies, trialArmy, cardPower, plannedPower} from "./village-trial.js";
 import {NativeTrial} from "./native-trial.js";
 import {itemAt} from "./village-model.js";
 import {preview} from "./village-art.js";
 import {label} from "./village-labels.js";
 import {markerLabel} from "./village-depth.js";
-import {troopNumber} from "./battle-actors.js";
 import {readDisplay,saveDisplay} from "./settings.js";
 
 const $=id=>document.getElementById(id);
@@ -28,9 +28,10 @@ export async function loadTrialData(kind) {
     get("/api/trial-clips").catch(()=>({})),get("/api/trial-engine")]);
   if(engine!=="libg" && engine!=="preview") throw Error(t("trial_upgrade"));
   const items=localItems(data,kind,language);
+  const featured=featuredArmies(items,kind,language);
   const armies=new Map([["",exampleArmy(items,kind)]]);
-  for(const entry of library) armies.set(entry.id,trialArmy(items,entry.document));
-  return {armies,library,items,clips,engine};
+  for(const entry of [...featured,...library]) armies.set(entry.id,trialArmy(items,entry.document));
+  return {armies,library,featured,items,clips,engine};
 }
 
 async function requestNative(body,signal) {
@@ -78,6 +79,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
       }
     }
     show("trial-backdrop",compact.matches && panels.some(([id])=>!$(id).hidden));
+    if(battle) syncBar();
     if(open && compact.matches) $(side==="trial"?"close-attack":"toggle-village").focus({preventScroll:true});
   }
   function closeDrawer() {
@@ -104,6 +106,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
   compact.addEventListener("change",arrange);
   document.addEventListener("keydown",drawerKey);
   $("workspace").classList.add("testing");
+  const bar=troopBar($("stage"),$("troops"),()=>{ previousState="";render(); });
   arrange();
   show("trial-hud",true);
   show("trial-toolbar",true);
@@ -127,7 +130,14 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
   $("trial-boards").hidden=names.length<2;
   boardSelect.setAttribute("aria-label",t(builder?"ve_stage_select":"ve_district"));
   boardSelect.replaceChildren(...names.map((name,i)=>new Option(name,String(i))));
-  selectedArmy.replaceChildren(new Option(t("local_default"),""),...library.map(row=>new Option(row.name,row.id)));
+  selectedArmy.replaceChildren(new Option(t("local_default"),""));
+  for(const [label,rows] of [["local_presets",data.featured],["editor_saved",library]]) {
+    if(!rows.length) continue;
+    const group=document.createElement("optgroup");
+    group.label=t(label);
+    group.append(...rows.map(row=>new Option(row.name,row.id)));
+    selectedArmy.append(group);
+  }
   selectedArmy.value=armyId;
   if(requested && !armyId) notify(t("editor_unknown_army"),true);
 
@@ -243,7 +253,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     $("trial-next").disabled=index===names.length-1;
     const stage=names.length>1?t("ve_stage",{n:index+1}):names[0];
     $("trial-stage").textContent=(builder?stage:t("ve_wave_no",{n:battle.wave}))+
-      " · "+(native?"libg":t("trial_preview"));
+      (native?"":" · "+t("trial_preview"));
     linkArmy();
     const camps=$("trial-reinforcements");
     camps.replaceChildren();
@@ -288,13 +298,22 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
       title.textContent=entry.name;
       level.textContent=t("short_level",{level:entry.level});
       button.append(image,title,level,document.createElement("b"));
-      for(const power of entry.members?.[0]?.powers??[]) {
-        const info=document.createElement("small");
-        info.textContent=t("local_power_"+power.id);
-        info.title=t(power.active?"local_powers":"local_passive");
-        button.append(info);
-      }
-      button.onclick=()=>{ troop=entry.type; closeDrawer(); render(); };
+      const member=entry.members?.[0];
+      const hints=(member?.powers??[]).map(power=>
+        t("local_power_"+power.id)+(power.active?"":" · "+t("local_passive")));
+      if(entry.hero) hints.push(member.charges?.length===0?t("local_power_locked"):
+        t(member.flying?"local_power_air":"local_power_ground"));
+      button.dataset.hint=[entry.name+" · "+level.textContent,...hints].join("\n");
+      if(hints.length) button.setAttribute("aria-description",hints.join(", "));
+      const caption=document.createElement("small");
+      caption.className="power-caption";
+      caption.hidden=true;
+      button.append(caption);
+      button.onclick=()=>{
+        troop=entry.type;
+        if(battle.reserve[troop]) closeDrawer();
+        render();
+      };
       return button;
     }));
   }
@@ -426,16 +445,30 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     installBattle();render();draw();
   }
   $("local-delay").onchange=previewTime;
+  $("local-delay").oninput=()=>{previousState="";render();};
+  $("deployment-action").onclick=()=>{
+    if(mode!=="planned" || !inactive()) return;
+    const action=plannedPower(army()[troop],orders);
+    const field=$("local-delay"), at=field.valueAsNumber*20;
+    if(!action || !field.validity.valid || !Number.isInteger(at) ||
+       at<Math.max(action.readyAt,orders.at(-1)?.at??0)) return;
+    orders.push({power:action.power,card:action.card,at});
+    battle=createBattle();
+    battle.previewOrders(orders,at);
+    installBattle();renderOrders();render();draw();
+  };
   function renderOrders() {
     $("local-orders").replaceChildren(...orders.map(order=>{
       const li=document.createElement("li");
-      li.textContent=(order.at/20)+" s"+" · "+army()[order.type].name+" ("+order.x+", "+order.y+")";
+      li.textContent=order.power ? t("hero_ability_order",{troop:army()[order.card].name,second:order.at/20}) :
+        (order.at/20)+" s · "+army()[order.type].name+" ("+order.x+", "+order.y+")";
       return li;
     }));
     $("local-undo").disabled=$("local-clear").disabled=!orders.length;
   }
   function chooseNext() {
-    if(!battle.reserve[troop]) troop=Object.keys(battle.reserve).find(key=>battle.reserve[key]);
+    if(!battle.reserve[troop] && !cardPower(army()[troop]))
+      troop=Object.keys(battle.reserve).find(key=>battle.reserve[key]);
   }
   function tap({x,y}) {
     if(phase==="stopping") return;
@@ -451,7 +484,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
       if(compact.matches && (observing || inactive())) panel("village-panel",true);
       return;
     }
-    if(!troop || phase==="finished" || phase==="paused" || mode==="planned" && !inactive()) return;
+    if(!battle.reserve[troop] || phase==="finished" || phase==="paused" || mode==="planned" && !inactive()) return;
     let at=0;
     if(mode==="planned") {
       const field=$("local-delay");
@@ -488,11 +521,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
   function score(frame) {
     inspectionHealth(frame);
     renderHistory(frame);
-    $("trial-clock").textContent=formatTime(time(limit-frame.tick));
-    $("trial-percent").textContent=t("percent",{value:frame.percent});
-    $("trial-stars").style.setProperty("--rating-fill",100*frame.stars/3+"%");
-    $("trial-star-count").textContent=t("stars")+" "+frame.stars+"/3";
-    $("damage").value=frame.percent;
+    showBattleScore(null,frame.percent,frame.stars,formatTime(time(limit-frame.tick)));
     if(frame.showDeployment) available.textContent=t("deployable")+" · "+frame.zone.count;
     for(const button of $("troops").children)
       button.querySelector("b").textContent="×"+frame.reserve[button.dataset.unit];
@@ -556,8 +585,9 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     if(phase==="stopping") return;
     if(phase==="finished") { advance();return; }
     if(inactive() && mode==="planned") {
-      if(!orders.some(o=>!army()[o.type].spell)) { notify(t("local_start_order"),true);return; }
+      if(!orders.some(o=>o.type && !army()[o.type].spell)) { notify(t("local_start_order"),true);return; }
       battle=createBattle();cursor=0;
+      battle.setPlannedPowers(orders);
       if(native) {
         battle.log=orders.slice();
         battle.load(0);
@@ -580,13 +610,15 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     if(phase==="finished") { base=null;index=initial; }
     reset();
   };
-  $("local-ability").onclick=()=>{
-    if(mode==="live" && phase==="running" && battle.activateHero()) {
-      recorded.push({power:"hero",at:battle.tick});
-      if(battle.finished) finish();
-      render();draw();
-    }
-  };
+  function useSelectedAbility() {
+    if(mode!=="live" || phase!=="running") return;
+    const actor=livePowers().get(troop);
+    if(!actor || !(actor.hero?battle.activateHero():battle.activateUnit(actor.id))) return;
+    recorded.push({power:actor.hero?"hero":"unit",id:actor.id,card:actor.type,at:battle.tick});
+    if(battle.finished) finish();
+    render();draw();
+  }
+  $("live-special").onclick=$("quick-special").onclick=useSelectedAbility;
   const custom=$("local-custom"),multiplier=$("local-multiplier");
   function setSpeed(n,customMode=false) {
     const valid=Number.isFinite(n) && n>=.1 && n<=100;
@@ -602,38 +634,63 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
   multiplier.oninput=()=>setSpeed(Number(multiplier.value.trim().replace(",",".")),true);
   custom.onclick=()=>{ multiplier.oninput(); multiplier.focus(); multiplier.select(); };
   setSpeed(1);
-  function renderPowers(units) {
-    const list=$("local-powers");
-    const live=phase==="running" && mode==="live";
-    show("local-powers",units.length && phase!=="finished");
-    for(const node of [...list.children]) {
-      if(!units.some(u=>u.id===Number(node.dataset.id))) node.remove();
+  // One selected card and one action, as in the Home Village. Native troop
+  // actions affect the whole type, so prefer a member that is ready now.
+  function livePowers() {
+    const available=new Map();
+    for(const u of battle.units) {
+      if(!u.active || u.hp<=0) continue;
+      const current=available.get(u.type);
+      if(!current || u.readyAt<current.readyAt) available.set(u.type,u);
     }
-    for(const u of units) {
-      let button=list.querySelector('[data-id="'+u.id+'"]');
-      if(!button) {
-        button=document.createElement("button");
-        button.dataset.id=u.id;
-        const img=document.createElement("img");
-        img.alt="";
-        if(u.portrait) img.src=u.portrait;
-        button.append(img,document.createElement("span"));
-        button.onclick=()=>{
-          if(phase==="running" && mode==="live" && battle.activateUnit(u.id)) {
-            recorded.push({power:"unit",id:u.id,card:u.type,at:battle.tick});
-            if(battle.finished) finish();
-            render();draw();
-          }
-        };
-        list.append(button);
+    const hero=battle.hero;
+    if(hero?.hp>0 && Number.isFinite(battle.readyAt)) available.set(hero.type,hero);
+    return available;
+  }
+  function renderCards(powers,done,planned) {
+    const planning=planned && inactive();
+    const live=!planned && playing();
+    let selectedAction=null, schedule=null;
+    for(const card of $("troops").children) {
+      const id=card.dataset.unit, entry=army()[id], remaining=battle.reserve[id];
+      const actor=live?powers.get(id):null;
+      const order=planning?plannedPower(entry,orders):null;
+      const readyAt=actor?.hero?battle.readyAt:actor?.readyAt;
+      const seconds=time(Math.max(0,readyAt-battle.tick));
+      const usable=!!actor && Number.isFinite(readyAt);
+      const caption=card.lastElementChild;
+      const state=actor ? !usable?t("local_used"):seconds?seconds+" s":
+        actor.hero?t("local_charge",{n:battle.heroCharge}):t("local_power_ready") : "";
+      caption.textContent=state;
+      caption.hidden=!state;
+      card.toggleAttribute("data-ready",usable && !seconds);
+      card.querySelector("b").hidden=!remaining && !!(actor || order);
+      card.disabled=done || planned&&!planning || !remaining && !usable && !Number.isFinite(order?.readyAt);
+      pressed(card,id===troop && !card.disabled);
+      if(id!==troop) continue;
+      if(usable) {
+        const key=actor.hero?(actor.flying?"air":"ground"):actor.alt?
+          (actor.active.id==="mortar"?"cart":"fire"):actor.active.id;
+        selectedAction={name:t("local_power_"+key),seconds};
       }
-      const id=u.alt?(u.active.id==="mortar"?"cart":"fire"):u.active.id;
-      const seconds=time(Math.max(0,u.readyAt-battle.tick));
-      const status=!Number.isFinite(seconds)?t("local_used"):seconds?seconds+" s":mode==="planned"?t("local_auto"):"";
-      button.disabled=!live || seconds>0;
-      const suffix=native || document.documentElement.dataset.troopNumbers!=="true"?"":" · #"+troopNumber(u.id);
-      button.lastElementChild.textContent=t("local_power_"+id)+suffix+(status?" · "+status:"");
-      button.title=army()[u.type].name+suffix;
+      if(Number.isFinite(order?.readyAt)) schedule=order;
+    }
+    for(const id of ["live-special","quick-special"]) {
+      const button=$(id);
+      button.hidden=!selectedAction;
+      if(!selectedAction) continue;
+      const {name,seconds}=selectedAction;
+      button.disabled=phase!=="running" || seconds>0;
+      button.textContent=seconds?name+" · "+seconds+" s":t("live_use_ability")+" · "+name;
+    }
+    const button=$("deployment-action");
+    button.hidden=!schedule;
+    if(schedule) {
+      const field=$("local-delay"), at=field.valueAsNumber*20;
+      const earliest=Math.max(schedule.readyAt,orders.at(-1).at);
+      button.disabled=!field.validity.valid || !Number.isInteger(at) || at<earliest;
+      button.textContent=at<earliest?t("local_power_next",{time:Math.ceil(earliest/10)/2}):
+        t("plan_hero_ability")+" · "+army()[troop].name;
     }
   }
   function renderHistory(frame) {
@@ -669,18 +726,15 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
   }
   function render() {
     if(selected>=0) inspectionHealth(reviewFrame??battle);
-    const remaining=time(limit-battle.tick), power=time(Math.max(0,battle.readyAt-battle.tick));
-    let powers=battle.units.filter(u=>u.active);
-    if(native) powers=powers.filter(u=>!powers.some(v=>v.type===u.type &&
-      (v.readyAt<u.readyAt || v.readyAt===u.readyAt && v.id<u.id)));
+    const remaining=time(limit-battle.tick), power=battle.hero?time(Math.max(0,battle.readyAt-battle.tick)):0;
+    const powers=livePowers();
     const count=battle.showDeployment?battle.zone.count:null;
     const key=[phase,mode,recorded.length,document.documentElement.dataset.troopNumbers,remaining,cursor,power,battle.heroCharge,battle.percent,battle.stars,troop,battle.hero?.hp>0,count,
-      ...powers.map(u=>u.id+"-"+time(Math.max(0,u.readyAt-battle.tick))+"-"+u.alt),...Object.values(battle.reserve)].join(",");
+      ...[...powers.values()].map(u=>u.id+"-"+time(Math.max(0,u.readyAt-battle.tick))+"-"+u.alt),...Object.values(battle.reserve)].join(",");
     if(key===previousState) return;
     previousState=key;
     legend.hidden=!battle.showDeployment;
     if(!legend.hidden) available.textContent=t("deployable")+" · "+count;
-    renderPowers(powers);
     const done=phase==="finished", planned=mode==="planned";
     pressed($("local-planned"),planned); pressed($("local-live"),!planned);
     selectedArmy.disabled=!inactive() || !!(builder && base);
@@ -694,25 +748,14 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     show("trial-status",!!status);
     $("orders").textContent=army()[troop]?.spell?t("local_spell"):planned?t("local_wait"):
       inactive()?t("local_ready"):t(builder?"ve_deploy":"ve_deploy_district");
-    for(const button of $("troops").children) {
-      const id=button.dataset.unit;
-      pressed(button,id===troop && !done);
-      button.disabled=done || !battle.reserve[id] || planned&&!inactive();
-    }
     show("local-schedule",planned && inactive());
     show("local-instant-field",planned && inactive());
-    const hero=battle.hero;
-    show("local-ability",!!hero && hero.hp>0 && Number.isFinite(battle.readyAt) && !done);
-    if(hero) {
-      $("local-ability").disabled=planned || phase!=="running" || power>0;
-      $("local-ability").textContent=t(planned?"local_auto":hero.flying?"local_power_air":"local_power_ground")+" · "+
-        (power?power+" s":t("local_charge",{n:battle.heroCharge}));
-    }
+    renderCards(powers,done,planned);
     const next=builder&&battle.won&&!index&&names.length>1?"ve_next_stage":!builder&&!battle.won?"ve_wave":
       !builder&&index+1<names.length?"local_next_district":"ve_restart";
     const startText=done?t(next):playing()?t(phase==="running"?"live_pause":"live_resume"):
       t(planned?"run_inference":"local_launch");
-    $("local-start").disabled=planned && inactive() && !orders.some(o=>!army()[o.type].spell);
+    $("local-start").disabled=planned && inactive() && !orders.some(o=>o.type && !army()[o.type].spell);
     $("local-start").textContent=$("local-start").disabled ? t("local_start_order") : startText;
     $("local-fast").textContent=inactive() && !orders.length?t("attack_panel"):startText;
     $("local-fast").toggleAttribute("data-ready",inactive() && !orders.length);
@@ -726,13 +769,27 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
         else card.firstElementChild.removeAttribute("src");
         card.dataset.initials=army()[troop].portrait?"":markerLabel(army()[troop].name);
       }
-      card.lastElementChild.textContent="×"+battle.reserve[troop];
+      card.lastElementChild.textContent=battle.reserve[troop]?"×"+battle.reserve[troop]:"";
     }
     show("local-end",playing());
     show("advance",playing());
     show("local-review",done && planned && orders.length>0);
     $("local-edit").hidden=playing() || done;
     $("restart").hidden=done && next==="ve_restart";
+    syncBar();
+  }
+  function syncBar() {
+    const shortcuts=[];
+    if($("trial").hidden && phase==="finished") shortcuts.push({source:$("local-start")});
+    else if($("trial").hidden) {
+      const special=mode==="planned"?$("deployment-action"):$("live-special");
+      if(!special.hidden && !special.disabled) shortcuts.push({source:special,label:"troop_bar_ability"});
+      if(playing()) {
+        if(phase==="paused") shortcuts.push({source:$("local-end"),label:"troop_bar_end"});
+        shortcuts.push({source:$("local-start"),label:phase==="paused"?"live_resume":"live_pause"});
+      } else if(orders.length) shortcuts.push({source:$("local-start"),label:"troop_bar_start"});
+    }
+    bar.sync(true,shortcuts);
   }
   function step() {
     if(phase!=="running") return;
@@ -747,7 +804,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     if(mode==="planned") {
       while(cursor<orders.length && orders[cursor].at<=battle.tick) {
         const order=orders[cursor++];
-        battle.deploy(order.type,order.x,order.y);
+        battle.applyOrder(order);
       }
       battle.stepPlanned();
     } else battle.step();
@@ -791,6 +848,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
     close(){
       battle?.dispose?.();
       clearInterval(timer);
+      bar.close();
       document.removeEventListener("playground-labels",render);
       legend.remove();
       $("orders").hidden=true;
@@ -798,7 +856,7 @@ export function openTrial({source,palette,initial,names,districtDetail,terrainFo
       compact.removeEventListener("change",arrange);
       document.removeEventListener("keydown",drawerKey);
       $("workspace").classList.remove("testing");
-      for(const id of ["trial-hud","trial-toolbar","trial-quick","village-panel","trial","toggle-village","toggle-inference","trial-backdrop"]) show(id,false);
+      for(const id of ["quick-special","trial-hud","trial-toolbar","trial-quick","village-panel","trial","toggle-village","toggle-inference","trial-backdrop"]) show(id,false);
     }
   };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Trial} from "./web/village-trial.js";
+import {Trial, cardPower, plannedPower, featuredArmies, replayTrial} from "./web/village-trial.js";
 import {combatStats} from "./web/trial-abilities.js";
 
 function simulation(active,passive) {
@@ -13,6 +13,64 @@ function simulation(active,passive) {
   assert.ok(battle.deploy("card",1,11));
   return battle;
 }
+
+test("planned powers respect the card, new deployments, charges and passive abilities",()=>{
+  const card={type:"card",members:[{powers:[{id:"block",active:true}]}]};
+  const hero={type:"machine",hero:true,members:[{charges:[{cooldown:14000}]}]};
+  const orders=[{type:"machine",at:0},{type:"card",at:3},{power:"unit",card:"card",at:6},
+    {power:"hero",card:"machine",at:18}];
+  assert.equal(plannedPower(card,[]),null);
+  assert.equal(plannedPower(hero,orders).readyAt,298);
+  assert.equal(plannedPower(card,orders).readyAt,Infinity);
+  orders.push({type:"card",at:40});
+  assert.equal(plannedPower(card,orders).readyAt,40);
+  assert.equal(cardPower({hero:true,members:[{charges:[]}]}),null);
+  assert.equal(cardPower({members:[{powers:[{id:"rage",active:false}]}]}),null);
+});
+
+test("an explicit planned activation survives preview and replay without firing early",()=>{
+  const create=()=>simulation({id:"block",duration:1000});
+  const orders=[{power:"unit",card:"card",at:12}];
+  const review=replayTrial(create,orders,true,30);
+  assert.equal(review(11).units[0].shieldUntil,undefined);
+  assert.equal(review(12).units[0].shieldUntil,32);
+  assert.equal(review(2).units[0].shieldUntil,undefined);
+  const trial=create();
+  assert.ok(trial.previewOrders(orders,12));
+  assert.equal(trial.units[0].shieldUntil,32);
+});
+
+test("featured armies use available levels, six Builder camps or a legal raid budget",()=>{
+  function group(costs) {
+    return Object.entries(costs).map(([alias,space])=>({alias,space,id:"id/"+alias,levels:[2,4]}));
+  }
+  const builder={
+    units:group({"Boxer Giant":1,Bomber:1,"Power PEKKA":1,"Baby Dragon":1,"Night Witch":1,
+      "Cannon Cart":1,"Drop Ship":1,"Electrofire Wizard":1}),
+    heroes:group({"Battle Copter":1,"Battle Machine":1}),spells:[],
+  };
+  const capital={
+    units:group({"Super Miner":25,"Mountain Golem":160,"Hog Squad":15,"Super Barbarian":5,
+      "Battle Ram":5,"Mega Sparky":100,"Super Giant":10,"Super Wizard":10}),
+    spells:group({Frost:3,Lightning:1,"Endless Haste":3,Graveyard:2}),heroes:[],
+  };
+  for(const [village,items] of Object.entries({builder,capital})) {
+    const en=featuredArmies(items,village,"en"),fr=featuredArmies(items,village,"fr");
+    assert.equal(new Set(en.map(a=>a.id)).size,5);
+    assert.deepEqual(en.map(a=>a.id),fr.map(a=>a.id));
+    for(const {document:doc} of en) {
+      const total=group=>doc[group].reduce((sum,row)=>sum+row.count*items[group].find(c=>c.id===row.id).space,0);
+      assert.ok([...doc.units,...doc.heroes,...doc.spells].every(row=>row.level===4));
+      if(village==="builder") {
+        assert.equal(doc.heroes.length,1);
+        assert.equal(total("units"),6);
+      } else {
+        assert.ok(total("units")<=250);
+        assert.ok(total("spells")<=7);
+      }
+    }
+  }
+});
 
 test("Builder tactical powers are individual, single use and unavailable after finishing",()=>{
   const game=simulation({id:"block",duration:5000},{id:"punch",value:550});

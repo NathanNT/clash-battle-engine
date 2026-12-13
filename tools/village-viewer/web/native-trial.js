@@ -1,4 +1,4 @@
-import {Trial} from "./village-trial.js";
+import {Trial, heroRechargeTicks} from "./village-trial.js";
 import {trialFiringTimeline} from "./battle-actions.js";
 import {battleEffects} from "./battle-fx.js";
 
@@ -77,16 +77,18 @@ export class NativeTrial extends Trial {
     return true;
   }
   activateHero() {
-    if(!this.hero || this.readyAt>this.tick || this.finished) return false;
+    if(!this.heroCharge || this.finished) return false;
     this.append({power:"hero",at:this.tick});
-    this.readyAt=this.tick+100;
+    this.readyAt=this.tick+heroRechargeTicks(this.hero);
     return true;
   }
   activateUnit(id) {
     const u=this.units.find(u=>u.id===id);
-    if(this.finished || !u?.active || u.readyAt>this.tick) return false;
+    if(this.finished || !u?.active || u.hp<=0 || u.readyAt>this.tick) return false;
     this.append({power:"unit",card:u.type,at:this.tick});
-    for(const same of this.units) if(same.type===u.type) same.readyAt=Infinity;
+    for(const same of this.units) if(same.type===u.type && same.readyAt<=this.tick) {
+      same.readyAt=u.active.cooldown?this.tick+Math.ceil(u.active.cooldown/50):Infinity;
+    }
     return true;
   }
   append(order) {
@@ -140,11 +142,21 @@ export class NativeTrial extends Trial {
           const focus=this.targets[target-500000000];
           if(!moving && focus) { dx=focus.x-x; dy=focus.y-y; }
           else if(!moving && old) { dx=old.dx; dy=old.dy; }
-          const born=old?.born??t;
+          // Drop, ability and another drop can all share a timestamp. The
+          // engine's actor ID tells us which drop preceded the ability.
+          const deployment=old?.deployment??result.deployed?.[id]??(info?
+            orders.findLastIndex(o=>o.type===info.type && o.at<=t && !this.denied.has(o)):-1);
+          const born=old?.born??orders[deployment]?.at??t;
           const active=info?.powers?.find(p=>p.active);
-          const used=active?this.log.filter(o=>o.power==="unit" && o.card===info.type && o.at>=born && o.at<=t):[];
-          const readyAt=!used.length?born:active.cooldown?used.at(-1).at+Math.ceil(active.cooldown/50):Infinity;
-          return {...info,id,actor,data,team,x,y,dx,dy,hp:health,max,active,readyAt,alt:!!(used.length%2),
+          let readyAt=old?.readyAt??born, alt=old?.alt??false;
+          if(active) for(let i=deployment+1;i<orders.length;i++) {
+            const order=orders[i];
+            if(order.at>t) break;
+            if(order.power!=="unit" || order.card!==info.type || order.at<readyAt) continue;
+            readyAt=active.cooldown?order.at+Math.ceil(active.cooldown/50):Infinity;
+            if(active.id==="mortar" || active.id==="lightning") alt=!alt;
+          }
+          return {...info,id,actor,data,team,x,y,dx,dy,hp:health,max,active,readyAt,alt,deployment,
             level:info?.level??Math.max(1,level),flying:flags<0?info?.flying:!!(flags&1),
             color:team===1?"#ff9776":info?.color??"#fff",summoned:!info,born,moving,
             focus:target>=0?target:undefined,focusSince:old?.focus===target?old.focusSince:t};
@@ -248,10 +260,10 @@ export class NativeTrial extends Trial {
       const v=b?.units.find(v=>v.id===u.id);
       return v?{...u,x:u.x+(v.x-u.x)*k,y:u.y+(v.y-u.y)*k}:{...u};
     });
-    this.hero=this.units.find(u=>u.hero);
+    this.hero=this.units.find(u=>u.hero && u.hp>0);
     if(this.hero) {
       const last=this.log.findLast(o=>o.power==="hero" && o.at<=tick);
-      this.readyAt=this.hero.charges?.length===0?Infinity:(last?.at??this.hero.born)+100;
+      this.readyAt=this.hero.charges?.length===0?Infinity:last?last.at+heroRechargeTicks(this.hero):this.hero.born;
     }
     this.stunned=new Map(a.frozen.map(i=>[i,Infinity]));
     this.observeEffects(a,next<0?this.frames.length-1:next-1);
@@ -287,9 +299,10 @@ export class NativeTrial extends Trial {
     if(!this.step()) return false;
     if(this.finished || this.tick%5 || this.tick>=this.limit) return true;
     // This is a strategy decision. Only the engine applies the effects.
-    if(this.hero && (this.heroCharge===3 || this.hero.hp<this.hero.max*.5) && this.activateHero()) return true;
+    if(this.hero && !this.scheduled?.has(this.hero.type) &&
+       (this.heroCharge===3 || this.hero.hp<this.hero.max*.5) && this.activateHero()) return true;
     for(const u of this.units) {
-      if(!u.active || u.readyAt>this.tick) continue;
+      if(!u.active || u.readyAt>this.tick || this.scheduled?.has(u.type)) continue;
       const target=this.targets[u.focus-500000000];
       if(!target) continue;
       const distance=Math.hypot(u.x-target.x,u.y-target.y)-target.radius;

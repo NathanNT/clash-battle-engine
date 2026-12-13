@@ -1,6 +1,7 @@
 """Select and validate the observations requested by the workshop replay."""
 
 from dataclasses import dataclass
+from math import ceil
 
 from attack_plan import TICK_MS
 from local_replay import ReplayUnavailable, checked_score, full_snapshots
@@ -96,6 +97,8 @@ class ReplayView:
         response = {"result": score, "tickMs": TICK_MS, "orderCount": len(orders), "frames": frames,
                     "deployments": markers,
                     "visualization": {"layers": sorted(self.layers), "capture": self.capture, "sampleCount": len(ticks)}}
+        if self.capture == "timeline" and self.fields:
+            response["scoreFrames"] = score_frames(placed, frames)
         if actor_ticks:
             response["actorFrames"] = checked_actors(native.get("actorFrames"), actor_ticks, self.actor_health)
             if "actorVisualFrames" in native:
@@ -199,6 +202,32 @@ def checked_defense_frames(frames, end_tick):
                     or row[1] not in (0, 1) or row[2] not in (0, 1) or not -1 <= row[3] < 360 or not 0 <= row[4] <= 4):
                 raise ReplayUnavailable("result_defense_frames_invalid")
     return frames
+
+def score_frames(placed, frames):
+    """Build intermediate Home scores from the sampled building changes.
+
+    The worker supplies the authoritative final score. Placements already
+    exclude traps, flags and retired altars. Walls do not count for damage.
+    """
+    buildings = {index: data for index, data, _ in placed.values() if data != 1_000_010}
+    if not buildings:
+        return []
+    halls = {index for index, data in buildings.items() if data == 1_000_001}
+    down = set()
+    timeline = [[0, 0, 0]]
+    for frame in frames:
+        changes = {i: hp == 0 and maximum > 0 for i, hp, maximum in frame.get("health", ()) if hp is not None}
+        changes.update(frame.get("destroyed", ()))
+        for i, destroyed in changes.items():
+            if i in buildings:
+                (down.add if destroyed else down.discard)(i)
+        # 19.32.4 rounds positive fractions up. Only a full clear earns 100%.
+        percent = 100 if len(down) == len(buildings) else min(99, ceil(100 * len(down) / len(buildings)))
+        stars = int(bool(halls & down)) + int(percent >= 50) + int(percent == 100)
+        if timeline[-1][1:] != [percent, stars]:
+            timeline.append([frame["tick"], percent, stars])
+    return timeline
+
 
 def compact_samples(native, ticks, placed, fields):
     catalog = native["placements"]

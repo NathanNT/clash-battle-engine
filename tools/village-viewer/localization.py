@@ -84,6 +84,11 @@ def index_page(lang, page="index.html", *, preview=False):
     template = (WEB / page).read_text(encoding="utf-8")
     template = template.replace("{{settings}}", (WEB / "settings.html").read_text(encoding="utf-8").rstrip())
     if "{{attack_modes}}" in template:
+        # The standalone preview only serves layouts. A saved deployment
+        # preference must not start requests against absent combat endpoints.
+        values["battle_script"] = "" if preview else '<script type="module" src="/inference.js"></script>'
+        score = "" if preview else (WEB / "battle-score.html").read_text(encoding="utf-8").rstrip()
+        template = template.replace("{{battle_score}}", score)
         trial = page == "village-editor.html"
         values.update(mode_prefix="local" if trial else "inference-mode",
                       planned_pressed="false" if trial else "true", live_pressed="true" if trial else "false")

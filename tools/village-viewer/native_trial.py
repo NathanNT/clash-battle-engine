@@ -403,15 +403,21 @@ def simulate(pool, request, catalogue, library, database, template):
         # destruction across waves using the original set of scored buildings.
         groups = [catalogue["modes"]["capital"][i["key"]]["group"] for i in request["board"]["items"]]
         scored = [i for i, g in enumerate(groups) if g not in ("trap", "wall")]
-        percent = sum(not previous.get(i) for i in scored) * 100 // len(scored)
+        down = sum(not previous.get(i) for i in scored)
+        percent = 100 if down == len(scored) else min(99, math.ceil(100 * down / len(scored)))
         stars = int(not previous.get(groups.index("hall"))) + int(percent >= 50) + int(percent == 100)
-    rejected = []
+    rejected, deployed = [], {}
     for i, at, actor in deployments:
         old = {a[0] for a in by_tick[at]}
         allied = {a[0] for a in visuals[at+1] if a[1] == 0}
-        if not any(a[0] in allied and a[0] not in old and actors.get(a[1]) == actor for a in by_tick[at+1]):
+        spawned = [a[0] for a in by_tick[at+1]
+                   if a[0] in allied and a[0] not in old and actors.get(a[1]) == actor]
+        if not spawned:
             rejected.append(i)
+        for identity in spawned:
+            deployed[identity] = i
     return dict(engine="libg", frames=frames, actors=names, nativeTick=result["finalTick"], rejected=rejected,
+                deployed=deployed,
                 fire=firing_timeline(result, request["kind"], native_tick(start), margin),
                 score=dict(stars=stars, percent=percent,
                            finalized=result["scoreFinalized"]))

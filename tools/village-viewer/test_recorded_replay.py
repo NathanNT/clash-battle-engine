@@ -6,12 +6,20 @@ from armies import DATABASE
 from localization import MessageError
 from local_replay import BUILD, ROOT, ReplayUnavailable
 from recorded_replay import FORMAT, recording_input, recording_inventory, recording_orders, recording_ticks, recording_village
-from replay_view import ReplayView, checked_actor_visuals, checked_exits
+from replay_view import ReplayView, checked_actor_visuals, checked_exits, score_frames
 
 
 class RecordedReplayTests(unittest.TestCase):
     def setUp(self):
         self.document = json.loads((ROOT / f"examples/reference-{BUILD}/attack.json").read_bytes())
+
+    def test_home_score_ignores_walls_and_counts_each_destroyed_building_once(self):
+        placed = {0: (10, 1000001, 0), 1: (11, 1000010, 0), 2: (12, 1000008, 0), 3: (13, 1000009, 0)}
+        frames = [{"tick": 4, "destroyed": [[11, True]]},
+                  {"tick": 8, "health": [[10, 0, 250]], "destroyed": [[10, True]]},
+                  {"tick": 12, "health": [[12, 0, 100]]},
+                  {"tick": 16, "destroyed": [[13, True]]}]
+        self.assertEqual(score_frames(placed, frames), [[0, 0, 0], [8, 34, 1], [12, 67, 2], [16, 100, 3]])
 
     def test_observed_exits_have_bounded_ticks_reasons_and_counts(self):
         events = [[8, 501000001, 1], [16, 501000003, 2]]

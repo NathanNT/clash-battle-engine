@@ -123,7 +123,7 @@ function fit(anchor = null) {
   const maxY = Math.max(...corners.map(p => p.y)) + (viewMode === "iso" ? 23 : 0);
   const padding = Math.min(124, Math.max(102, screen.width * .15));
   const visibleTop = mapToolbar.offsetTop + mapToolbar.offsetHeight + 4;
-  const visibleBottom = footer.offsetTop - 8;
+  const visibleBottom = getComputedStyle(footer).getPropertyValue("--side-tools") ? screen.height - 5 : footer.offsetTop - 8;
   const visibleHeight = Math.max(screen.height / 3, visibleBottom - visibleTop);
   camera.fit = Math.min((screen.width - padding) / (maxX - minX), visibleHeight / (maxY - minY));
   camera.scale = camera.fit * (anchor?.zoom ?? 1);
@@ -2074,7 +2074,7 @@ viewport.addEventListener("drop", event => {
   viewport.classList.remove("drag-over");
   importFile(event.dataTransfer.files[0]);
 });
-new ResizeObserver(resize).observe(viewport);
+new ResizeObserver(resize).observe(canvas);
 document.fonts.ready.then(invalidateWorld);
 updateProgression();
 const pageLanguage = document.documentElement.lang;

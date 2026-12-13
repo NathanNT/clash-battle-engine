@@ -2,7 +2,7 @@ import { api, locale, t } from "./i18n.js";
 import {armyLabel,englishName} from "./village-labels.js";
 import "./mode-nav.js";
 import {message, showTransition} from "./preparation.js";
-import {localItems} from "./village-trial.js";
+import {localItems,featuredArmies} from "./village-trial.js";
 
 const groups = ["units", "spells", "heroes", "equipment", "sieges", "squads"];
 const loadoutGroups = groups.filter(group => group !== "equipment");
@@ -86,6 +86,7 @@ function updateActions() {
     sum + draft[group].reduce((n, item) => n + (item.count ?? 1), 0), 0);
   byId("army-size").textContent = total.toLocaleString(locale);
   save.disabled = saving || !nonempty || !name.value.trim() || !modified;
+  save.textContent=t(saved.get(activeId)?.featured?"local_save_copy":"editor_save");
   use.hidden = modified || !activeId;
   use.href = village === "home" ? address("/", "army", activeId) :
     address("/village-editor", "type", village) + "&play=1" + (activeId ? "&army=" + activeId : "");
@@ -127,7 +128,15 @@ function originalName() {
 function renderLibrary() {
   const records = [...saved.values()].filter(r => (r.village ?? "home") === village)
     .sort((a, b) => a.name.localeCompare(b.name, locale));
-  library.replaceChildren(new Option(t("editor_new"), ""), ...records.map(record => new Option(displayName(record.name), record.id)));
+  library.replaceChildren(new Option(t("editor_new"), ""));
+  for(const featured of [true,false]) {
+    const rows=records.filter(record=>!!record.featured===featured);
+    if(!rows.length) continue;
+    const group=document.createElement("optgroup");
+    group.label=t(featured?"local_presets":"editor_saved");
+    group.append(...rows.map(record=>new Option(displayName(record.name), record.id)));
+    library.append(group);
+  }
   library.value = activeId;
 }
 
@@ -456,6 +465,7 @@ async function initialize() {
     catalogues.set("home", catalogue);
     for (const kind of ["builder", "capital"]) {
       const local = localItems(data, kind, document.documentElement.lang);
+      for(const record of featuredArmies(local,kind,document.documentElement.lang)) saved.set(record.id,record);
       catalogues.set(kind, {maxCount: data.maxCount, ...Object.fromEntries(groups.map(group =>
         [group, new Map((local[group] ?? []).map(item => [item.id, item]))]))});
     }
@@ -558,7 +568,8 @@ form.addEventListener("submit", async event => {
   try {
     const record = await json("/api/army-library", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: activeId || null, name: originalName(), village, document: draft }),
+      body: JSON.stringify({ id: saved.get(activeId)?.featured ? null : activeId || null,
+        name: originalName(), village, document: draft }),
     });
     saved.set(record.id, record);
     setDraft(record.id);

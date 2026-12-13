@@ -1,0 +1,136 @@
+/* Shared battle overlay. Keep the rating of a layout separate from the
+   three stars earned in the attack, including in narrow viewports. */
+.battle-score {
+  width: fit-content; max-width: 100%; margin: 0 auto; padding: 6px 16px 7px;
+  background: color-mix(in srgb,var(--panel) 92%,transparent);
+  border: 1px solid color-mix(in srgb,var(--rule) 70%,transparent);
+  border-top: 0; border-radius: 0 0 14px 14px; color:var(--ink);
+  text-shadow:none; pointer-events:none; font-variant-numeric:tabular-nums;
+}
+.map-toolbar .battle-score { margin-top:-4px; }
+.battle-score #score {
+  display:flex; align-items:center; justify-content:center; gap:11px; white-space:nowrap;
+  font:600 14px/18px "Source Sans 3",sans-serif;
+}
+#trial-percent { color:var(--accent); }
+#trial-stage { overflow:hidden; text-overflow:ellipsis; }
+#trial-stars { width:45px; flex-basis:45px; }
+#trial-stars::before, #trial-stars::after { mask-size:15px 15px; }
+#damage { display:block; width:100%; height:5px; margin:3px auto 0; accent-color:var(--accent); }
+#trial-hud .deployment-legend { margin:0 auto; width:fit-content; padding:3px 12px; }
+#troop-hint {
+  position:fixed; z-index:100; max-width:min(260px,94vw); white-space:pre-line;
+  font:600 14px/1.45 "Source Sans 3",sans-serif; pointer-events:none; color:var(--ink);
+  background:var(--panel); padding:8px 12px; border:1px solid var(--rule);
+  border-radius:10px; box-shadow:0 4px 16px #0004;
+}
+
+/* Leave room for the deployment row within the village, even with both
+   side panels open. The game canvas still owns all map gestures. */
+:is(#viewport,#stage):has(> .troop-bar:not([hidden])) {
+  --roster-space: 90px;
+  --portrait-size: 60px;
+}
+#viewport .viewport-footer { margin-bottom:var(--roster-space,0px); }
+#viewport #board { height:calc(100% - var(--roster-space,0px)); }
+.testing #stage :is(#trial-toolbar,#trial-quick,#quick-special) { margin-bottom:var(--roster-space,0px); }
+.testing #stage #surface { height:calc(100% - var(--roster-space,0px)); }
+.testing:has(.troop-bar:not([hidden])) :is(#trial-quick,#quick-special) { display:none !important; }
+.testing:has(.troop-bar:not([hidden])) #trial section:has(#local-schedule[hidden]):has(#trial-status[hidden]) { display:none; }
+.troop-bar {
+  display:flex; position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:calc(100% - 20px); align-items:center; gap:5px; padding:6px;
+  background:color-mix(in srgb,var(--panel) 96%,transparent); border:1px solid var(--rule);
+  border-radius:15px; box-shadow:0 2px 2px #0004,0 5px 14px #0002;
+}
+.troop-bar :is(.composition-units,#troops) {
+  display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; min-width:0;
+  overflow:auto hidden; overscroll-behavior-x:contain; scrollbar-width:none;
+  gap:5px; margin:0; padding:1px; scroll-snap-type:x proximity;
+}
+.troop-bar :is(.composition-units,#troops)::-webkit-scrollbar { display:none; }
+.troop-bar :is(.composition-units,#troops) > * {
+  flex:0 0 var(--portrait-size); width:var(--portrait-size); scroll-snap-align:start;
+}
+.troop-bar .composition-units .unit-card, .testing .troop-bar #troops button {
+  width:var(--portrait-size); height:var(--portrait-size); min-height:0;
+  padding:0; margin:0; border-radius:9px; overflow:hidden;
+  display:grid; grid-template:1fr / minmax(0,1fr); place-items:center; border-width:1px; position:relative;
+}
+.troop-bar .composition-units .unit-portrait {
+  width:100%; height:100%; min-height:0; background:transparent; border:0; padding:0; margin:0;
+}
+.troop-bar .composition-units .unit-portrait > img, .testing .troop-bar #troops img {
+  position:absolute; inset:2px; width:calc(100% - 4px); height:calc(100% - 4px); object-fit:contain;
+}
+/* Keep the initials in the portrait slot when no artwork is installed.
+   The full name remains available to screen readers and in the tooltip. */
+.troop-bar .unit-loadout, .troop-bar #troops button > span:not(.unit-initials), .troop-bar #troops small:not(.power-caption),
+.troop-bar .unit-details { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.troop-bar .composition-units .unit-count, .testing .troop-bar #troops b,
+#workspace.testing .troop-bar #troops .power-caption {
+  position:absolute; inset:2px 2px auto auto; padding:1px 4px; border-radius:5px; color:white;
+  background:#10131ee6; font:700 12px/15px "Source Sans 3",sans-serif; white-space:nowrap;
+}
+#workspace.testing .troop-bar #troops .power-caption { inset:auto 0 0; text-align:center; }
+#workspace.testing .troop-bar #troops [data-ready] .power-caption { color:#c5fa78; }
+.troop-bar [data-spent] { opacity:.5; }
+.troop-bar .composition-units .unit-initials, .testing .troop-bar #troops .unit-initials {
+  width:100%; height:100%; background:transparent; color:inherit;
+  font-size:min(17px,calc(var(--portrait-size) / 3));
+}
+.troop-bar button[aria-pressed=true], .troop-bar button:focus-visible {
+  outline:2px solid var(--accent); outline-offset:-2px;
+}
+.troop-bar .bar-arrow {
+  flex:none; width:24px; height:var(--portrait-size); padding:0; min-width:0;
+  font:24px/1 sans-serif; border-radius:8px; color:var(--secondary); background:var(--control);
+}
+.troop-bar .bar-actions { flex:none; display:grid; gap:4px; }
+.troop-bar .bar-actions:empty { display:none; }
+.troop-bar .bar-actions button {
+  min-height:28px; padding:2px 9px; font:700 13px/1.1 "Source Sans 3",sans-serif;
+  border-radius:8px; background:var(--selected); color:var(--accent);
+}
+.troop-bar .bar-actions button:only-child { min-height:42px; max-width:100px; white-space:normal; }
+@container (max-width:540px) {
+  .troop-bar { max-width:calc(100% - 8px); gap:3px; padding-inline:4px; }
+  .troop-bar .bar-arrow { width:21px; }
+  .battle-score { padding-inline:10px; }
+  .battle-score #score { gap:7px; }
+}
+@media (max-height:570px) {
+  :is(#viewport,#stage):has(> .troop-bar:not([hidden])) { --roster-space:68px; --portrait-size:48px; }
+  .troop-bar { bottom:3px; padding-block:3px; }
+  .troop-bar .bar-actions button { min-height:23px; }
+  .battle-score { padding-block:2px; }
+  :is(#stage,#viewport):has(.troop-bar:not([hidden])) .display-tools span { display:none; }
+  :is(#stage,#viewport):has(.troop-bar:not([hidden])) .display-tools :is(button,.toggle) {
+    min-width:30px; min-height:28px; height:28px; padding:3px;
+  }
+}
+/* In landscape the controls fit beside the map without using a second
+   horizontal strip between the village and the deployment cards. */
+@media (max-height:500px) and (min-width:600px) {
+  body:has(.troop-bar:not([hidden])) { --bar-height:48px; }
+  body:has(.troop-bar:not([hidden])) .topbar {
+    display:grid; grid-template-columns:minmax(0,1fr) 0 auto 0 minmax(0,1fr); gap:0; padding-block:0;
+  }
+  body:has(.troop-bar:not([hidden])) .topbar .mode-nav { order:0; width:auto; }
+  body:has(.troop-bar:not([hidden])) .workshop-wordmark > span { display:none; }
+  #viewport:has(.troop-bar:not([hidden])) .map-toolbar { top:3px; }
+  #viewport:has(.troop-bar:not([hidden])) .layout-tags { display:none; }
+  #viewport:has(.troop-bar:not([hidden])) .viewport-footer,
+  #stage:has(.troop-bar:not([hidden])) #trial-toolbar {
+    --side-tools: 1;
+    left:40px; bottom:5px; transform:none;
+  }
+  #viewport:has(.troop-bar:not([hidden])) #map-replay { flex-direction:column; max-width:128px; white-space:normal; }
+  #viewport:has(.troop-bar:not([hidden])) .viewport-footer .display-tools,
+  #stage:has(.troop-bar:not([hidden])) #trial-toolbar {
+    grid-template-columns:repeat(2,1fr); gap:2px; padding:2px;
+  }
+  #viewport:has(.troop-bar:not([hidden])) .viewport-footer:has(#map-replay[hidden]) .display-tools,
+  .workspace:has(#inference-panel:not([hidden])) #viewport:has(.troop-bar:not([hidden])) .display-tools,
+  #stage:has(.troop-bar:not([hidden])) #trial-toolbar { display:grid; }
+}
