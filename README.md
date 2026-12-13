@@ -4,16 +4,14 @@
 </h1>
 
 <p align="center">
-  <a href="docs/media/clash-playground-v1-en.mp4?raw=true">
-    <picture>
-      <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/media/clash-playground-v1-en.avif">
-      <img src="docs/media/clash-playground-v1-en.jpg" width="100%" alt="Clash Playground in action, from village and army editing to live battles in the Home Village, Builder Base and Clan Capital">
-    </picture>
-  </a>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/clash-playground-v1-en.jpg">
+    <img src="docs/media/clash-playground-v1-en.gif" width="100%" alt="Clash Playground in action, from village and army editing to live battles in the Home Village, Builder Base and Clan Capital">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="docs/media/clash-playground-v1-en.mp4?raw=true" title="Full demo with sound, 1 min"><strong>▶ Watch in 1080p</strong></a>
+  <a href="docs/media/clash-playground-v1-en.mp4" title="Full demo with sound, 1 min, 21 MB"><strong>1080p MP4 with sound</strong></a>
   · <a href="#run-locally">Quick start</a>
   · <a href="docs/README.fr.md">Français</a>
 </p>

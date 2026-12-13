@@ -4,16 +4,14 @@
 </h1>
 
 <p align="center">
-  <a href="media/clash-playground-v1-en.mp4?raw=true">
-    <picture>
-      <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="media/clash-playground-v1-en.avif">
-      <img src="media/clash-playground-v1-en.jpg" width="100%" alt="Présentation de Clash Playground en anglais avec les éditeurs, les trois modes de jeu et un combat en direct">
-    </picture>
-  </a>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="media/clash-playground-v1-en.jpg">
+    <img src="media/clash-playground-v1-en.gif" width="100%" alt="Présentation de Clash Playground en anglais avec les éditeurs, les trois modes de jeu et un combat en direct">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="media/clash-playground-v1-en.mp4?raw=true" title="Démo complète en anglais avec son, 1 min"><strong>▶ Vidéo 1080p</strong></a>
+  <a href="media/clash-playground-v1-en.mp4" title="Démo complète en anglais avec son, 1 min, 21 Mo"><strong>MP4 1080p avec son</strong></a>
   · <a href="#lancer-lapplication">Démarrer</a>
   · <a href="../README.md">English</a>
 </p>
