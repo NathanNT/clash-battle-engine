@@ -4,11 +4,15 @@
 </h1>
 
 <p align="center">
-  <img src="docs/media/clash-playground-v1-demo.gif" width="100%" alt="Animated walkthrough of the village and army editors, Home Village battles, Builder Base and Clan Capital">
+  <picture>
+    <source media="(max-width: 720px)" srcset="docs/images/clash-playground-attack-mobile.gif">
+    <img src="docs/images/clash-playground-attack.gif" width="100%" alt="Clash Playground replaying a three-star RC Walk Root Riders attack on a Town Hall 17 village">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="docs/media/clash-playground-v1-en.mp4" title="Full demo with sound, 1 min, 21 MB"><strong>1080p MP4 with sound</strong></a>
+  <a href="docs/media/clash-playground-v1-demo.gif"><strong>Full tour (GIF)</strong></a>
+  · <a href="docs/media/clash-playground-v1-en.mp4" title="Full tour with sound, 1 min, 21 MB">1080p MP4</a>
   · <a href="#run-locally">Quick start</a>
   · <a href="docs/README.fr.md">Français</a>
 </p>

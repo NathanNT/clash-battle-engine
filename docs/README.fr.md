@@ -4,11 +4,15 @@
 </h1>
 
 <p align="center">
-  <img src="media/clash-playground-v1-demo.gif" width="100%" alt="Présentation animée des éditeurs et des combats dans le village principal, la Maison des ouvriers et la Capitale de clan">
+  <picture>
+    <source media="(max-width: 720px)" srcset="images/clash-playground-attack-mobile.gif">
+    <img src="images/clash-playground-attack.gif" width="100%" alt="Clash Playground rejoue une attaque RC Walk Root Riders à trois étoiles sur un village HDV 17">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="media/clash-playground-v1-en.mp4" title="Démo complète en anglais avec son, 1 min, 21 Mo"><strong>MP4 1080p avec son</strong></a>
+  <a href="media/clash-playground-v1-demo.gif"><strong>Démo (GIF)</strong></a>
+  · <a href="media/clash-playground-v1-en.mp4" title="Démo complète en anglais avec son, 1 min, 21 Mo">MP4 1080p</a>
   · <a href="#lancer-lapplication">Démarrer</a>
   · <a href="../README.md">English</a>
 </p>
