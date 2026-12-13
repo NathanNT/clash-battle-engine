@@ -7,7 +7,7 @@ from pathlib import Path
 from armies import MAX_UNITS, read_army
 from attack_plan import BATTLE_SECONDS, PLACE_ATTACKER, TICK_MS, TILE_UNITS, compile_attack, deployable, tick_at_second
 from battle_modifiers import native_modifier
-from defense_profile import HERO_FLAG, HERO_HALL, REPLAY_STATE, ROTATING, apply_defending_heroes, apply_placement_settings
+from defense_profile import HERO_FLAG, HERO_HALL, LEGACY_HOME_HERO_ALTARS, REPLAY_STATE, ROTATING, apply_defending_heroes, apply_placement_settings
 from game_version import PROVENANCE
 from localization import MessageError, tr
 
@@ -108,6 +108,8 @@ def build_replay(village, scene, composition, orders=None, *, defense=None, libr
             row = {"data": HERO_FLAG, "id": 507_000_000 + item["record_index"],
                    "lvl": 0, "x": item["x"], "y": item["y"], "s": 0}
             banners.append((row, settings[1] if settings else None))
+            continue
+        if source["global_id"] in LEGACY_HOME_HERO_ALTARS:
             continue
         collection = {"buildings": "buildings", "traps": "traps"}.get(source["table"])
         has_orientation = item.get("orientation") is not None and source["global_id"] not in ROTATING

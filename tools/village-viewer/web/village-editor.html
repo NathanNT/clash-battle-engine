@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{{ve_title}} · {{app_title}}</title>
+  <link rel="icon" href="/playground-logo.svg">
+  <link rel="stylesheet" href="/viewer.css">
+  <link rel="stylesheet" href="/village-editor.css">
+  <link rel="stylesheet" href="/trial.css">
+  <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/themes.css">
+  <script type="module" src="/settings.js"></script>
+  <script type="application/json" id="locale-strings">{{locale_strings}}</script>
+  <script type="module" src="/village-editor.js"></script>
+</head>
+<body class="editor">
+  <header class="topbar">
+    <div class="brand-context">
+    <a class="workshop-wordmark" href="/?lang={{lang}}" aria-label="{{ve_editor_home}}" title="{{ve_editor_home}}">
+        <img src="/playground-logo.svg" alt="" width="38" height="38">
+        <span>{{wordmark_main}} <span class="workshop-accent">{{wordmark_accent}}</span></span>
+      </a>
+    </div>
+{{mode_nav}}
+    <div class="header-actions">
+{{village_files}}
+{{settings}}
+    </div>
+  </header>
+{{preparation}}
+  <main id="workspace" inert>
+    <aside id="tools">
+      <div class="panel-head">
+        <h1>{{ve_catalogue}}</h1>
+        <div><button id="undo" title="{{ve_undo}}" aria-label="{{ve_undo}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11q7 0 7 8v1"/></svg></button><button id="redo" title="{{ve_redo}}" aria-label="{{ve_redo}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 5 5 5-5 5m5-5H10q-7 0-7 8v1"/></svg></button><button id="clear" title="{{ve_clear}}" aria-label="{{ve_clear}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
+      </div>
+      <label class="search"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6"/></svg><input type="search" id="search" placeholder="{{ve_search}}" aria-label="{{ve_search}}"></label>
+      <nav id="categories" aria-label="{{ve_catalogue}}"></nav>
+      <div id="palette"></div>
+    </aside>
+    <section id="stage" aria-label="{{ve_title}}">
+      <canvas id="surface" tabindex="0" aria-label="{{ve_title}}"></canvas>
+      <div id="trial-hud" hidden>
+        <div class="map-tools">
+          <button id="trial-prev" aria-label="{{ve_previous}}">‹</button>
+          <div>
+            <strong id="local-name"></strong>
+            <select id="trial-board" aria-label="{{ve_type}}"></select>
+          </div>
+          <button id="trial-next" aria-label="{{ve_next}}">›</button>
+        </div>
+        <div id="score">
+          <span id="trial-stage"></span><span id="trial-percent"></span>
+          <span class="rating-stars" id="trial-stars" aria-hidden="true"></span>
+          <span class="visually-hidden" id="trial-star-count"></span>
+          <time id="trial-clock"></time>
+        </div>
+        <progress max="100" value="0" id="damage" aria-label="{{destruction}}"></progress>
+      </div>
+      <div id="trial-toolbar" class="map-tools display-tools" role="group" aria-label="{{display}}" hidden>
+        <button id="local-edit" title="{{ve_edit}}" aria-label="{{ve_edit}}"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg><span>{{ve_edit}}</span></button>
+{{display_options}}
+        <button id="local-health" aria-pressed="true" title="{{replay_layer_health}}" aria-label="{{replay_layer_health}}"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3 12C-2 5 7 0 12 6 17 0 26 5 21 12Z"/></svg><span>{{ve_hp}}</span></button>
+      </div>
+      <div id="trial-quick" class="map-tools" hidden>
+        <button id="local-card" hidden><img alt="" width="24" height="24"><span></span></button>
+        <button id="local-fast" class="primary">{{attack_panel}}</button>
+        <button id="local-end" hidden>{{ve_finish}}</button>
+      </div>
+      <div id="power-dock" role="group" aria-label="{{local_powers}}">
+        <button id="local-ability" hidden></button>
+        <div id="local-powers" hidden></div>
+      </div>
+      <div id="stagebar">
+        <div class="identity">
+{{village_picker}}
+          <input type="text" id="name" aria-label="{{ve_name}}" placeholder="{{ve_name}}" maxlength="64">
+          <div id="summary"></div>
+        </div>
+        <nav class="map-tools" id="boards" aria-label="{{ve_type}}">
+          <button id="prev" title="{{ve_previous}}" aria-label="{{ve_previous}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+          <select id="board-select" aria-label="{{ve_district}}"></select>
+          <button id="next" title="{{ve_next}}" aria-label="{{ve_next}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button id="overview" title="{{ve_overview}}" aria-label="{{ve_overview}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h8v14H2zM14 5h8v14h-8z"/></svg></button>
+        </nav>
+        <div class="stage-actions">
+          <button id="new" title="{{ve_create}}" aria-label="{{ve_create}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>{{ve_new}}</span></button>
+          <button id="play" title="{{ve_play}}" aria-label="{{ve_play}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg><span>{{ve_play}}</span></button>
+        </div>
+      </div>
+      <div class="map-tools" id="viewtools">
+        <button id="perspective" title="{{ve_plan}}" aria-label="{{ve_plan}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
+        <button id="grid" title="{{ve_grid}}" aria-label="{{ve_grid}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18m6 0V3M3 9h18m0 6H3"/></svg></button>
+        <button id="plus" title="{{zoom_in}}" aria-label="{{zoom_in}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="center" title="{{ve_center}}" aria-label="{{ve_center}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+        <button id="minus" title="{{zoom_out}}" aria-label="{{zoom_out}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <output id="zoom-value" aria-label="{{zoom_level}}"></output>
+      </div>
+      <div id="dock">
+        <div class="map-tools" id="inspector" hidden>
+          <div><strong id="item-name"></strong><small id="detail"></small></div>
+          <label>{{level}} <select id="level"></select></label>
+          <button id="copy" title="{{ve_copy}}" aria-label="{{ve_copy}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h12v12H9zM5 15H3V3h12v2"/></svg></button><button id="remove" title="{{ve_remove}}" aria-label="{{ve_remove}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-12 0V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg></button><button id="cancel" title="{{ve_close}}" aria-label="{{ve_close}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+        </div>
+        <div class="map-tools" id="toolbar">
+          <button id="select" title="{{ve_select}}" aria-label="{{ve_select}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 3 14 9-6 1 4 7-3 1-4-7-5 5z"/></svg><span>{{ve_select}}</span></button>
+          <button id="move" title="{{ve_move}}" aria-label="{{ve_move}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
+          <button id="wall" title="{{ve_wall}}" aria-label="{{ve_wall}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18m6 0V3M3 9h18m0 6H3"/></svg><span>{{ve_wall}}</span></button>
+          <button id="erase" title="{{ve_erase}}" aria-label="{{ve_erase}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 14 11-11 7 7-10 10H9l-6-6Zm5-5 7 7m-6 4h12"/></svg><span>{{ve_erase}}</span></button>
+        </div>
+        <span id="hint"></span>
+      </div>
+      <div id="toast" role="status" hidden></div>
+    </section>
+    <button id="trial-backdrop" class="panel-backdrop" hidden aria-label="{{ve_close}}" tabindex="-1"></button>
+    <button type="button" class="side-tab side-tab-left" id="toggle-village" aria-controls="village-panel" aria-expanded="true" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>{{village}}</span>
+    </button>
+    <aside id="village-panel" class="trial-panel" hidden>
+      <div class="trial-title"><h2>{{village_plan}}</h2></div>
+      <section>
+        <div class="trial-hall"><canvas id="trial-art" width="128" height="128"></canvas>
+          <label><span id="trial-hall-label"></span><select id="trial-level"></select></label>
+        </div>
+        <button id="local-import">{{import_layout}}</button>
+      </section>
+      <section>
+        <div class="trial-title"><h2>{{fill}}</h2><button id="trial-restore" title="{{local_restore}}" aria-label="{{local_restore}}">↺</button></div>
+        <label for="trial-buildings">{{building_progress}}</label>
+        <div class="local-range"><input type="range" min="0" max="100" id="trial-buildings"><output id="trial-building-value" for="trial-buildings"></output></div>
+        <label for="trial-walls">{{wall_progress}}</label>
+        <div class="local-range"><input type="range" min="0" max="100" id="trial-walls"><output id="trial-wall-value" for="trial-walls"></output></div>
+        <small id="trial-copy">{{local_preview}}</small>
+      </section>
+      <section>
+        <h2>{{inspection}}</h2>
+        <label id="local-config-label" hidden>{{local_config}}<select id="local-config"></select></label>
+        <small id="defense-debug-count" hidden></small>
+        <p id="trial-inspect">{{select_building}}</p>
+        <label id="local-mode-label" hidden>{{defense_debug}}<select id="local-mode"></select></label>
+        <label id="trial-item-label" hidden>{{local_level}}<select id="trial-item-level"></select></label>
+      </section>
+    </aside>
+    <button type="button" class="side-tab side-tab-right" id="toggle-inference" aria-controls="trial" aria-expanded="true" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span>{{attack_panel}}</span>
+    </button>
+    <aside id="trial" class="trial-panel" hidden>
+      <div class="trial-title"><h2>{{attack_panel}}</h2><button id="close-attack" aria-label="{{ve_close}}">×</button></div>
+      <div class="trial-modes" role="group" aria-label="{{attack_panel}}">
+        <button id="local-planned" aria-pressed="false">{{plan_attack}}</button>
+        <button id="local-live" aria-pressed="true">{{attack_live}}</button>
+      </div>
+      <div class="local-scroll">
+        <section>
+          <div class="trial-title">
+            <label for="trial-army">{{composition}}</label>
+            <a id="local-edit-army" class="panel-toggle" title="{{editor_title}}" aria-label="{{editor_title}}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg>
+            </a>
+          </div>
+          <select id="trial-army"></select>
+          <small id="trial-army-info"></small>
+        </section>
+        <section>
+          <div class="deployment-title">
+            <h3>{{deployment}}</h3>
+            <button type="button" id="deployment-info" aria-label="{{local_deployment_info}}" aria-describedby="orders"
+                    aria-expanded="false" aria-controls="orders">i</button>
+            <p id="orders" role="tooltip" hidden></p>
+          </div>
+          <p id="trial-status" role="status" hidden></p>
+          <div id="troops"></div>
+          <div id="local-schedule" hidden>
+            <label for="local-delay">{{local_delay}}</label>
+            <input id="local-delay" type="number" step="0.5" min="0" max="179" value="0">
+            <ol id="local-orders"></ol>
+            <div class="trial-modes"><button id="local-undo">{{ve_undo}}</button><button id="local-clear">{{local_clear}}</button></div>
+          </div>
+        </section>
+        <details id="replay-options" class="inference-disclosure">
+          <summary>
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-display"/></svg>
+            <span>{{replay_display}}</span><output id="replay-layer-count"></output>
+          </summary>
+          {{replay_layers}}
+          <label class="toggle" id="local-instant-field" hidden><input type="checkbox" id="local-instant">{{instant_replay}}</label>
+        </details>
+      </div>
+      <section class="local-bottom">
+        <div id="local-replay" hidden>
+          <button type="button" id="local-watch">{{ve_recording}}</button>
+          <input type="range" min="0" step="1" id="local-seek" aria-label="{{replay_time}}">
+          <output id="local-elapsed" for="local-seek"></output>
+        </div>
+        <span>{{live_speed}}</span>
+        <div id="local-speed" role="group" aria-label="{{live_speed}}">
+          <button data-speed="0.5">{{replay_half_speed}}</button><button data-speed="1" aria-pressed="true">×1</button>
+          <button data-speed="2">×2</button><button data-speed="4">×4</button>
+          <button id="local-custom" aria-controls="local-rate" aria-expanded="false">{{replay_custom_speed}}</button>
+        </div>
+        <label id="local-rate" hidden>{{live_custom_multiplier}}
+          <input type="text" inputmode="decimal" id="local-multiplier" value="1.5" maxlength="6" aria-describedby="local-rate-error">
+        </label>
+        <small id="local-rate-error" role="status" hidden>{{replay_invalid_speed}}</small>
+        <button class="primary" id="local-start">{{local_launch}}</button>
+        <button id="local-review" hidden>{{local_retry}}</button>
+        <button id="advance" hidden>{{ve_finish}}</button>
+        <button id="restart">{{ve_restart}}</button>
+      </section>
+    </aside>
+  </main>
+  <dialog id="new-project" aria-labelledby="create-heading">
+    <form id="new-form">
+      <h2 id="create-heading">{{ve_create}}</h2>
+      <fieldset class="type-picker">
+        <legend>{{ve_type}}</legend>
+        <div id="new-types"></div>
+      </fieldset>
+      <div class="new-layout">
+        <div class="new-settings">
+          <label>{{ve_name}}<input id="new-name" type="text" maxlength="64" required pattern=".*\S.*"></label>
+          <label>{{ve_start}}<select id="new-start"><option value="blank">{{ve_blank}}</option><option value="sample">{{ve_template}}</option></select></label>
+          <label><span id="new-level-label"></span><select id="new-level"></select></label>
+          <div id="new-camp-options" hidden>
+            <label>{{ve_camps}}<select id="new-camps" aria-describedby="new-camps-help"></select></label>
+            <p id="new-camps-help">{{ve_camp_info}}</p>
+          </div>
+        </div>
+        <figure class="new-preview">
+          <select id="preview-board" aria-label="{{ve_preview}}"></select>
+          <canvas width="640" height="460" id="new-preview" aria-label="{{ve_preview}}"></canvas>
+          <figcaption id="preview-info" aria-live="polite"></figcaption>
+        </figure>
+      </div>
+      <footer><button type="button" data-close>{{ve_cancel}}</button><button class="primary">{{ve_create_action}}</button></footer>
+    </form>
+  </dialog>
+{{village_library}}
+</body>
+</html>

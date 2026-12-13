@@ -5,6 +5,7 @@ import re
 from functools import lru_cache
 from html import escape
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 
 WEB = Path(__file__).with_name("web")
@@ -28,6 +29,20 @@ def language(value, default="en"):
     return selected
 
 
+def request_language(path, headers):
+    url = urlsplit(path)
+    if url.path in ("/", "/army-editor", "/village-editor"):
+        # Pages start in English, even on a French OS. The API still
+        # accepts the explicit language header sent by the active page.
+        cookies = (entry.strip().partition("=") for entry in headers.get("Cookie", "").split(";"))
+        saved = next((value for name, _, value in cookies if name == "playground_language"), None)
+        preferred = "fr" if saved == "fr" else "en"
+    else:
+        preferred = language(headers.get("Accept-Language", ""))
+    override = parse_qs(url.query).get("lang", [""])[0]
+    return language(override, default=preferred)
+
+
 @lru_cache(maxsize=2)
 def messages(lang):
     index = 1 if lang == "en" else 0
@@ -48,16 +63,37 @@ class MessageError(ValueError):
         return tr(lang, self.key, **self.values)
 
 
-@lru_cache(maxsize=6)
+@lru_cache(maxsize=8)
 def index_page(lang, page="index.html", *, preview=False):
-    other = "fr" if lang == "en" else "en"
     values = {key: escape(value) for key, value in messages(lang).items()}
     wordmark_main, wordmark_accent = values["app_title"].rsplit(" ", 1)
     values.update(lang=lang, preview_attribute=" data-preview" if preview else "",
-                  other_lang=other, other_language="Français" if other == "fr" else "English",
-                  other_label=other.upper(), town_hall_initial=escape(tr(lang, "town_hall_short", level="—")),
                   wordmark_main=wordmark_main, wordmark_accent=wordmark_accent,
                   progress_initial=tr(lang, "percent", value=100), zoom_initial=tr(lang, "percent", value=100),
                   locale_strings=json.dumps(messages(lang), ensure_ascii=False).replace("<", "\\u003c"))
     template = (WEB / page).read_text(encoding="utf-8")
+    template = template.replace("{{settings}}", (WEB / "settings.html").read_text(encoding="utf-8").rstrip())
+    if "{{replay_layers}}" in template:
+        local = page == "village-editor.html"
+        values["layer_lock"] = "" if local else " disabled"
+        values["actor_health_initial"] = " checked" if local else ""
+        template = template.replace("{{replay_layers}}", (WEB / "replay-layers.html").read_text(encoding="utf-8").strip())
+    if "{{village_picker}}" in template:
+        values["village_field"] = "village-type" if page == "index.html" else "type"
+        template = template.replace("{{village_picker}}", (WEB / "village-picker.html").read_text(encoding="utf-8").rstrip())
+    if "{{display_options}}" in template:
+        controls = (WEB / "display-options.html").read_text(encoding="utf-8")
+        if page == "village-editor.html":
+            controls = controls.replace('id="show-deployment"', 'id="show-deployment" checked')
+            controls = controls.replace("{{deployment_help}}", "{{local_deployment_help}}")
+        template = template.replace("{{display_options}}", controls.rstrip())
+    if "{{preparation}}" in template:
+        template = template.replace("{{preparation}}", (WEB / "preparation.html").read_text(encoding="utf-8"))
+    if "{{mode_nav}}" in template:
+        for mode, target in (("play", "index.html"), ("villages", "village-editor.html"), ("army", "army-editor.html")):
+            values["current_" + mode] = 'aria-current="page"' if page == target else ""
+        template = template.replace("{{mode_nav}}", (WEB / "mode-nav.html").read_text(encoding="utf-8").rstrip())
+    if "{{village_files}}" in template:
+        template = template.replace("{{village_files}}", (WEB / "village-files.html").read_text(encoding="utf-8"))
+        template = template.replace("{{village_library}}", (WEB / "village-library.html").read_text(encoding="utf-8"))
     return re.sub(r"\{\{([a-z_]+)\}\}", lambda match: values[match[1]], template).encode()

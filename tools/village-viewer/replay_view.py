@@ -10,38 +10,62 @@ from localization import MessageError
 LAYERS = frozenset({"health", "destruction", "deployments", "actors", "actor-health", "projectiles", "spells", "defenses"})
 ACTOR_INTERVAL_TICKS = 25  # 2.5 Hz at 16 ms per simulation tick.
 PROJECTILE_INTERVAL_TICKS = 2
+VISUAL_INTERVAL_TICKS = 15
+LEGACY_SAMPLES = 512
+VISUAL_SAMPLES = 1536
 
 
 @dataclass(frozen=True)
 class ReplayView:
     layers: frozenset
     capture: str
+    synchronized: bool = False
+    effects: bool = False
 
     @classmethod
     def parse(cls, document):
-        if not isinstance(document, dict) or document.keys() != {"layers", "capture"}:
+        if (not isinstance(document, dict) or not {"layers", "capture"} <= document.keys()
+                or document.keys() - {"layers", "capture", "synchronized", "effects"}
+                or any(type(document.get(k, False)) is not bool for k in ("synchronized", "effects"))):
             raise MessageError("invalid_replay_visualization")
         names, capture = document["layers"], document["capture"]
         if (capture not in ("timeline", "final") or not isinstance(names, list) or len(names) > len(LAYERS)
                 or any(not isinstance(layer, str) or layer not in LAYERS for layer in names)
                 or len(set(names)) != len(names)):
             raise MessageError("invalid_replay_visualization")
-        return cls(frozenset(names), capture)
+        return cls(frozenset(names), capture, document.get("synchronized", False), document.get("effects", False))
+
+    @property
+    def actor_health(self):
+        return "actor-health" in self.layers or (self.capture == "timeline" and self.effects and "actors" in self.layers)
 
     @property
     def fields(self):
         return (1 if "health" in self.layers else 0) | (2 if "destruction" in self.layers else 0)
 
-    def ticks(self, timeline, end_tick):
+    def ticks(self, timeline, end_tick, capacity=LEGACY_SAMPLES):
         if not self.fields:
             return []
-        return [end_tick] if self.capture == "final" else timeline
+        if self.capture == "final":
+            return [end_tick]
+        return self.visual_ticks(end_tick, capacity) if self.synchronized else timeline
 
-    def actor_ticks(self, end_tick):
+    def visual_ticks(self, end_tick, capacity=LEGACY_SAMPLES):
+        # Always include tick zero and the exact end, even on a legacy worker.
+        if capacity >= VISUAL_SAMPLES:
+            interval = 8
+        else:
+            limit = LEGACY_SAMPLES - 1
+            interval = max(VISUAL_INTERVAL_TICKS, (end_tick + limit - 1) // limit)
+        return [*range(0, end_tick, interval), end_tick]
+
+    def actor_ticks(self, end_tick, capacity=LEGACY_SAMPLES):
         if self.layers.isdisjoint({"actors", "actor-health"}):
             return []
         if self.capture == "final":
             return [end_tick]
+        if self.synchronized:
+            return self.visual_ticks(end_tick, capacity)
         return [*range(0, end_tick, ACTOR_INTERVAL_TICKS), end_tick]
 
     @property
@@ -73,7 +97,11 @@ class ReplayView:
                     "deployments": markers,
                     "visualization": {"layers": sorted(self.layers), "capture": self.capture, "sampleCount": len(ticks)}}
         if actor_ticks:
-            response["actorFrames"] = checked_actors(native.get("actorFrames"), actor_ticks, "actor-health" in self.layers)
+            response["actorFrames"] = checked_actors(native.get("actorFrames"), actor_ticks, self.actor_health)
+            if "actorVisualFrames" in native:
+                response["actorVisualFrames"] = checked_actor_visuals(native["actorVisualFrames"], response["actorFrames"])
+                if "actorExits" in native:
+                    response["actorExits"] = checked_exits(native["actorExits"], end_tick)
             response["visualization"]["actorSampleCount"] = len(actor_ticks)
         if self.projectiles:
             ticks = range(0, end_tick + 1, PROJECTILE_INTERVAL_TICKS)
@@ -89,6 +117,16 @@ class ReplayView:
         return response
 
 
+def checked_exits(rows, end_tick):
+    if not isinstance(rows, list) or len(rows) > 4096:
+        raise ReplayUnavailable("result_actors_invalid")
+    for row in rows:
+        if (not isinstance(row, list) or len(row) != 3 or not all(type(v) is int for v in row)
+                or not 0 <= row[0] <= end_tick or row[1] < 0 or row[2] not in (1, 2)):
+            raise ReplayUnavailable("result_actors_invalid")
+    return rows
+
+
 def checked_actors(frames, ticks, with_health):
     if frames is None or [tick for tick, _ in frames] != ticks:
         raise ReplayUnavailable("result_frames_missing")
@@ -102,6 +140,22 @@ def checked_actors(frames, ticks, with_health):
             if identity <= 0 or data_id <= 0 or identity in seen:
                 raise ReplayUnavailable("result_actors_invalid")
             seen.add(identity)
+    return frames
+
+
+def checked_actor_visuals(frames, actors):
+    """Reject observations that cannot be joined to the current native frame."""
+    if not isinstance(frames, list) or len(frames) != len(actors):
+        raise ReplayUnavailable("result_frames_missing")
+    for frame, (tick, actor_rows) in zip(frames, actors):
+        if (not isinstance(frame, list) or len(frame) != 2 or frame[0] != tick
+                or not isinstance(frame[1], list) or len(frame[1]) != len(actor_rows)):
+            raise ReplayUnavailable("result_frames_missing")
+        for row, actor in zip(frame[1], actor_rows):
+            if (not isinstance(row, list) or len(row) != 7 or any(type(v) is not int for v in row)
+                    or row[0] != actor[0] or row[1] not in (-1, 0, 1)
+                    or row[2] == 0 or row[2] < -1 or not -1 <= row[4] < 360):
+                raise ReplayUnavailable("result_actors_invalid")
     return frames
 
 

@@ -1,6 +1,7 @@
 """Per-layout defense choices for settings that OpenLayout leaves unspecified."""
 
 import json
+import os
 import random
 from functools import lru_cache
 from hashlib import sha256
@@ -25,6 +26,9 @@ FIRESPITTER = 1_000_089
 GUARDIAN_SHRINE = 1_000_105
 SKELETON_TRAP = 12_000_008
 HERO_FLAG = 94_000_000
+# Home Village hero altars from layouts made before the Hero Hall. The pinned
+# engine drops them when it loads a village.
+LEGACY_HOME_HERO_ALTARS = frozenset({1_000_022, 1_000_025, 1_000_030, 1_000_066})
 GUARDIANS = {"InfernoArtillery": "longshot", "Logger": "logger", "MeleeAreaaaa": "smasher"}
 # IDs from the 19.32.4 native data registry. guardians.csv has no GlobalID column.
 GUARDIAN_DATA = {"longshot": 107_000_000, "smasher": 107_000_001, "logger": 107_000_008}
@@ -180,8 +184,40 @@ def hero_choices(town_hall, groups):
             for key, value in groups["heroes"].items() if key in HERO_DATA and value["requiredTownHall"] <= town_hall}
 
 
-def fill_defenses(scene, groups, seed=None):
-    """Keep the source settings and fill only the missing properties on a copy of the scene."""
+# Level of the Archers that fill a defending clan castle when the layout gives none: "town_hall", the highest level the
+# defender's own Town Hall reaches (what a clanmate of the same Town Hall gives; the default from 11 December 2026),
+# or "top", the game's highest level at every Town Hall (every measure before: 15 level-15 Archers at Town Hall 4).
+# The game data cap the number of donations, not their level.
+CASTLE_LEVELS = ("top", "town_hall")
+
+
+def default_castle_level():
+    """The castle level of the code: "town_hall", unless ``CLASH_RL_DEFENSE_CASTLE=max`` (or ``top``) asks for the
+    level-15 Archers of the measures made before 11 December 2026, to reproduce them."""
+    value = os.environ.get("CLASH_RL_DEFENSE_CASTLE", "").strip().lower()
+    if value in ("max", "top"):
+        return "top"
+    if value in ("", "town_hall"):
+        return "town_hall"
+    raise ValueError(f"CLASH_RL_DEFENSE_CASTLE={value!r}: use max (the level-15 castle of before) or leave it unset.")
+
+
+def castle_archer_level(archer, town_hall, castle_level="top"):
+    if castle_level not in CASTLE_LEVELS:
+        raise ValueError(f"Unknown castle level {castle_level!r}; choose among {list(CASTLE_LEVELS)}.")
+    if castle_level == "top" or town_hall is None:
+        return archer["levels"][-1]
+    from troop_progression import available_levels
+    levels = available_levels(archer["id"], town_hall)
+    return levels[-1][1] if levels else archer["levels"][0]
+
+
+def fill_defenses(scene, groups, seed=None, castle_level=None):
+    """Keep the source settings and fill only the missing properties on a copy of the scene.
+
+    ``castle_level`` sets the level of the default castle Archers (``CASTLE_LEVELS``); None takes the code's default
+    (``default_castle_level``), so the village viewer and training show the same castle."""
+    castle_level = castle_level or default_castle_level()
     if seed is None:
         seed = scene["generation"].get("seed")
         if seed is None:
@@ -229,9 +265,20 @@ def fill_defenses(scene, groups, seed=None):
             identity = supplied["id"] if supplied else randomizer.choice(list(available))
             initial = {"id": identity, "level": available[identity][-1]}
             generated = ["level"] if supplied else ["id", "level"]
+        elif role == "castle" and isinstance(castle_level, dict):
+            # A castle drawn by clashrl.castle_mix and written whole in the scenario (troops and levels), trimmed,
+            # biggest troops first, to a castle smaller than the one it was drawn for; an empty castle stays empty.
+            units = [list(row) for row in castle_level.get("units", [])]
+            while units and sum(groups["units"][key]["space"] * count for key, count, _ in units) > settings["capacity"]:
+                units.sort(key=lambda row: groups["units"][row[0]]["space"])
+                units[-1][1] -= 1
+                units = [row for row in units if row[1] > 0]
+            initial = [{"id": key, "level": level, "count": count} for key, count, level in units]
+            generated = ["value"]
         elif role == "castle":
             archer = groups["units"][4_000_001]
-            initial = [{"id": archer["id"], "level": archer["levels"][-1], "count": settings["capacity"] // archer["space"]}]
+            level = castle_archer_level(archer, scene["generation"].get("target_town_hall_level"), castle_level)
+            initial = [{"id": archer["id"], "level": level, "count": settings["capacity"] // archer["space"]}]
             generated = ["value"]
         else:
             initial = supplied if supplied is not None else randomizer.choice(settings["options"])

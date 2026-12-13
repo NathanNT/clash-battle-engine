@@ -16,6 +16,10 @@ CAST_SPELL = 0x1D47
 HERO_ABILITY = 0x1B94
 SIEGE_RELEASE = 0x1EAF
 REDEPLOY_RECALL = 0x1E50
+# The Clan Castle card (measured on 19.32.4, e-clan-castle): one command places the castle at (x, y) and every
+# castle troop walks out; a second one does nothing. The engine needs castle_lvl and castle_total set.
+CASTLE_PORTAL = 0x1EA0
+CASTLE_DATA = 16_000_000
 RECALL_SPELL = 26_000_053
 RECALL_GROUP_LIMIT = 4096
 
@@ -42,6 +46,13 @@ def avatar_entry(identity, count):
 
 
 def native_order(kind, source, tick, entry, library, x=None, y=None):
+    if kind == "recall":
+        event = {"kind": kind, "sourceId": RECALL_SPELL, "level": 1, "tick": tick, "x": x + .5, "y": y + .5}
+        return recall_order(tick, entry["index"], entry["donated"], x, y), event
+    if kind == "castle":
+        event = {"kind": kind, "sourceId": source, "level": 1, "tick": tick, "x": x + .5, "y": y + .5}
+        return {"ct": CASTLE_PORTAL, "c": {"base": {"t": tick}, "d": CASTLE_DATA, "x": x * TILE_UNITS + TILE_UNITS // 2,
+                                           "y": y * TILE_UNITS + TILE_UNITS // 2}}, event
     group, code = ACTIVATIONS[kind][1:] if kind in ACTIVATIONS else DEPLOYMENTS[kind]
     native_id = library.groups[group][source].get("nativeId", source) if library else source
     payload = {"base": {"t": tick}, "d": native_id}
@@ -56,12 +67,44 @@ def native_order(kind, source, tick, entry, library, x=None, y=None):
     return {"ct": code, "c": payload}, event
 
 
+def recall_source(index, donated):
+    """Group indices are local to the ordinary or donated spell inventory."""
+    return f"recall:{int(donated)}:{index}"
+
+
 def recall_order(tick, index, donated, x, y):
     return {"ct": REDEPLOY_RECALL, "c": {"base": {"t": tick}, "a": donated, "i": index,
             "x": x * TILE_UNITS + TILE_UNITS // 2, "y": y * TILE_UNITS + TILE_UNITS // 2}}
 
 
-def populate_attacker(avatar, army, library, siege, *, army_town_hall=None):
+def castle_troops(army, siege):
+    """Castle troops played through the castle card: the army's ``castle`` units when the played siege machine
+    carries none (troops riding in a siege machine leave with it, as in the game)."""
+    if siege and siege.get("garrison"):
+        return []
+    return (army.get("castle") or {}).get("units", [])
+
+
+def merge_castle_spells(army):
+    """The army with its castle spells added to the camp's spell cards (same id: same card, the camp's level).
+
+    Measured: the engine casts no spell from alliance_units, but does not check the camp's spell housing, so a
+    castle spell played as one more camp spell has the castle spell's effect."""
+    spells = (army.get("castle") or {}).get("spells", [])
+    if not spells:
+        return army
+    rows = {row["id"]: dict(row) for row in army["spells"]}
+    for row in spells:
+        if row["id"] in rows:
+            rows[row["id"]]["count"] += row["count"]
+        else:
+            rows[row["id"]] = dict(row)
+    return {**army, "spells": list(rows.values())}
+
+
+def populate_attacker(avatar, army, library, siege, *, army_town_hall=None, equipment_town_hall=None, castle=False):
+    """``equipment_town_hall`` (default ``army_town_hall``) decides the default equipment of a hero saved without
+    any: the default pair only where the Blacksmith has it at that Town Hall, so none before Town Hall 8."""
     catalogue = library.groups
     avatar.update(hero_upgrade=[], hero_states=[], home_village_hero_line_up=[], pets=[], pet_upgrades=[],
                   character_item_claimed=[], character_item_upgrades=[], character_item_equipped_characters=[],
@@ -93,13 +136,26 @@ def populate_attacker(avatar, army, library, siege, *, army_town_hall=None):
             if used > capacity:
                 raise MessageError("editor_garrison_capacity", capacity=capacity)
             avatar.update(castle_lvl=castle_level, castle_total=capacity, castle_used=used)
+    units = castle_troops(army, siege) if castle else []
+    if units:
+        castle_level, capacity = (library.garrison_limits(army_town_hall) if army_town_hall is not None
+                                  else (library.garrison_level, library.garrison_capacity))
+        used = sum(catalogue["units"][row["id"]]["space"] * row["count"] for row in units)
+        if used > capacity:
+            raise MessageError("editor_garrison_capacity", capacity=capacity)
+        avatar["alliance_units"] = [
+            {"id": row["id"], "cnt": row["count"], "lvl": catalogue["units"][row["id"]]["nativeLevels"][row["level"]] - 1}
+            for row in units
+        ]
+        avatar.update(castle_lvl=castle_level, castle_total=capacity, castle_used=used)
     for hero in army["heroes"]:
         entry = catalogue["heroes"][hero["id"]]
         identity = entry["nativeId"]
         avatar["hero_upgrade"].append(avatar_entry(identity, entry["nativeLevels"][hero["level"]] - 1))
         avatar["hero_states"].append(avatar_entry(identity, 2))
         avatar["home_village_hero_line_up"].append(identity)
-        equipment = hero["equipment"] or default_equipment(hero, catalogue, army_town_hall)
+        equipment = hero["equipment"] or default_equipment(
+            hero, catalogue, equipment_town_hall if equipment_town_hall is not None else army_town_hall)
         for slot, item in enumerate(equipment):
             gear = catalogue["equipment"][item["id"]]
             gear_id = gear["nativeId"]
@@ -129,7 +185,7 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
         if (type(kind) is not str or type(source) not in (str, int) or type(second) is not int
                 or not 0 <= second < BATTLE_SECONDS):
             raise MessageError("order_values")
-        if kind not in DEPLOYMENTS and kind not in ACTIVATIONS:
+        if kind not in DEPLOYMENTS and kind not in ACTIVATIONS and kind != "recall":
             raise MessageError("unsupported_attack_order")
         checked.append((second, source, kind, order))
     checked.sort(key=lambda item: item[0])
@@ -138,12 +194,15 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
     deployed_heroes, activated = set(), set()
     siege = None
     siege_opened = False
+    recall_index = 0
     for second, source, kind, order in checked:
         tick = tick_at_second(second)
         unit_kind = ACTIVATIONS[kind][0] if kind in ACTIVATIONS else kind
         entry = inventory.get((unit_kind, source))
         if entry is None:
             raise MessageError("order_army_limit", id=source)
+        if kind == "recall" and tick <= entry["cast_tick"]:
+            raise MessageError("live_recall_unavailable")
         x = y = None
         if kind == "hero_ability":
             if source not in deployed_heroes or source in activated:
@@ -169,6 +228,14 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
                 siege = entry
             elif kind == "hero":
                 deployed_heroes.add(source)
+            elif kind == "spell" and source == RECALL_SPELL:
+                # Workshop spells are on the ordinary bar. Each cast takes one
+                # index, even a miss. Only the engine knows if it caught anyone.
+                for _ in range(count):
+                    key = ("recall", recall_source(recall_index, False))
+                    inventory[key] = {"index": recall_index, "donated": False, "cast_tick": tick}
+                    remaining[key] = 1
+                    recall_index += 1
             remaining[kind, source] -= count
         if count + len(commands) > MAX_UNITS:
             raise MessageError("troop_count_limit", max_units=MAX_UNITS)

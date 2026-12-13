@@ -257,9 +257,9 @@ def _apply_wall_progress(wall_paths, selections, percentage):
 
 
 def _validate_supercharge(mode, level, target_th, provenance):
-    if mode != "supercharge":
+    if mode != "supercharge" and not (mode == "progress" and level is not None):
         if level is not None:
-            raise ValueError("the charge level applies only to Supercharge mode")
+            raise ValueError("the charge level applies only to progress or Supercharge mode")
         return
     if type(level) is not int or level not in (0, 1, 2):
         raise ValueError("Supercharge requires an integer charge level from 0 to 2")
@@ -298,7 +298,7 @@ def generate(jcl: dict[str, Any], target_th: int, mode: str, *, seed: int | None
     percentage = _percentage(float(_percentage(progress))) if progress is not None else None
     wall_percentage = _percentage(float(_percentage(wall_progress, "wall progress"))) if wall_progress is not None else None
     layout, definitions, hall_index = _validate_jcl(jcl)
-    _validate_supercharge(mode, supercharge, target_th, jcl["provenance"])
+    _validate_supercharge(mode, supercharge, end_th, jcl["provenance"])
     hall_key = layout["objects"][hall_index]["definition_key"]
     hall_levels = _progression(definitions[hall_key], "buildings", hall_key)
     if target_th not in {row["level"] for row in hall_levels}:
@@ -449,7 +449,7 @@ def validate(record: dict[str, Any]) -> None:
     limits = progression.get("progression_range")
     start_th, end_th = _progression_bounds(progression["mode"], target,
                                           (limits["from"], limits["to"]) if limits is not None else None)
-    _validate_supercharge(progression["mode"], progression.get("supercharge_level"), target, record["provenance"])
+    _validate_supercharge(progression["mode"], progression.get("supercharge_level"), end_th, record["provenance"])
     wall_fields = {"wall_progress_percent", "possible_wall_upgrade_steps", "applied_wall_upgrade_steps"}
     supplied_wall_fields = wall_fields & progression.keys()
     if supplied_wall_fields and (supplied_wall_fields != wall_fields or progression["mode"] != "progress"):
@@ -573,7 +573,7 @@ def main() -> int:
                         help="Town Hall levels whose maximums define 0%% and 100%%")
     parser.add_argument("--building-order", choices=BUILDING_ORDERS, default="random")
     parser.add_argument("--wall-order", choices=WALL_ORDERS, default=CORE_ORDER)
-    parser.add_argument("--supercharge", type=int, choices=(0, 1, 2), help="global charge level for Supercharge mode")
+    parser.add_argument("--supercharge", type=int, choices=(0, 1, 2), help="charge level in progress or Supercharge mode")
     parser.add_argument("--output", type=Path, required=True, help="output .cjson file")
     parser.add_argument("--database", type=Path, help="override the version-matched database for raw JSON")
     args = parser.parse_args()

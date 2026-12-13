@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isometricOrder, wallPoses } from "./web/village-depth.js";
+import { isometricOrder, markerColors, markerLabel, paintBase, wallPoses } from "./web/village-depth.js";
+
+test("offline map labels fit the tile and use the same hall color across villages", () => {
+  assert.equal(markerLabel("Mortar"), "MOR");
+  assert.equal(markerLabel("Tour d’archères"), "TD");
+  assert.equal(markerLabel("Multi Archer Tower"), "MAT");
+  assert.equal(markerColors.town, markerColors.hall);
+  assert.notEqual(markerColors.defense, markerColors.resource);
+});
+
+test("the two visible board edges have the same continuous half-tile depth in both views", () => {
+  for (const unit of [1, 24]) {
+    const faces = [];
+    const ctx = {
+      save() {}, restore() {}, closePath() {}, fill() {},
+      beginPath() { faces.push([]); },
+      lineTo(x, y) { faces.at(-1).push([x / unit, y / unit]); },
+    };
+    const corners = [[0, -6], [8, 0], [0, 6], [-8, 0]].map(([x, y]) => ({ x: x * unit, y: y * unit }));
+    paintBase(ctx, corners, unit * 0.75);
+    assert.deepEqual(faces.slice(1), [
+      [[8, 0], [0, 6], [0, 6.75], [8, 0.75]],
+      [[0, 6], [-8, 0], [-8, 0.75], [0, 6.75]],
+    ]);
+  }
+});
 
 const wall = (id, x, y, level = 16) => ({ id, x, y, level, kind: "wall" });
 const styles = {

@@ -1,0 +1,259 @@
+/* The same material and accent variables drive all three screens and the previews. */
+:root:not([data-theme]), [data-theme="dark"] {
+  --stage:#1a1b23; --panel:#22252d; --control:#373b47; --hover:#494f5e;
+  --selected:#34472a; --rule:#505461; --secondary:#e1e3ec; --muted:#b7bdcc;
+  --accent:#b0ec54; --gold:#ffd167; --edge:#121319; --lit:#414550;
+  --emblem:var(--emblem-dark,none);
+  --terrain:radial-gradient(ellipse at 50% 46%,#3b3d48,#242631 64%,#171920);
+}
+/* Minimal uses the original palette and controls from viewer.css and the editors. */
+:root[data-theme=minimal] { --edge:var(--rule); }
+:root[data-theme=dark] {
+  --raised:linear-gradient(180deg,var(--lit),var(--control) 48%,var(--panel));
+  --button-face:linear-gradient(#fff5,transparent 48%,#0000000c 49%,#0001),var(--accent);
+  --button-rim:inset 0 2px #ffffff57, inset 0 -3px #0003, 0 1px 2px #0007;
+  --shadow:inset 0 2px #ffffff19, inset 0 -2px #0003, 0 3px 8px #0005;
+}
+:root[data-theme=dark] body .topbar {
+  background:linear-gradient(180deg,color-mix(in srgb,var(--lit) 52%,var(--panel)),var(--panel));
+  border-color:var(--edge); box-shadow:inset 0 2px #ffffff11, inset 0 -2px #0002,0 1px 5px #0004;
+}
+:root[data-theme=dark] .workshop-accent { color:var(--gold); }
+:root[data-theme=dark] :is(.workshop-wordmark,h2,.mode-tab[aria-current="page"]) { text-shadow:0 2px 1px #0008; }
+:root[data-theme=dark] :is(.controls,.trial-panel,#tools,.army-draft) {
+  background:linear-gradient(color-mix(in srgb,var(--lit) 19%,var(--panel)),var(--panel) 180px);
+}
+:root[data-theme=dark] .mode-nav { background:var(--edge); box-shadow:inset 0 2px 3px #0005,0 1px #fff2; }
+:root[data-theme=dark] :is(.mode-nav .mode-tab[aria-current="page"],.files #save,.editor #play,.launch-button:not(:disabled),#local-start:not(:disabled),#army-save:not(:disabled),#settings-apply) {
+  color:#182114; background:var(--button-face); box-shadow:var(--button-rim);
+  border-color:var(--edge); text-shadow:0 1px #fff4; font-weight:600;
+}
+:root[data-theme=dark] .mode-tab[aria-current="page"]:hover,
+:root[data-theme=dark] .launch-button:not(:disabled):hover { filter:brightness(1.09); }
+:root[data-theme=dark] :is(.village-source #catalogue[aria-pressed=true],
+  .map-tools .toggle:has(:checked),.editor button[aria-pressed=true],.army-page button[aria-pressed=true],
+  .inference-panel button[aria-pressed=true],.editor .search:focus-within) {
+  color:var(--accent); background:var(--selected); border-color:color-mix(in srgb,var(--accent) 45%,var(--rule));
+}
+:root[data-theme=dark] :is(.layout-picker,.map-tools,.stage-actions,.trial-status,#name:hover,.side-tab) {
+  background:linear-gradient(#fff1,transparent 35%),color-mix(in srgb,var(--panel) 97%,transparent);
+  box-shadow:var(--shadow); border-color:var(--edge);
+}
+:root[data-theme=dark] :is(.layout-picker,.map-tools,.stage-actions) :is(button,.toggle):hover {
+  background-color:var(--hover);
+}
+:root[data-theme=dark] .side-tab:hover { color:white; background:var(--control); }
+:root[data-theme=dark] #palette button:not(:hover,[aria-pressed=true]), :root[data-theme=dark] .army-items .unit-portrait {
+  background:radial-gradient(ellipse at 50% 70%,var(--lit),var(--panel));
+  border-color:var(--rule);
+}
+:root[data-theme=dark] .editor .search:not(:focus-within) { background:var(--stage); }
+:root[data-theme=dark] :is(.testing #troops button,.composition-units .unit-card):not(:hover,[aria-pressed=true]) { background:var(--stage); }
+:root[data-theme=dark] #open-settings { box-shadow:var(--shadow); background:var(--raised); border-color:var(--edge); }
+
+/* Both lighter palettes share text and control contrast. The illustrated map
+   uses its own treatment for text drawn directly above the scenery. */
+:root[data-theme=light] {
+  --stage:#edf2f7; --panel:#fff; --control:#f2f5fa; --hover:#e6edf7;
+  --selected:#dfedff; --rule:#c9d4e2; --ink:#172a40; --secondary:#334967; --muted:#516782;
+  --accent:#1555a8; --action:#1760bd; --edge:#b9c9dd; --lit:#fff;
+  --terrain:radial-gradient(ellipse at 50% 46%,#f8fbff,#e4edf7 70%,#dce6f0);
+  --shadow:0 2px 6px #20385912,0 6px 20px #2038590d;
+  --portrait:radial-gradient(ellipse at 50% 80%,#fbfcff,#dbe6f5);
+  --heading:#162c48;
+}
+:root[data-theme=clash] {
+  --stage:#d6cdbd; --panel:#f4efe4; --control:#fffdf6; --hover:#f1e4c5;
+  --selected:#e2f2c0; --rule:#c4b8a4; --ink:#362b24; --secondary:#4e4137; --muted:#66594d;
+  --accent:#376309; --action:#497612; --edge:#705c4e; --lit:#fefaf0;
+  --terrain:radial-gradient(ellipse at 50% 46%,#eddfc5,#cfc1af 70%,#c2af9c);
+  --shadow:inset 0 2px #fff9,inset 0 -3px #8f7e653d,0 2px 0 #45372c88,0 4px 10px #24140926;
+  --portrait:radial-gradient(ellipse at 50% 70%,#fffbec,#ded2bb);
+  --heading:#4a3429;
+}
+:root:is([data-theme=light],[data-theme=clash]) {
+  color-scheme:light; color:var(--ink);
+  --raised:var(--panel);
+  --button-rim:none;
+  & :is(#stage,.viewport):has(> #village-background:not([hidden])) { background:#151d24; }
+  & ::selection { color:white; background:var(--accent); }
+  & :is(.controls,.trial-panel,#tools,.army-draft,.army-catalogue,.editor dialog,#saves,.village-source) { color:var(--ink); }
+  & :is(h1,h2,h3,.workshop-wordmark) { color:var(--heading); }
+  & .inference-panel :is(.attack-army-heading label,.deployment-title h3) { color:var(--heading); }
+  & .workshop-accent { color:var(--accent); }
+  & :is(.mode-nav,.trial-modes,.inference-modes) { background:var(--control); border-color:var(--rule); }
+  & :is(.mode-nav .mode-tab,.mode-nav .village-source :is(button,a),.side-tab):hover { color:var(--ink); background:var(--hover); }
+  & :is(.layout-picker,.map-tools,.trial-status,#village-choices,.side-tab) {
+    background:var(--panel); color:var(--ink); border-color:var(--rule); box-shadow:var(--shadow); text-shadow:none;
+  }
+  & :is(select,input[type=number],input[type=url],input[type=search],.upload,
+    #village-picker #village-trigger,.rating-value,.view-message,#level,.editor #new-project .new-settings :is(input,select),
+    .editor .search input,.testing #replay-options .toggle,#app-settings) { color:var(--ink); }
+  & :is(.editor .search,#boards select,.plan-choice,.testing #power-dock button) { background:var(--control); }
+  & :is(.plan-choice:hover,.files button:not(:disabled):hover,.map-tools :is(button:not(:disabled),.toggle):hover,
+    .editor button:not(:disabled,.mode-tab):hover,#saves button:hover,#app-settings button:hover) {
+    color:var(--ink); background-color:var(--hover); border-color:var(--edge);
+  }
+  & :is(.layout-tags,#army-village-note,.testing #troops small) { color:var(--secondary); }
+  & .rating-stars::before { background:#a1a5ac; }
+  & .rating-stars::after { background:#d98608; }
+  & :is(.editor button[aria-pressed=true],.army-page button[aria-pressed=true],.inference-panel button[aria-pressed=true],
+    .village-source button[aria-pressed=true],.map-tools .toggle:has(:checked),.testing #troops button[aria-pressed=true],
+    .army-filters select:has(option:checked:not([value=""])),#village-picker #village-choices button[aria-pressed=true],
+    .editor #new-types label:has(:checked),.editor .search:focus-within) {
+    color:var(--accent); background:var(--selected); border-color:color-mix(in srgb,var(--accent) 56%,var(--rule));
+  }
+  & :is(.files #save,.editor .primary,.editor #play,.editor #advance,.launch-button:not(:disabled),.army-actions #army-use,
+    #army-save:not(:disabled),#saves .primary,#app-settings #settings-apply,.mode-nav .mode-tab[aria-current=page]) {
+    background:var(--action); color:white; border-color:transparent;
+    text-shadow:none; box-shadow:0 1px 3px #14234125; font-weight:600;
+  }
+  & :is(.files #save,.launch-button,.army-actions #army-use,#army-save,#saves .primary,.mode-tab[aria-current=page]):not(:disabled):hover { filter:brightness(1.09); }
+  & :is(.army-quantity,#app-settings .language-choices input:checked+span) { background:var(--action); color:white; }
+  & #app-settings input[type=checkbox] { background:var(--muted); }
+  & #app-settings input[type=checkbox]:checked { background:var(--action); }
+  & #app-settings input[type=checkbox]:checked::before { background:white; }
+  & #app-settings :is(.theme-choices,.scene-choices) input:checked+span::before { border-color:white; }
+  & #app-settings .scene-choices input[type=radio]:checked+span { color:white; }
+  & #app-settings .scenery[data-scene=plain] { background:linear-gradient(transparent 25%,#101722ca),var(--terrain); }
+  & #app-settings #settings-close { background:var(--control); border-color:var(--rule); color:var(--ink); }
+  & #app-settings .settings-head { background:var(--panel); box-shadow:none; border-bottom:1px solid var(--rule); }
+  & #app-settings { border:1px solid var(--rule); box-shadow:0 16px 70px #14233a45; }
+  & #app-settings::backdrop { background:#14213877; }
+  & #palette button:not([aria-pressed=true]) { background:var(--control); border-color:var(--rule); }
+  & .army-items .unit-portrait { background:var(--portrait); }
+  & .army-portrait-icon { color:var(--secondary); }
+  & :is(.testing #troops button,.composition-units .unit-card):not([aria-pressed=true]) { background:var(--control); }
+  & :is(#palette button,.testing #troops button,.unit-card):not(:disabled):hover { border-color:var(--accent); }
+  & .unit-loadout-item { color:#784494; }
+  & .editor #new-types input[type=radio] { accent-color:var(--accent); }
+  & :is(.view-message.error,.live-custom-entry:has([aria-invalid=true]),.live-events [data-status=rejected],
+    .field-hint.is-error,#app-settings #settings-error,.testing #trial #local-rate-error,#defense-debug-count [data-origin=layout],
+    .save-entry button:last-child:hover) { color:#a62925; }
+  & :is(#defense-debug-count [data-origin=estimated],.testing #local-ability,.testing #local-powers button:enabled) { color:#83430b; }
+  & :is(#saves h2,#defense-debug-count [data-origin=manual]) { color:var(--accent); }
+  & :is(#toast:not(.error),#file-notice:not(.error)) { color:white; }
+  & .testing #trial-hud, & #stagebar, & .viewport-footer, & .stage-actions { text-shadow:none; }
+  & #trial-hud #score { color:var(--ink); }
+  & .testing #trial-hud::before { background:var(--panel); border:1px solid var(--rule); }
+  @media (max-height:460px) {
+    & .testing #trial-hud::before { inset:0 10% -2px; }
+  }
+  & #stagebar .identity { text-shadow:none; border-radius:10px; background:var(--panel); box-shadow:var(--shadow); padding-right:8px; }
+  & #stagebar #name { color:var(--ink); }
+  & #stagebar #name:is(:hover,:focus) { background:var(--control); }
+  & #summary { color:var(--secondary); }
+  & #trial-hud .deployment-legend { text-shadow:none; }
+  & .viewport .deployment-legend:not([hidden]) {
+    padding:3px 8px; background:var(--panel); border-radius:7px; box-shadow:var(--shadow);
+  }
+}
+:root[data-theme=light] {
+  & body .topbar { box-shadow:0 1px 5px #1f406312; }
+  & :is(.army-library-heading #new,.stage-actions #new) {
+    color:var(--accent); background:var(--selected); border-color:var(--edge);
+  }
+  & .mode-nav { border-color:#dde5ef; }
+  & .unit-card { box-shadow:0 2px 4px #2038590b; }
+  & .army-categories button[aria-pressed=true] { border-color:var(--accent); }
+  & .side-tab { border-color:var(--edge); }
+}
+
+/* Game artwork is optional. Buttons keep their HTML content, focus behaviour
+   and hit areas even when the local nine-slice textures are not installed. */
+:root[data-theme=clash] {
+  --title-outline:0 2px 0 #362117,1px 0 #362117,-1px 0 #362117,0 -1px #362117;
+  --timber:linear-gradient(#80695a,#695449 47%,#59463b 49%,#46352e);
+  --green-face:linear-gradient(#d3f077,#a1cf43 50%,#8cba30 51%,#6b9b14);
+  --orange-face:linear-gradient(#ffbc62,#ff972e 50%,#f57b0e 51%,#dd5d04);
+  --blue-face:linear-gradient(#91c9ff,#459ced 48%,#3384d6 51%,#2364b1);
+  & body .topbar {
+    background:var(--timber); border-bottom:2px solid #392821;
+    box-shadow:inset 0 2px #fff3,inset 0 -3px #31241f66,0 2px 6px #24140945;
+  }
+  & .topbar .workshop-wordmark, & .workshop-accent, & #app-settings h2 {
+    color:#fff9ed; text-shadow:var(--title-outline);
+  }
+  & .workshop-accent { color:#ffd34c; }
+  & .mode-nav { background:#392b25; border-color:#281910; box-shadow:inset 0 2px 4px #21160ed9,0 1px #ffffff42; }
+  & .mode-nav .mode-tab {
+    color:#fff6e3; font-family:"Lilita One",sans-serif; font-weight:400;
+    text-shadow:0 1px 1px #1f120a; font-size:15px;
+  }
+  & .mode-nav .mode-tab:not([aria-current]):hover { background:#715746; color:white; }
+  & :is(.controls,#tools,.trial-panel,.army-draft) {
+    background:linear-gradient(#fcf8ed,#f0ecdf 170px); border-color:#897965;
+    box-shadow:inset 0 2px #fff9,inset 0 -4px #a98d6824;
+  }
+  & :is(.layout-picker,.map-tools,.side-tab,.village-source,#village-choices,.view-message) {
+    background:linear-gradient(#fffdf3,#e7dfd1); border-color:var(--edge); box-shadow:var(--shadow);
+  }
+  & :is(.files #export,#open-settings) {
+    background:linear-gradient(#fffdf0,#e1dbc2); border-color:#453630; color:#4e4137;
+    box-shadow:inset 0 -3px #88754d47,0 1px 2px #23191399;
+  }
+  & .panel-block, & .trial-panel section { border-bottom-color:#cfc6b4; }
+  & .unit-card, & #palette button, & .testing #troops button {
+    border-radius:9px; box-shadow:inset 0 2px #fffd,inset 0 -3px #81654236,0 1px 1px #5f4b3026;
+  }
+  & :is(.unit-card,#palette button,.testing #troops button)[aria-pressed=true] {
+    border-color:var(--accent); box-shadow:inset 0 0 0 2px #90b834;
+  }
+  & :is(.side-tab,.unit-details strong,.composition-units .unit-count,.testing #troops button) {
+    font-family:"Lilita One",sans-serif; font-weight:400;
+  }
+  & :is(.army-items .unit-meta,.testing #troops small) { font-family:"Source Sans 3",sans-serif; }
+  & .side-tab { font-size:14px; }
+  & :is(.plan-choice,select,.editor .search,input[type=search]) { box-shadow:inset 0 2px 1px #5941231f; }
+  & #app-settings { border:3px solid #46372b; box-shadow:inset 0 0 0 2px #fff9,0 15px 48px #170f09a6; }
+  & #app-settings .settings-head {
+    background:var(--timber); border-bottom:2px solid #352721; box-shadow:inset 0 3px #fff3,inset 0 -3px #281a1344;
+  }
+  & #app-settings #settings-close { background:linear-gradient(#ef634d,#c63022); color:white; border:1px solid #612119; }
+  & #app-settings :is(.theme-choices,.scene-choices) input[type=radio]:checked+span {
+    border-color:#91c628; box-shadow:0 0 0 1px #44550b,0 2px 5px #0003;
+  }
+  & :is(.files #save,.editor .primary,.editor #play,.editor #advance,.launch-button:not(:disabled),
+    #army-save:not(:disabled),.army-actions #army-use,#saves .primary,#app-settings #settings-apply,
+    .mode-nav .mode-tab[aria-current=page],.stage-actions #new,.army-library-heading #new) {
+    color:white; text-shadow:var(--title-outline); background:var(--face,var(--green-face)); border-color:#48331f;
+    box-shadow:inset 0 2px #fff6,inset 0 -3px #30230d47,0 1px 1px #34261499;
+    font:400 16px/1.1 "Lilita One",sans-serif;
+  }
+  & :is(#mode-play[aria-current=page],#local-start,#local-fast,.launch-button:not(:disabled),.editor #play,.army-actions #army-use) {
+    --face:var(--orange-face); --texture:var(--clash-orange);
+  }
+  & :is(#mode-villages[aria-current=page],#mode-army[aria-current=page],.stage-actions #new,.army-library-heading #new) {
+    --face:var(--blue-face); --texture:var(--clash-blue);
+  }
+  & :is(.files #save,#app-settings #settings-apply,#local-start,.launch-button:not(:disabled),.editor #play,#army-save):active { filter:brightness(.91); }
+  @media (max-width:740px) {
+    & .mode-nav .mode-tab, & .mode-nav .mode-tab[aria-current=page] { font-size:14px; }
+  }
+}
+:root[data-theme=clash][data-clash-art] {
+  & #app-settings .settings-head { border-image:var(--clash-brown) 22 fill / 12px; }
+  & :is(.files #save,.editor .primary,.editor #play,.editor #advance,.launch-button:not(:disabled),
+    #army-save:not(:disabled),.army-actions #army-use,#saves .primary,#app-settings #settings-apply,
+    .mode-nav .mode-tab[aria-current=page],.stage-actions #new,.army-library-heading #new) {
+    border-image:var(--texture,var(--clash-green)) 16 15 18 fill / 7px;
+    background:transparent; box-shadow:none; filter:drop-shadow(0 1px 1px #34261494);
+  }
+  & :is(#open-settings,#app-settings #settings-close) {
+    background:var(--clash-settings) center / contain no-repeat; box-shadow:none; border:none;
+    filter:drop-shadow(0 1px 1px #23191255);
+  }
+  & #app-settings #settings-close { background-image:var(--clash-close); }
+  & :is(#open-settings,#app-settings #settings-close) svg { opacity:0; }
+  & #mode-play { --nav-icon:var(--clash-play); }
+  & #mode-villages { --nav-icon:var(--clash-edit); }
+  & #mode-army { --nav-icon:var(--clash-army); }
+  & .mode-tab svg:first-child {
+    background:var(--nav-icon) center / contain no-repeat;
+    width:23px; height:23px; color:transparent; stroke:none; flex:none;
+  }
+  & .mode-tab svg:first-child > * { visibility:hidden; }
+  & :is(#open-settings,#app-settings #settings-close,.files #save,.editor .primary,.editor #play,
+    .mode-nav .mode-tab[aria-current=page],.launch-button,#army-save,#army-use,.stage-actions #new,.army-library-heading #new,
+    #settings-apply):not(:disabled):hover { filter:brightness(1.09); }
+}

@@ -2,7 +2,7 @@
 
 [EN](README.md) · [FR](README.fr.md)
 
-Le visualiseur permet d’inspecter un plan et de jouer des attaques dans le navigateur.
+Inspecte des plans, crée des villages et teste tes attaques dans le navigateur. L’application complète propose le village principal, la Maison des ouvriers (WIP) et la Capitale de clan (WIP).
 
 ## Ouvrir l’aperçu
 
@@ -16,7 +16,10 @@ python3 tools/village-viewer/preview.py
 Ouvre [localhost:8788](http://127.0.0.1:8788/?lang=fr). L’aperçu présente un
 choix de 15 villages avec des repères géométriques. Tu peux basculer entre
 **Isométrique** et **Vue de haut**, inspecter un placement, déplacer la caméra
-et zoomer. Les liens **EN** et **FR** choisissent la langue.
+et zoomer. Ouvre les réglages avec l’engrenage. L’interface démarre en anglais
+avec le thème sombre. Tu peux choisir le français et passer de Sombre à Clair,
+Clash ou Sobre. Le navigateur conserve tes préférences. Les éditeurs et les
+combats sont disponibles dans l’application complète.
 
 ## Lancer le mode complet
 
@@ -58,10 +61,37 @@ Les 15 villages sont disponibles hors ligne dès l’installation. `--prefetch-l
 
 Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.gz`. Le [guide du moteur](../clash-replay/README.fr.md#runtime-local) détaille les fichiers attendus.
 
+## Créer et tester un village
+
+1. Ouvre **Éditeur de villages → Nouveau**. Choisis le type de village, donne-lui un nom et sélectionne **Terrain vierge** ou **Plan d’exemple**. Règle le niveau de départ puis clique sur **Créer et modifier**.
+2. Place les bâtiments et les pièges, puis fais-les glisser pour les déplacer. Sélectionne un bâtiment pour régler son niveau. Avec **Remparts**, fais glisser le pointeur pour tracer une rangée de murs. Utilise **Annuler** et **Rétablir** pour corriger le tracé.
+3. Clique sur **Enregistrer** pour retrouver ton plan dans **Jouer → Mes villages** sur ce navigateur. Utilise **Exporter en JSON** pour le transférer sur un autre appareil.
+4. Dans l’**Éditeur de compositions**, choisis le même type de village et compose ton armée. Reviens au plan puis sélectionne **Tester**.
+
+Le village principal utilise le moteur natif. La Maison des ouvriers et la Capitale de clan sont **en cours de développement (WIP)**. Le navigateur y simule le ciblage, le terrain, les capacités et les dégâts avec des règles simplifiées. Les scores sont donc indicatifs. Une fois la base de données préparée, lance `python3 tools/village-viewer/serve.py` pour ouvrir les éditeurs et les essais locaux sans démarrer le moteur.
+
+### Maison des ouvriers
+
+À la création de la Maison des ouvriers (MCO), choisis les **Camps de départ**. Avec **Les deux villages**, affiche les deux terrains côte à côte. Utilise les flèches pour passer du village des ouvriers à l’avant-poste d’O.T.T.O.
+
+Choisis la Machine de combat ou l’Hélicoptère de combat pour chaque village. En mode **En direct**, les boutons des capacités apparaissent quand tu déploies les troupes concernées. En mode **Planifié**, la simulation déclenche les capacités automatiquement. Une fois le premier village détruit, sélectionne **Vers l’avant-poste** pour poursuivre l’attaque avec les troupes survivantes.
+
+### Capitale de clan
+
+Choisis un **District** dans l’éditeur et adapte ton plan au terrain. Les rivières et les ponts influencent le trajet des troupes terrestres. Pendant l’attaque, active **Déploiement** pour voir la zone verte s’étendre à mesure que les bâtiments tombent. S’il en reste, choisis **Assaut suivant** pour poursuivre en conservant les dégâts déjà infligés.
+
+### Animations de combat
+
+Dans les trois modes, passe en vue **Isométrique** et active **Animations** dans la barre d’outils de la carte pour voir les troupes se déplacer, les défenses tirer et les bâtiments s’effondrer. Ce réglage modifie l’affichage en combat et en rejeu sans changer le résultat de la simulation.
+
+Les décors et les boutons se chargent depuis `extracts/derived/village-viewer/reference-sprites/landscapes/` et les animations depuis `extracts/derived/village-viewer/battle-clips/`. Git ignore ces dossiers facultatifs. En leur absence, l’application utilise les commandes standard et des repères colorés.
+
 ## Préparer puis jouer l’attaque
 
+Ces étapes concernent le village principal avec le moteur natif en cours d’exécution.
+
 1. Choisis l’HDV et le plan, ou importe un fichier JSON, JCL ou CJSON
-   synthétique. Le remplissage fixe les niveaux des bâtiments et des murs.
+   synthétique. Choisis la plage d’HDV et règle séparément la progression des bâtiments et des murs. La surcharge est disponible à partir de l’HDV 18.
 2. Ouvre l’inspecteur pour régler les défenses disponibles, par exemple
    l’orientation, le mode de tir, les munitions ou la garnison.
 3. Ouvre le panneau **Attaque**. Choisis une composition, importe un lien
@@ -73,6 +103,8 @@ Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.g
 En mode **Planifié**, choisis une carte, une seconde et une case. Configure
 les couches de rendu indépendamment, puis choisis la vitesse et la fréquence
 d’affichage. Le mode instantané peut renvoyer le score sans suivi graphique.
+
+Le serveur accepte une attaque en direct à la fois. Avec au moins deux workers, tu peux aussi lancer un rejeu pendant cette attaque.
 
 En mode **En direct**, tu disposes de 30 secondes pour observer le village.
 Le premier déploiement accepté lance le chrono. Tu peux jouer à ×1, ×2, ×4,
@@ -96,3 +128,7 @@ Les scripts Python peuvent réutiliser `apply_army_progression` et
 `build_replay`. Le [guide anglais](README.md#api) recense les routes et leurs
 paramètres. Le [guide du moteur](../clash-replay/README.fr.md) couvre le
 lancement, le test de référence et les interfaces Python et C.
+
+## Tests
+
+Avec Python 3.11 ou plus récent et Node.js 24 ou plus récent, lance les [tests du projet](README.md#test). Les cas qui nécessitent les tables locales sont ignorés tant que ces données sont absentes.

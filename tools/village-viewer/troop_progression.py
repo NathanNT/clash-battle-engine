@@ -19,7 +19,14 @@ PROGRESSION_FIELDS = {"spells": ("SpellForgeLevel", "LaboratoryLevel"),
                       "sieges": ("BarrackLevel", "LaboratoryLevel"),
                       "heroes": ("RequiredTownHallLevel", "RequiredHeroTavernLevel"),
                       "equipment": ("RequiredBlacksmithLevel", "RequiredCharacterLevel")}
-SUPER_TROOP_TOWN_HALL = 11
+
+
+@lru_cache(maxsize=1)
+def super_troop_town_hall():
+    # The launcher can prepare the database after importing this module.
+    path, = (DATABASE / "globals").glob("min-th-level-for-super-licences-*.json")
+    rows = json.loads(path.read_bytes())["rows"]
+    return int(next(row["raw_fields"]["NumberValue"] for row in rows if row["raw_fields"].get("NumberValue")))
 
 
 @lru_cache(maxsize=None)
@@ -72,7 +79,7 @@ def available_levels(source, town_hall):
     lab = building_level("Laboratory", town_hall)
     if first.get("EnabledBySuperLicence") != "TRUE":
         return tuple(laboratory_levels(rows, lab))
-    if town_hall < SUPER_TROOP_TOWN_HALL:
+    if town_hall < super_troop_town_hall():
         return ()
     base_name, minimum = super_troop_licences()[entity["identity"]["name"]]
     base_levels = {level for _, level in available_levels(troop_ids_by_name()[base_name], town_hall)

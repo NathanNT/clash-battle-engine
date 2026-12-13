@@ -8,5 +8,9 @@ export function t(key, values = {}) {
 }
 
 export function api(path, options = {}) {
-  return fetch(path, { ...options, headers: { ...options.headers, "Accept-Language": language } });
+  // A browser or proxy can replace Accept-Language. Keep the catalogue
+  // and validation messages in the same locale as the rendered page.
+  const url = new URL(path, location.origin);
+  url.searchParams.set("lang", language);
+  return fetch(url, { ...options, headers: { ...options.headers, "Accept-Language": language } });
 }

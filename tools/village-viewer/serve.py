@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from localization import MessageError, index_page, language, tr
+from localization import MessageError, index_page, request_language, tr
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -27,13 +27,16 @@ from jcl_layout import build_jcl, database_for_record
 from synthetic_village import generate, validate
 from wall_progression import CORE_ORDER
 from armies import DATABASE, import_army_link, read_army, troop_entity
+import village_editor
 from battle_modifiers import battle_modifiers
+from battle_catalogue import build_battle_catalogue, shot_sources
+from battle_signals import replay_signals
 from composition_library import CompositionLibrary
-from defense_profile import ANGLES, HERO_DATA, HERO_FLAG, REPLAY_ROLES, defense_for_replay, fill_defenses, guardians, layout_choice, placement_settings
+from defense_profile import ANGLES, HERO_DATA, HERO_FLAG, LEGACY_HOME_HERO_ALTARS, REPLAY_ROLES, defense_for_replay, fill_defenses, guardians, layout_choice, placement_settings
 from game_version import PROVENANCE as GAME_PROVENANCE
 from local_replay import ReplayUnavailable, build_replay, sync_result
-from recorded_replay import (SCORE as RECORDING_SCORE, make_recording, recording_input, recording_inventory,
-                             recording_orders, recording_ticks, recording_village, set_recorded_defenses)
+from recorded_replay import (SCORE as RECORDING_SCORE, make_recording, recording_input, recording_inventory, recording_orders, recording_ticks,
+                             recording_village, set_recorded_defenses)
 from replay_view import ReplayView
 from supercharge import supercharge_hitpoint_bonus
 from troop_progression import apply_army_progression, apply_troop_progression
@@ -51,7 +54,37 @@ LAYOUTS = DERIVED / "layout-resolution-catalog/layouts"
 BENCHMARK = DERIVED / "layout-resolution-benchmark-30"
 WEB = HERE / "web"
 REFERENCE_SPRITES = DERIVED / "village-viewer/reference-sprites"
-COMPOSITION_EXAMPLES = ROOT.parent / "cocRL/tests/fixtures/replay-inputs"
+BATTLE_CLIPS = DERIVED / "village-viewer/battle-clips"
+
+
+@lru_cache(maxsize=1)
+def clip_index(versions, trials=False):
+    """Index only optional local art. Each pack can be rebuilt independently."""
+    data = {"version": 1, "actors": {}, "buildings": {}, "settings": {}, "sheets": {}}
+    for path, _ in versions:
+        try:
+            pack = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(pack, dict) or pack.get("version") != 1:
+            continue
+        for section in ("actors", "settings"):
+            for key, actions in pack.get(section, {}).items():
+                data[section].setdefault(key, {}).update(actions)
+        for section in ("buildings", "sheets"):
+            data[section].update(pack.get(section, {}))
+    if not trials:
+        data.update(shot_sources())
+    return json.dumps(data, separators=(",", ":")).encode()
+
+
+def local_clips():
+    files = ("index.json", "actors-extra.json", "scenery-extra.json", "models-extra.json")
+    return clip_index(tuple((path, path.stat().st_mtime_ns) for name in files
+                            if (path := BATTLE_CLIPS / name).is_file()))
+
+
+COMPOSITION_EXAMPLES = HERE / "fixtures/composition-examples.json"
 CATEGORIES = {"war", "farm", "defence", "trophy", "hybrid", "troll"}
 LAYOUT_KEY = re.compile(r"th\d+-[a-zA-Z0-9-]+")
 LIVE_ROUTE = re.compile(r"/api/live/([a-zA-Z0-9_-]{24})/(step|recording|replay)")
@@ -61,6 +94,20 @@ SUPER_TROOP_SLUGS = {
     "rocket-balloon": "balloon",
     "inferno-dragon": "baby-dragon",
     "ice-hound": "lava-hound",
+}
+ACTOR_SPRITE_ALIASES = {
+    # IceSpirit and BouncingFrostmite use the same frostmite idle pose.
+    "icemite": "bouncingfrostmite",
+    "trap-skeleton": "skeleton",
+    "spell-unshielded-skeleton": "skeleton",
+    "defensive-ice-golem": "ice-golem",
+    "defensive-meteor-golem": "meteor-golem",
+    "defensive-super-minion": "super-minion",
+    "guardian-builder": "defending-builder",
+}
+SUMMON_ICONS = {
+    "bk-equipment-snake": "summon-snake.svg",
+    "booger": "summon-bubble.svg",
 }
 
 
@@ -73,6 +120,22 @@ def sprite_type(path):
     with path.open("rb") as stream:
         header = stream.read(12)
     return "image/webp" if header[:4] == b"RIFF" and header[8:12] == b"WEBP" else "image/png"
+
+
+def landscape_assets(references):
+    """Expose the installed art through the existing versioned sprite URLs."""
+    scenes = {}
+    for name in ("home", "builder", "cave", "capital", "war"):
+        frame = references.get(("landscapes", name))
+        detail = references.get(("landscapes", name + "-detail"))
+        if frame and detail:
+            scenes[name] = {"frame": frame, "detail": detail}
+    emblems = {"dark": ("ui", "icon_gear_MP_DarkCrown"), "clash": ("landscapes", "ui-crown")}
+    controls = ("play", "edit", "army", "settings", "close", "green", "orange", "blue", "brown")
+    art = {name: references.get(("landscapes", "ui-" + name)) for name in controls}
+    # A partial pack must not hide a working HTML control or its fallback icon.
+    return {"scenes": scenes, "controls": art if all(art.values()) else {},
+            "themes": {name: url for name, key in emblems.items() if (url := references.get(key))}}
 
 
 class Sprites:
@@ -104,6 +167,12 @@ class Sprites:
         for path in sorted(REFERENCE_SPRITES.glob("*/*")):
             if path.is_file() and path.suffix in (".png", ".webp"):
                 self.references[path.parent.name, path.stem] = self.register(path)
+        # Only serve the bundled illustrations as SVG. Local battle poses take priority.
+        for actor, filename in SUMMON_ICONS.items():
+            if ("actors", actor) not in self.references:
+                url = f"/{filename}"
+                self.files[url] = (WEB / filename, "image/svg+xml")
+                self.references["actors", actor] = url
         self.wall_styles = {}
         wall_manifest = REFERENCE_SPRITES / "walls/manifest.json"
         if wall_manifest.is_file():
@@ -134,8 +203,14 @@ class Sprites:
     def composition_images(self, group, name, fields):
         key = (Path(fields.get("IconSWF", "")).stem, fields.get("IconExportName"))
         exact = self.rendered.get(key) or self.references.get(key)
-        if not exact and group == "units":
-            exact = self.references.get(("actors", slug(name)))
+        if fields.get("VillageType") == "1" or "TroopLevel" in fields or group == "spells":
+            exact = exact or self.references.get(("editor-ui", fields.get("IconExportName")))
+        if group == "units":
+            actor_key = slug(name)
+            alias = ACTOR_SPRITE_ALIASES.get(actor_key, actor_key)
+            exact = exact or self.references.get(("actors", actor_key)) or self.references.get(("actors", alias))
+            if not exact and alias != actor_key:
+                return self.troop_levels(alias) or {}
         if exact:
             return {"icon": exact}
         if group == "heroes" and (portrait := self.hero_portraits.get(slug(name))):
@@ -301,6 +376,12 @@ def to_jcl(data):
     return build_jcl(data, database_for_record(data))
 
 
+def document_village(source, th, mode, seed, progress, options):
+    if isinstance(source, dict) and source.get("format") == village_editor.FORMAT:
+        return village_editor.home_village(source, th)
+    return generate(to_jcl(source), th, mode, seed=seed, progress=progress, **options)
+
+
 @lru_cache(maxsize=10)
 def saved_jcl(path, modified):
     return to_jcl(json.loads(path.read_bytes()))
@@ -340,12 +421,14 @@ def visual_scene(village, sprites):
         if not (-256 <= x <= 256 and -256 <= y <= 256):
             raise MessageError("position_out_of_bounds")
         hidden = fields.get("Hidden") or first.get("Hidden")
-        blocks_deployment = item["data"]["global_id"] == HERO_FLAG or (kind in ("building", "wall") and hidden != "TRUE")
+        retired = item["data"]["global_id"] in LEGACY_HOME_HERO_ALTARS
+        blocks_deployment = item["data"]["global_id"] == HERO_FLAG or (
+            kind in ("building", "wall") and hidden != "TRUE" and not retired)
         obj = {"id": item["record_index"], "name": name, "kind": kind, "x": x, "y": y,
                         "width": width, "height": height, "level": item["level"], "orientation": item.get("orientation"),
                         "buildingClass": fields.get("BuildingClass") or first.get("BuildingClass") or None,
                         "blocksDeployment": blocks_deployment,
-                        "hitpoints": int(hitpoints) if hitpoints and hitpoints.isdecimal() else None,
+                        "hitpoints": int(hitpoints) if hitpoints and hitpoints.isdecimal() and not retired else None,
                         "sprite": sprites.for_placement(name, item["level"], fields, first)}
         charge = item.get("supercharge", default_charge)
         if charge and item["data"]["table"] == "buildings":
@@ -434,25 +517,22 @@ def upgrade_options(request):
             "wall_order": request.get("wallOrder", CORE_ORDER), "supercharge": request.get("supercharge")}
 
 
+battle_art = lru_cache(maxsize=1)(build_battle_catalogue)
+
+
 @lru_cache(maxsize=1)
 def compositions(sprites):
     examples = [{"name": "army_starter", "document": {"format_version": 1, "units": [
         {"source_id": 4_000_000, "level": 1, "count": 12},
         {"source_id": 4_000_001, "level": 1, "count": 12},
     ]}}]
-    for filename, name in (
-        ("composition.json", "army_mixed"),
-        ("composition-alt.json", "army_archers_balloon"),
-        ("composition-projectile.json", "army_single_archer"),
-    ):
-        path = COMPOSITION_EXAMPLES / filename
-        if path.is_file():
-            examples.append({"name": name, "document": json.loads(path.read_bytes())})
+    examples.extend(json.loads(COMPOSITION_EXAMPLES.read_bytes()))
     troops = DERIVED / "game-data-19.32.4/game_database/troops"
     if not troops.is_dir():
         troops = ROOT / "game_database/troops"
     names = {}
     portraits = {}
+    poses, bearings = {}, {}
     for path in troops.glob("4*.json"):
         entity = json.loads(path.read_bytes())
         identity = entity["identity"]
@@ -463,15 +543,23 @@ def compositions(sprites):
         levels = sprites.composition_images("units", identity["name"], entity["rows"][0]["raw_fields"])
         if levels:
             portraits[source_id] = levels
-    return {"examples": examples, "troops": names, "troopSprites": portraits}
+        key = slug(identity["name"])
+        variants = sprites.troop_levels(ACTOR_SPRITE_ALIASES.get(key, key))
+        if variants:
+            poses[source_id] = variants
+            # The archive's normal troop poses face camera-right. Icons, siege
+            # machines and unverified variants keep their original bearing.
+            if key in {"archer", "barbarian", "dragon", "healer", "hog-rider", "miner", "root-rider", "wizard", "yeti"}:
+                bearings[source_id] = 1
+    return {"examples": examples, "troops": names, "troopSprites": portraits,
+            "hasBattleClips": (BATTLE_CLIPS / "index.json").is_file(),
+            "battleArt": {**battle_art(), "sprites": poses, "bearings": bearings}}
 
 
 class Viewer(BaseHTTPRequestHandler):
     @property
     def lang(self):
-        preferred = language(self.headers.get("Accept-Language", ""))
-        override = parse_qs(urlsplit(self.path).query).get("lang", [""])[0]
-        return language(override, default=preferred)
+        return request_language(self.path, self.headers)
 
     def reply(self, body, content_type, status=200, cache="no-store", *, lang=None):
         self.send_response(status)
@@ -481,7 +569,7 @@ class Viewer(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         if lang:
             self.send_header("Content-Language", lang)
-            self.send_header("Vary", "Accept-Language")
+            self.send_header("Vary", "Cookie" if content_type.startswith("text/html") else "Accept-Language")
         self.end_headers()
         self.wfile.write(body)
 
@@ -491,16 +579,40 @@ class Viewer(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         path = url.path
-        if path in ("/", "/army-editor"):
+        if path == "/api/trial-clips":
+            packs = (BATTLE_CLIPS / "trials.json", BATTLE_CLIPS / "trial-models.json", BATTLE_CLIPS / "trial-scenery.json")
+            self.reply(clip_index(tuple((p, p.stat().st_mtime_ns) for p in packs if p.is_file()), trials=True),
+                       "application/json")
+            return
+        if path == "/api/battle-clips":
+            self.reply(local_clips(), "application/json")
+            return
+        if re.fullmatch(r"/battle-clips/[a-f0-9]{20}\.png", path):
+            sheet = BATTLE_CLIPS / path.rsplit("/", 1)[1]
+            if sheet.is_file() and not sheet.is_symlink():
+                self.reply(sheet.read_bytes(), "image/png", cache="private, max-age=3600")
+            else:
+                self.send_error(404)
+            return
+        if path in ("/", "/army-editor", "/village-editor"):
             lang = self.lang
-            page = "army-editor.html" if path == "/army-editor" else "index.html"
+            page = "index.html" if path == "/" else path[1:] + ".html"
             self.reply(index_page(lang, page), "text/html; charset=utf-8", lang=lang)
+            return
+        if path == "/api/landscapes":
+            self.json(landscape_assets(self.server.sprites.references))
+            return
+        if path == "/api/village-catalogue":
+            self.json(village_editor.catalogue(self.server.sprites)[0])
             return
         if path == "/api/army-catalogue":
             self.json(self.server.army_library.catalogue())
             return
         if path == "/api/army-library":
             self.json(self.server.army_library.list())
+            return
+        if path in ("/api/army-library/builder", "/api/army-library/capital"):
+            self.json(self.server.army_library.list(path.rsplit("/", 1)[1]))
             return
         if path == "/api/defense-catalogue":
             groups = self.server.army_library.catalogue()["groups"]
@@ -519,6 +631,7 @@ class Viewer(BaseHTTPRequestHandler):
             self.json({**data, "examples": examples, "battleModifiers": modifiers, "localReplay": self.server.replay is not None,
                        "actorFramesAvailable": getattr(self.server.replay, "actor_frames_available", False),
                        "liveReplayAvailable": getattr(self.server.replay, "live_available", False),
+                       "actorVisualsAvailable": getattr(self.server.replay, "actor_visuals_available", False),
                        "projectileFramesAvailable": getattr(self.server.replay, "projectile_frames_available", False),
                        "spellFramesAvailable": getattr(self.server.replay, "spell_frames_available", False),
                        "defenseFramesAvailable": getattr(self.server.replay, "defense_frames_available", False)})
@@ -533,9 +646,19 @@ class Viewer(BaseHTTPRequestHandler):
         pages = {
             "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
             "/viewer.css": ("viewer.css", "text/css; charset=utf-8"),
+            "/settings.css": ("settings.css", "text/css; charset=utf-8"),
+            "/themes.css": ("themes.css", "text/css; charset=utf-8"),
+            "/settings.js": ("settings.js", "text/javascript; charset=utf-8"),
+            "/landscapes.js": ("landscapes.js", "text/javascript; charset=utf-8"),
             "/fonts/lilita-one-latin.woff2": ("fonts/lilita-one-latin.woff2", "font/woff2"),
             "/fonts/source-sans-3-latin.woff2": ("fonts/source-sans-3-latin.woff2", "font/woff2"),
             "/viewer.js": ("viewer.js", "text/javascript; charset=utf-8"),
+            "/battle-art.js": ("battle-art.js", "text/javascript; charset=utf-8"),
+            "/battle-fx.js": ("battle-fx.js", "text/javascript; charset=utf-8"),
+            "/battle-actors.js": ("battle-actors.js", "text/javascript; charset=utf-8"),
+            "/battle-clips.js": ("battle-clips.js", "text/javascript; charset=utf-8"),
+            "/battle-actions.js": ("battle-actions.js", "text/javascript; charset=utf-8"),
+            "/spell-effects.js": ("spell-effects.js", "text/javascript; charset=utf-8"),
             "/village-depth.js": ("village-depth.js", "text/javascript; charset=utf-8"),
             "/defense-profile.js": ("defense-profile.js", "text/javascript; charset=utf-8"),
             "/inference.js": ("inference.js", "text/javascript; charset=utf-8"),
@@ -543,7 +666,22 @@ class Viewer(BaseHTTPRequestHandler):
             "/replay-playback.js": ("replay-playback.js", "text/javascript; charset=utf-8"),
             "/army-editor.js": ("army-editor.js", "text/javascript; charset=utf-8"),
             "/army-editor.css": ("army-editor.css", "text/css; charset=utf-8"),
+            "/village-editor.css": ("village-editor.css", "text/css; charset=utf-8"),
+            "/village-editor.js": ("village-editor.js", "text/javascript; charset=utf-8"),
+            "/village-model.js": ("village-model.js", "text/javascript; charset=utf-8"),
+            "/village-library.js": ("village-library.js", "text/javascript; charset=utf-8"),
+            "/mode-nav.js": ("mode-nav.js", "text/javascript; charset=utf-8"),
+            "/village-terrain.js": ("village-terrain.js", "text/javascript; charset=utf-8"),
+            "/village-labels.js": ("village-labels.js", "text/javascript; charset=utf-8"),
+            "/village-art.js": ("village-art.js", "text/javascript; charset=utf-8"),
+            "/village-trial.js": ("village-trial.js", "text/javascript; charset=utf-8"),
+            "/trial-controls.js": ("trial-controls.js", "text/javascript; charset=utf-8"),
+            "/trial-abilities.js": ("trial-abilities.js", "text/javascript; charset=utf-8"),
+            "/trial-combat.js": ("trial-combat.js", "text/javascript; charset=utf-8"),
+            "/trial.css": ("trial.css", "text/css; charset=utf-8"),
+            "/preparation.js": ("preparation.js", "text/javascript; charset=utf-8"),
             "/rating-star.svg": ("rating-star.svg", "image/svg+xml"),
+            "/playground-logo.svg": ("playground-logo.svg", "image/svg+xml"),
             "/papicons.svg": ("papicons.svg", "image/svg+xml"),
             "/preparation.gif": ("preparation.gif", "image/gif"),
         }
@@ -552,8 +690,6 @@ class Viewer(BaseHTTPRequestHandler):
             cache = "public, max-age=3600" if content_type == "font/woff2" else "no-store"
             self.reply((WEB / name).read_bytes(), content_type, cache=cache)
             return
-        if path in ("/supercharge-on.webp", "/supercharge-off.webp"):
-            path = self.server.sprites.references.get(("ui", Path(path).stem), path)
         if path in self.server.sprites.files:
             sprite, content_type = self.server.sprites.files[path]
             self.reply(sprite.read_bytes(), content_type, cache="public, max-age=3600")
@@ -618,9 +754,9 @@ class Viewer(BaseHTTPRequestHandler):
                     self.json(fill_defenses(scene, self.server.army_library.groups, req.get("defenseSeed")))
                     return
                 jcl = saved_jcl(path, modified)
+                village = generate(jcl, th, mode, seed=seed, progress=progress, **options)
             else:
-                jcl = to_jcl(req["document"])
-            village = generate(jcl, th, mode, seed=seed, progress=progress, **options)
+                village = document_village(req["document"], th, mode, seed, progress, options)
             scene = visual_scene(village, self.server.sprites)
             self.json(fill_defenses(scene, self.server.army_library.groups, req.get("defenseSeed")))
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -658,8 +794,7 @@ class Viewer(BaseHTTPRequestHandler):
         if mode in ("in-between", "progress") and type(seed) is not int:
             raise MessageError("seed_required")
         if req.get("document") is not None:
-            jcl = to_jcl(req["document"])
-            village = generate(jcl, th, mode, seed=seed, progress=progress, **options)
+            village = document_village(req["document"], th, mode, seed, progress, options)
             scene = visual_scene(village, self.server.sprites)
         else:
             path = self.server.layouts.path_for(req.get("layout"))
@@ -676,8 +811,11 @@ class Viewer(BaseHTTPRequestHandler):
 
     def replay_output(self, document, deployments, ticks, placed, view):
         end_tick = document["end_tick"]
-        ticks = view.ticks(ticks, end_tick)
-        actor_ticks = view.actor_ticks(end_tick)
+        actor_visuals = (view.synchronized and "actors" in view.layers and view.capture == "timeline"
+                         and getattr(self.server.replay, "actor_visuals_available", False))
+        capacity = getattr(self.server.replay, "visual_samples", 512) if actor_visuals else 512
+        ticks = view.ticks(ticks, end_tick, capacity)
+        actor_ticks = view.actor_ticks(end_tick, capacity)
         if actor_ticks or view.projectiles or view.spells or view.defenses:
             if actor_ticks and not getattr(self.server.replay, "actor_frames_available", False):
                 raise ReplayUnavailable("actor_frames_unavailable")
@@ -688,15 +826,19 @@ class Viewer(BaseHTTPRequestHandler):
             if view.defenses and not getattr(self.server.replay, "defense_frames_available", False):
                 raise ReplayUnavailable("defense_frames_unavailable")
             options = {"projectiles": True} if view.projectiles else {}
+            if actor_visuals:
+                options["actor_visuals"] = True
             if view.spells:
                 options["spells"] = True
             if view.defenses:
                 options["defenses"] = True
             native = self.server.replay.run(document, ticks, view=view.fields, actor_ticks=actor_ticks,
-                                            actor_health="actor-health" in view.layers, **options)
+                                            actor_health=view.actor_health, **options)
         else:
             native = self.server.replay.run(document, ticks, view=view.fields)
         response = view.result(native, deployments, ticks, placed, end_tick, actor_ticks)
+        if actor_visuals or view.defenses:
+            response["motionEvents"] = replay_signals(document, deployments)
         response["inventory"] = recording_inventory(document, deployments, self.server.army_library.groups)
         return response
 
@@ -706,7 +848,8 @@ class Viewer(BaseHTTPRequestHandler):
         projectiles = req.get("projectiles", False)
         spells = req.get("spells", False)
         defenses = req.get("defenses", False)
-        if any(type(value) is not bool for value in (projectiles, spells, defenses)):
+        actor_visuals = req.get("actorVisuals", False)
+        if any(type(value) is not bool for value in (projectiles, spells, defenses, actor_visuals)):
             raise MessageError("invalid_replay_visualization")
         speed = live_speed(req.get("speed", 1))
         village, scene, defense = self.replay_scene(req)
@@ -717,7 +860,8 @@ class Viewer(BaseHTTPRequestHandler):
                                                battle_modifier=req.get("battleModifier"), live_orders=live_orders,
                                                army_town_hall=army_town_hall)
         self.json(self.server.live_battles.start(self.server.replay, document, placed, live_orders,
-                                                 projectiles=projectiles, spells=spells, defenses=defenses, speed=speed))
+                                                 projectiles=projectiles, spells=spells, defenses=defenses, speed=speed,
+                                                 actor_visuals=actor_visuals))
 
     def live_command(self, identity, operation, req):
         battle = self.server.live_battles.get(identity)
@@ -784,6 +928,8 @@ class Viewer(BaseHTTPRequestHandler):
 
 class ViewerServer(ThreadingHTTPServer):
     allow_reuse_address = sys.platform != "win32"
+    # A cold replay opens parallel connections for the board and army sprites.
+    request_queue_size = 64
 
     def __init__(self, *args, **kwargs):
         self.live_battles = LiveBattles()
@@ -808,7 +954,7 @@ def main():
     parser.add_argument("--offline-layouts", action="store_true", help="Use the bundled offline selection")
     parser.add_argument("--prefetch-layouts", action="store_true", help="Check all bundled layout documents before startup")
     parser.add_argument("--army-library", type=Path, default=DERIVED / "village-viewer/compositions")
-    parser.add_argument("--sprite-archive", type=Path, default=ROOT.parent / "cocRL/assets")
+    parser.add_argument("--sprite-archive", type=Path, default=DERIVED / "village-viewer/assets")
     parser.add_argument("--rendered-sprites", type=Path, help="version-matched renders in SWF-name/export-name.png folders")
     parser.add_argument("--replay-adb", type=Path, help="ADB executable for the dedicated offline x86-64 VM")
     parser.add_argument("--apk", type=Path, help="prepare the game engine from the pinned universal APK")

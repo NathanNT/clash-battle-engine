@@ -1,0 +1,30 @@
+<nav class="mode-nav" aria-label="{{nav_modes}}">
+      <div class="play-menu">
+        <button class="mode-tab" id="mode-play" type="button" aria-controls="village-source" aria-expanded="false" {{current_play}}>
+          <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8q4 0 5 6l1 6q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l1-6Q4 5 8 5Z"/><path d="M6 11h5m-2.5-2.5v5M16 12h.2M18 9h.2"/></svg>
+          <span>{{nav_play}}</span>
+          <svg class="tool-icon caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="village-source" id="village-source" role="group" aria-label="{{ve_origin}}" hidden>
+          <a id="play-current" href="/?lang={{lang}}" hidden>
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+            <span>{{nav_test_village}}</span>
+          </a>
+          <button id="catalogue" aria-pressed="false" title="{{ve_catalogue_plans}}" aria-label="{{ve_catalogue_plans}}">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>{{editor_catalogue}}
+          </button>
+          <button id="library" aria-pressed="false" aria-haspopup="dialog" title="{{ve_library}}" aria-label="{{ve_library}}">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-4-2-9 0ZM12 6v14"/></svg>{{ve_library}}
+          </button>
+        </div>
+        <output class="visually-hidden" id="origin-label" hidden></output>
+      </div>
+      <a class="mode-tab" id="mode-villages" href="/village-editor?lang={{lang}}" {{current_villages}}>
+        <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg>
+        <span>{{ve_title}}</span>
+      </a>
+      <a class="mode-tab" id="mode-army" href="/army-editor?lang={{lang}}" {{current_army}} aria-label="{{editor_title}}">
+        <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6 20v-1a6 6 0 0 1 12 0v1M6 6a3 3 0 0 0 0 6m12-6a3 3 0 1 1 0 6M2 19v-1q0-3 3-4m17 5v-1q0-3-3-4"/></svg>
+        <span class="mode-wide">{{editor_title}}</span><span class="mode-short">{{nav_army}}</span>
+      </a>
+    </nav>

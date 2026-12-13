@@ -4,13 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>{{editor_title}}</title>
+  <title>{{editor_title}} · {{app_title}}</title>
+  <link rel="icon" type="image/svg+xml" href="/playground-logo.svg">
   <link rel="stylesheet" href="/viewer.css">
   <link rel="stylesheet" href="/army-editor.css">
+  <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/themes.css">
+  <script type="module" src="/settings.js"></script>
   <script type="application/json" id="locale-strings">{{locale_strings}}</script>
   <script type="module" src="/army-editor.js"></script>
 </head>
-<body class="army-page">
+<body class="army-page" data-pane="catalogue">
   <svg class="army-icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="army-icon-units" viewBox="0 0 24 24"><path d="m4 20 4-4m-2-2 4 4m-1-3L19 5l1-1v6l-9 7"/></symbol>
     <symbol id="army-icon-spells" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v5l-5 6a5 5 0 0 0 4 7h6a5 5 0 0 0 4-7l-5-6V3M7 14h10"/></symbol>
@@ -21,24 +25,63 @@
     <symbol id="army-icon-pets" viewBox="0 0 24 24"><path d="M7 17c0-2 2-2 3-4s3-2 4 0 3 2 3 4c0 3-3 3-5 2-2 1-5 1-5-2Z"/><circle cx="5" cy="10" r="1.5"/><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="19" cy="10" r="1.5"/></symbol>
   </svg>
   <header class="topbar army-topbar">
-    <a class="panel-toggle editor-link" href="/?lang={{lang}}">← {{app_title}}</a>
-    <h1>{{editor_title}}</h1>
-    <a class="panel-toggle language-switch" id="editor-language" href="/army-editor?lang={{other_lang}}" lang="{{other_lang}}" hreflang="{{other_lang}}" aria-label="{{other_language}}">{{other_label}}</a>
+    <div class="brand-context">
+    <a class="workshop-wordmark" href="/?lang={{lang}}" aria-label="{{ve_editor_home}}" title="{{ve_editor_home}}">
+        <img class="workshop-logo" src="/playground-logo.svg" alt="" width="38" height="38">
+        <span>{{wordmark_main}} <span class="workshop-accent">{{wordmark_accent}}</span></span>
+      </a>
+      <h1 class="visually-hidden">{{editor_title}}</h1>
+    </div>
+{{mode_nav}}
+    <div class="header-actions">
+{{settings}}
+    </div>
   </header>
+{{preparation}}
+  <nav class="army-panes" aria-label="{{editor_title}}">
+    <button class="panel-toggle" data-pane="catalogue" aria-pressed="true" aria-controls="army-catalogue">{{army_choose}}</button>
+    <button class="panel-toggle" data-pane="draft" aria-pressed="false" aria-controls="army-draft">{{army_selection}} <output id="army-size">0</output></button>
+  </nav>
   <main class="army-workspace">
-    <section class="army-catalogue" aria-labelledby="army-catalogue-title">
+    <section class="army-catalogue" id="army-catalogue" aria-labelledby="army-catalogue-title">
       <div class="army-catalogue-tools">
-        <h2 id="army-catalogue-title">{{editor_catalogue}}</h2>
+        <h2 id="army-catalogue-title">{{editor_catalogue}} <span id="army-item-count" aria-live="polite"></span></h2>
+        <select id="army-village" aria-label="{{ve_type}}" disabled>
+          <option value="home">{{ve_home}}</option>
+          <option value="builder">{{ve_builder}}</option>
+          <option value="capital">{{ve_capital}}</option>
+        </select>
         <label class="visually-hidden" for="army-search">{{editor_search}}</label>
         <input type="search" id="army-search" placeholder="{{editor_search_placeholder}}" disabled>
         <nav class="army-categories" id="army-categories" aria-label="{{editor_catalogue}}"></nav>
+        <div class="army-filters" id="army-filters" role="group" aria-label="{{filter_units}}">
+          <select id="unit-family" aria-label="{{filter_family}}"></select>
+          <select id="unit-movement" aria-label="{{filter_movement}}">
+            <option value="">{{filter_movement}}</option>
+            <option value="ground">{{filter_ground}}</option>
+            <option value="air">{{filter_air}}</option>
+          </select>
+          <select id="unit-space" aria-label="{{filter_space}}">
+            <option value="">{{filter_space}}</option>
+            <option value="light">{{filter_light}}</option>
+            <option value="medium">{{filter_medium}}</option>
+            <option value="heavy">{{filter_heavy}}</option>
+          </select>
+          <button type="button" class="panel-toggle" id="clear-filters">{{filter_clear}}</button>
+        </div>
       </div>
       <p class="field-hint" id="army-catalogue-message" role="status" hidden></p>
+      <p class="field-hint" id="army-feedback" role="status" hidden></p>
       <ul class="army-items" id="army-items"></ul>
     </section>
     <form class="army-draft" id="army-draft">
       <div class="army-draft-head">
-        <label for="army-library-select">{{editor_saved}}</label>
+        <h2>{{army_selection}}</h2>
+        <p id="army-village-note" class="field-hint" hidden></p>
+        <div class="army-library-heading">
+          <label for="army-library-select">{{editor_saved}}</label>
+          <button type="button" class="panel-toggle" id="new" disabled title="{{editor_new}}" aria-label="{{editor_new}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>{{ve_new}}</span></button>
+        </div>
         <select id="army-library-select" disabled><option value="">{{editor_new}}</option></select>
         <label for="army-name">{{editor_name}}</label>
         <input type="text" id="army-name" placeholder="{{editor_name_placeholder}}" maxlength="80" required disabled>

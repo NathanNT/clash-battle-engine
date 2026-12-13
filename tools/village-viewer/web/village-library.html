@@ -1,0 +1,9 @@
+<dialog id="saves" aria-labelledby="library-heading">
+    <h2 id="library-heading">{{ve_library}}</h2>
+    <p>{{ve_local}}</p>
+    <input id="find-saved" type="search" aria-label="{{ve_find_saved}}" placeholder="{{ve_find_saved}}" autocomplete="off" hidden>
+    <div id="saves-list"></div>
+    <p id="no-saves" role="status" hidden></p>
+    <footer><button data-close>{{ve_close}}</button><button id="import">{{ve_import}}</button><button id="create-from-library" class="primary">{{ve_new}}</button></footer>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </dialog>

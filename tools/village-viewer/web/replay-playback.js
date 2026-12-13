@@ -1,13 +1,16 @@
+import { withActorVisuals } from "./battle-actors.js";
+
 const UI_INTERVAL_MS = 250;
 const MARKER_LIFETIME_MS = 650;
 export const beamKey = ([source, target]) => `${source}:${target}`;
 
 export function sampledTimeline(snapshots, render, {
-  trails = false, key = row => row[0], emitInitialEmpty = trails, interpolate = true,
+  trails = false, key = row => row[0], emitInitialEmpty = trails, interpolate = true, actorVisuals,
 } = {}) {
   let index = -1;
   let moving = new Map();
   let trailFrom = new Map();
+  let observed;
 
   return {
     get nextTick() { return snapshots[index + 1]?.[0] ?? Infinity; },
@@ -16,7 +19,9 @@ export function sampledTimeline(snapshots, render, {
       const previous = index;
       while (snapshots[index + 1]?.[0] <= tick) index += 1;
       if (index < 0) return false;
-      const [currentTick, rows] = snapshots[index];
+      const [currentTick, raw] = snapshots[index];
+      if (previous !== index) observed = withActorVisuals(raw, actorVisuals?.[index]?.[1]);
+      const rows = observed;
       const next = snapshots[index + 1];
       if (previous !== index) {
         moving = new Map();
@@ -27,7 +32,9 @@ export function sampledTimeline(snapshots, render, {
             const [, type, x, y] = row;
             const identity = key(row);
             const target = byId.get(identity);
-            if (target?.[1] === type && (target[2] !== x || target[3] !== y)) moving.set(identity, target);
+            if (target?.[1] !== type || (target[2] === x && target[3] === y)) continue;
+            if (actorVisuals && Math.hypot(target[2] - x, target[3] - y) > 5 * 512) continue;
+            moving.set(identity, target);
           }
         }
       }
@@ -55,14 +62,15 @@ export function replayPlayback(replay, settings, callbacks) {
   const { tickMs, frames, deployments, result } = replay;
   const duration = result.finalTick * tickMs;
   const finalOnly = replay.visualization.capture === "final";
-  const actors = replay.actorFrames?.length && callbacks.actors ? sampledTimeline(replay.actorFrames, callbacks.actors) : null;
+  const actors = replay.actorFrames?.length && callbacks.actors ?
+    sampledTimeline(replay.actorFrames, callbacks.actors, { actorVisuals: replay.actorVisualFrames ?? [] }) : null;
   const shots = replay.projectileFrames?.length && callbacks.projectiles ?
     sampledTimeline(replay.projectileFrames, callbacks.projectiles, { trails: true }) : null;
   const beams = replay.beamFrames?.length && callbacks.beams ? sampledTimeline(replay.beamFrames, callbacks.beams, { key: beamKey }) : null;
   const spells = replay.spellFrames?.length && callbacks.spells ?
     sampledTimeline(replay.spellFrames, callbacks.spells, { interpolate: false }) : null;
   const defenses = replay.defenseFrames?.length && callbacks.defenses ?
-    sampledTimeline(replay.defenseFrames, callbacks.defenses, { interpolate: false }) : null;
+    sampledTimeline(replay.defenseFrames, callbacks.defenses, { interpolate: false, emitInitialEmpty: true }) : null;
   const markers = new Map();
   let speed = settings.speed;
   let interval = 1000 / settings.fps;
@@ -76,6 +84,7 @@ export function replayPlayback(replay, settings, callbacks) {
   let stopped = false;
 
   function drawState(now, tick, done) {
+    if (callbacks.clock?.(tick, done)) lastDraw = now;
     const first = frameIndex;
     while (frames[frameIndex]?.tick <= tick) frameIndex += 1;
 
@@ -95,8 +104,9 @@ export function replayPlayback(replay, settings, callbacks) {
       }
       while (deployments[orderIndex]?.tick <= tick) {
         order = deployments[orderIndex++];
-        if (Number.isFinite(order.x) && Number.isFinite(order.y)) {
-          markers.set(`${order.x},${order.y}`, { ...order, expires: now + MARKER_LIFETIME_MS,
+        const remaining = MARKER_LIFETIME_MS - (tick - order.tick) * tickMs / speed;
+        if (remaining > 0 && Number.isFinite(order.x) && Number.isFinite(order.y)) {
+          markers.set(`${order.x},${order.y}`, { ...order, expires: now + remaining,
             portrait: callbacks.portrait(order) });
           markersChanged = true;
         }
@@ -127,7 +137,8 @@ export function replayPlayback(replay, settings, callbacks) {
     const nextTick = Math.min(frames[frameIndex]?.tick ?? Infinity, deployments[orderIndex]?.tick ?? Infinity,
       actors?.nextTick ?? Infinity, shots?.nextTick ?? Infinity, beams?.nextTick ?? Infinity, spells?.nextTick ?? Infinity,
       defenses?.nextTick ?? Infinity);
-    let nextChange = actors?.moving || shots?.moving || beams?.moving ? 0 : (nextTick * tickMs - elapsed) / speed;
+    let nextChange = actors?.moving || shots?.moving || beams?.moving || callbacks.animating?.() ?
+      0 : (nextTick * tickMs - elapsed) / speed;
     for (const marker of markers.values()) nextChange = Math.min(nextChange, marker.expires - now);
     const nextDraw = Math.max(lastDraw + interval - now, nextChange);
     const delay = Math.min(nextDraw, lastProgress + UI_INTERVAL_MS - now, (duration - elapsed) / speed);

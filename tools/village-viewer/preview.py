@@ -3,12 +3,14 @@
 
 import argparse
 import json
+import socket
+import sys
 from functools import cached_property, lru_cache
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
-from localization import WEB, index_page, language, tr
+from localization import WEB, index_page, request_language, tr
 from public_layouts import PublicLayouts, describe_layout
 
 
@@ -37,16 +39,14 @@ class Preview(SimpleHTTPRequestHandler):
 
     @cached_property
     def lang(self):
-        base = language(self.headers.get("Accept-Language", ""))
-        query = parse_qs(urlsplit(self.path).query)
-        return language(query.get("lang", [""])[0], default=base)
+        return request_language(self.path, self.headers)
 
     def reply(self, body, content_type, status=200):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Content-Language", self.lang)
-        self.send_header("Vary", "Accept-Language")
+        self.send_header("Vary", "Cookie, Accept-Language")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
@@ -59,6 +59,10 @@ class Preview(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/":
             self.reply(index_page(self.lang, preview=True), "text/html; charset=utf-8")
+        elif path == "/api/landscapes":
+            self.json({"scenes": {}, "themes": {}, "controls": {}})
+        elif path == "/api/battle-clips":
+            self.json({"version": 1, "actors": {}, "buildings": {}, "settings": {}, "sheets": {}})
         elif path == "/api/layouts":
             self.json([describe_layout(info, self.lang) for _, info in LAYOUTS.metadata()])
         elif path == "/api/defense-catalogue":
@@ -90,11 +94,20 @@ class Preview(SimpleHTTPRequestHandler):
         return self.send_error(404)
 
 
+class PreviewServer(ThreadingHTTPServer):
+    allow_reuse_address = sys.platform != "win32"
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8788)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Preview) as server:
+    with PreviewServer(("127.0.0.1", args.port), Preview) as server:
         print(f"Clash Playground preview — http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

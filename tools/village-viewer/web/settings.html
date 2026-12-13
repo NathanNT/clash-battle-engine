@@ -1,0 +1,58 @@
+<button id="open-settings" type="button" class="panel-toggle" title="{{app_settings}}" aria-label="{{app_settings}}" aria-controls="app-settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 2-.6 2.3-1.9.9-2.2-.8-2.1 3.5L5 9.7v4.6l-1.8 1.8 2.1 3.5 2.2-.8 1.9.9L10 22h4l.6-2.3 1.9-.9 2.2.8 2.1-3.5-1.8-1.8V9.7l1.8-1.8-2.1-3.5-2.2.8-1.9-.9L14 2z"/><circle cx="12" cy="12" r="3.3"/></svg>
+    </button>
+    <dialog id="app-settings" aria-labelledby="settings-heading">
+      <form id="settings-form">
+        <div class="settings-head">
+          <h2 id="settings-heading">{{app_settings}}</h2>
+          <button type="button" id="settings-close" aria-label="{{ve_close}}" autofocus>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+        </div>
+        <div class="settings-body">
+          <div class="setting-row">
+            <span id="settings-language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>{{settings_language}}</span>
+            <div class="language-choices" role="radiogroup" aria-labelledby="settings-language">
+        <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
+        <label><input type="radio" name="language" value="fr"><span lang="fr">Français</span></label>
+            </div>
+          </div>
+          <p id="settings-reload" hidden>{{settings_reload}}</p>
+          <fieldset>
+            <legend>{{settings_theme}}</legend>
+            <div class="theme-choices">
+        <label><input type="radio" name="theme" value="dark"><span><i class="swatch" data-theme="dark"></i>{{theme_dark}}</span></label>
+        <label><input type="radio" name="theme" value="light"><span><i class="swatch" data-theme="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#ffda59"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/></svg></i>{{theme_light}}</span></label>
+        <label><input type="radio" name="theme" value="clash"><span><i class="swatch" data-theme="clash"></i>{{theme_clash}}</span></label>
+        <label><input type="radio" name="theme" value="minimal"><span><i class="swatch" data-theme="minimal"></i>{{theme_minimal}}</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="landscapes">
+            <legend>{{settings_scenery}}</legend>
+            <label class="auto-choice"><input type="radio" name="background" value="auto"><span>{{scenery_auto}}</span></label>
+            <div class="scene-choices">
+        <label><input type="radio" name="background" value="home"><span><i class="scenery" data-scene="home"></i>{{scenery_home}}</span></label>
+        <label><input type="radio" name="background" value="builder"><span><i class="scenery" data-scene="builder"></i>{{scenery_builder}}</span></label>
+        <label><input type="radio" name="background" value="cave"><span><i class="scenery" data-scene="cave"></i>{{scenery_cave}}</span></label>
+        <label><input type="radio" name="background" value="capital"><span><i class="scenery" data-scene="capital"></i>{{scenery_capital}}</span></label>
+        <label><input type="radio" name="background" value="war"><span><i class="scenery" data-scene="war"></i>{{scenery_war}}</span></label>
+        <label><input type="radio" name="background" value="plain"><span><i class="scenery" data-scene="plain"></i>{{scenery_plain}}</span></label>
+            </div>
+          </fieldset>
+          <label class="setting-row" id="dim-row">
+            <span>{{settings_dim}}</span>
+            <input id="settings-dim" type="range" min="0" max="90" step="5" name="dim">
+            <output for="settings-dim" id="settings-percent"></output>
+          </label>
+          <div class="settings-options">
+            <label class="setting-row"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6 0v18M3 9h18M3 15h18"/></svg>{{settings_default_grid}}</span><input type="checkbox" name="grid"></label>
+            <label class="setting-row"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h6m-8 4h6m-4 4h6"/><circle cx="16" cy="12" r="6"/></svg>{{settings_motion}}</span><input type="checkbox" name="motion"></label>
+          </div>
+          <p role="alert" id="settings-error" hidden></p>
+        </div>
+        <div class="settings-footer">
+          <button id="settings-reset" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v6h6M3.3 10a9 9 0 1 1 2.5 8"/></svg>{{settings_reset}}</button>
+          <button id="settings-apply" type="submit">{{settings_apply}}</button>
+        </div>
+      </form>
+    </dialog>

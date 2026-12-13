@@ -26,6 +26,7 @@ export function liveBattle(onState, onError) {
   let generation = 0;
   let timer;
   let pending = Promise.resolve();
+  let heldTile;
 
   function release(id) {
     return post(`/api/live/${encodeURIComponent(id)}/step`, { control: "close" }, { keepalive: true }).catch(() => {});
@@ -36,18 +37,22 @@ export function liveBattle(onState, onError) {
     clearTimeout(timer);
     const released = session && release(session.id);
     session = undefined;
+    heldTile = undefined;
     pending = Promise.resolve();
     return released;
   }
 
   function schedule(delay = session?.status === "paused" ? PAUSED_INTERVAL : POLL_INTERVAL) {
     clearTimeout(timer);
-    if (session && session.status !== "finished") timer = setTimeout(() => send({}, true), delay);
+    if (session && session.status !== "finished") {
+      timer = setTimeout(() => send(heldTile ? { hold: { ...heldTile } } : {}, true), delay);
+    }
   }
 
   function send(body, poll = false) {
     if (!session || session.status === "finished") return Promise.resolve();
     const version = generation;
+    const sentHold = heldTile;
     const route = `/api/live/${encodeURIComponent(session.id)}/step`;
     clearTimeout(timer);
     pending = pending.then(async () => {
@@ -56,10 +61,13 @@ export function liveBattle(onState, onError) {
         const next = await post(route, body);
         if (version !== generation) return;
         session = next;
+        if ((body.hold && sentHold === heldTile && !next.holding) ||
+            next.status === "paused" || next.status === "finished") heldTile = undefined;
         onState(next, poll ? "poll" : "command");
         schedule();
       } catch (error) {
         if (version !== generation) return;
+        if (body.hold && sentHold === heldTile) heldTile = undefined;
         const lost = error.status === 404 || error.status === 410;
         onError(error, { poll, lost });
         if (lost) close();
@@ -86,20 +94,36 @@ export function liveBattle(onState, onError) {
         if (version === generation) onError(error, { starting: true });
       }
     },
+    startHold(source, { x, y }) {
+      heldTile = { x, y };
+      return send({ hold: { ...heldTile, source_id: source } });
+    },
+    aimHold({ x, y }) {
+      if (heldTile) Object.assign(heldTile, { x, y });
+    },
+    stopHold() {
+      if (!heldTile) return;
+      heldTile = undefined;
+      return send({ hold: null });
+    },
     send,
     close,
   };
 }
 
-export function liveActorMotion(draw) {
+export function liveActorMotion(draw, clock, active) {
   let animation;
   let shown = [];
+  let wasMoving = false;
   let previousTick = -1;
+  let visibleTick = -1;
 
   function reset() {
     cancelAnimationFrame(animation);
     shown = [];
+    wasMoving = false;
     previousTick = -1;
+    visibleTick = -1;
   }
 
   return {
@@ -107,30 +131,43 @@ export function liveActorMotion(draw) {
     draw(rows, tick, tickMs, advancing) {
       if (advancing && tick === previousTick) return;
       cancelAnimationFrame(animation);
-      const duration = Math.min(160, (tick - previousTick) * tickMs);
+      const start = visibleTick < 0 || !advancing ? tick : Math.min(tick, visibleTick);
+      const duration = Math.min(160, (tick - start) * tickMs);
       previousTick = tick;
-      if (rows.length === shown.length && rows.every((row, index) =>
-        row.every((value, column) => shown[index][column] === value))) return;
+      const same = rows.length === shown.length && rows.every((row, index) =>
+        row.length === shown[index].length && row.every((value, column) => shown[index][column] === value));
       const previous = new Map(shown.map(row => [row[0], row]));
-      const moving = advancing && duration > 0 && rows.some(([id, type, x, y]) => {
+      function canBlend([id, type, x, y]) {
         const old = previous.get(id);
-        return old?.[1] === type && (old[2] !== x || old[3] !== y);
-      });
-      if (!moving) {
+        return old?.[1] === type && (old[2] !== x || old[3] !== y) && Math.hypot(x - old[2], y - old[3]) <= 5 * 512;
+      }
+      const moving = !same && rows.some(canBlend);
+      // Emit the first stationary observation too. Without it a walk could
+      // remain active until HP or another unrelated field changed.
+      let settling = same && wasMoving;
+      wasMoving = moving;
+      if (!duration || !(moving || active?.())) {
+        visibleTick = tick;
+        clock?.(tick);
         shown = rows;
-        draw(shown);
+        if (!same || settling) draw(shown);
         return;
       }
       const started = performance.now();
       function animate(now) {
-        const fraction = Math.min(1, (now - started) / duration);
-        shown = fraction === 1 ? rows : rows.map(row => {
+        const fraction = Math.max(0, Math.min(1, (now - started) / duration));
+        visibleTick = start + fraction * (tick - start);
+        clock?.(visibleTick);
+        shown = !moving || fraction === 1 ? rows : rows.map(row => {
           const [id, type, x, y, ...health] = row;
           const old = previous.get(id);
-          if (old?.[1] !== type) return row;
+          if (!canBlend(row)) return row;
           return [id, type, old[2] + fraction * (x - old[2]), old[3] + fraction * (y - old[3]), ...health];
         });
-        draw(shown);
+        if (moving || (!same && fraction === 0) || (settling && fraction > 0)) {
+          draw(shown);
+          settling = false;
+        }
         if (fraction < 1) animation = requestAnimationFrame(animate);
       }
       animate(started);

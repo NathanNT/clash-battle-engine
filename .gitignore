@@ -17,3 +17,23 @@ __pycache__/
 .env.*
 /.ruff_cache/
 /.pytest_cache/
+
+# Local preview, simulation and replay output
+/attack-replay.json
+/.venv/
+*.log
+*.apks
+*.xapk
+*.aab
+*.dll
+*.exe
+*.class
+*.o
+*.obj
+*.pdb
+*.pfx
+*.env
+*.pcap
+*.pcapng
+*.csv.decoded
+*.sqlite3

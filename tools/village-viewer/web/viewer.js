@@ -1,6 +1,16 @@
 import { api, locale, t } from "./i18n.js";
+import {label as buildingLabel} from "./village-labels.js";
+import {setupVillagePicker} from "./mode-nav.js";
+import {message} from "./preparation.js";
+import {groundStyle, positionLandscape} from "./landscapes.js";
+import {setupLibrary, showSource} from "./village-library.js";
+import { FORMAT as EDITOR_FORMAT, projectFromScene, readProject, TRANSFER, SAVE_PREFIX, saveProject, exportProject } from "./village-model.js";
 import { defenseOrigin, defenseValue, inspectDefense, setDefenseScene } from "./defense-profile.js";
-import { isometricOrder, wallPoses } from "./village-depth.js";
+import { placementBounds, isometricOrder, wallPoses, paintBase, makeLawnGrain, makeLawnTiles, markerColors, markerLabel } from "./village-depth.js";
+import { actorLayer, actorMotion } from "./battle-actors.js";
+import { battleClips, buildingClipKey } from "./battle-clips.js";
+import { battleEffects, shotArcs, muzzle, spellParticles } from "./battle-fx.js";
+import { activeSpellEffects, frozenSprite, groundZones, spellEffectAt, zoneColor } from "./spell-effects.js";
 
 const byId = id => document.getElementById(id);
 const canvas = byId("board");
@@ -8,47 +18,27 @@ const screenContext = canvas.getContext("2d");
 const canvasFont = getComputedStyle(canvas).fontFamily;
 const worldCanvas = document.createElement("canvas");
 const worldContext = worldCanvas.getContext("2d");
+let terrain;
 let ctx = screenContext;
 const viewport = byId("viewport");
 const mapToolbar = viewport.querySelector(".map-toolbar");
 const footer = viewport.querySelector(".viewport-footer");
-export const compactPanels = matchMedia("(max-width: 770px)");
+export const compactPanels = matchMedia("(max-width: 900px)");
 const halfTile = { x: 24, y: 18 };
 const planTile = 48;
-const planPalette = {
-  town: { label: t("town_hall"), color: "#e8b96e" },
-  defense: { label: t("defenses"), color: "#9bb8c8" },
-  resource: { label: t("resources"), color: "#bdd395" },
-  wall: { label: t("walls"), color: "#d1cdb3" },
-  trap: { label: t("traps"), color: "#e9a18d" },
-  other: { label: t("other"), color: "#a8a4bf" },
-};
+const planLabels = { town:"town_hall", defense:"defenses", resource:"resources", wall:"walls", trap:"traps", other:"other" };
+
+function markerTitle(item) {
+  return planCategory(item) === "town" ? t("town_hall_abbreviation") : markerLabel(buildingLabel(item.name, pageLanguage));
+}
 // Visible width as a fraction of the footprint diamond and vertical offset
 // in half-tiles. Measured from the TH18 #59 reference and the archive sprites.
-const spriteProfiles = new Map([
-  ["Town Hall", { width: .94, front: .10 }],
-  ["Army Camp", { width: .73, front: -.40 }],
-  ["Gold Mine", { width: .70, front: -.55 }],
-  ["Clan Castle", { width: .86, front: 0 }],
-  ["Elixir Storage", { width: .83, front: -.12 }],
-  ["Laboratory", { width: .81, front: -.52 }],
-  ["Air Defense", { width: .63, front: -1 }],
-  ["Air Sweeper", { width: .78, front: 0 }],
-  ["X-Bow", { width: .70, front: -.55 }],
-  ["Multi Archer Tower", { width: .74, front: -.27 }],
-  ["Multi Gear Tower", { width: .81, front: -.48 }],
-  ["Monolith", { width: .78, front: -.45 }],
-  ["Firespitter", { width: .76, front: -.38 }],
-  ["Revenge Tower", { width: .58, front: -.9 }],
-  ["Air Bomb", { width: 1.10, front: 0 }],
-  ["Seeking Air Mine", { width: 1.02, front: 0 }],
-]);
-const camera = { x: 0, y: 0, scale: 1, fit: 1 };
+const camera = { x: 0, y: 0, scale: 1, fit: 1, centerY: 0 };
 const pointers = new Map();
+const dragThreshold = 5;
 const images = new Map();
 const groundPatterns = new Map();
-const fillingModes = new Set(["minimum", "progress", "supercharge"]);
-const legacyProgress = { max: 100, low: 0, "in-between": 50 };
+const legacyProgress = { max: 100, supercharge: 100, minimum: 0, low: 0, "in-between": 50 };
 const progressSliders = [byId("progress"), byId("wall-progress")];
 const progressionFrom = byId("progression-from");
 const progressionTo = byId("progression-to");
@@ -60,10 +50,11 @@ const layoutSorts = [
   { field: "views", icon: "M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" },
 ];
 let layoutSortIndex = -1;
-let chargeLevel = 1;
+let chargeLevel = 0;
 let preferredProgressionRange = {};
 let catalogue = [];
 let uploaded = null;
+let lastCataloguePlan = null;
 let scene = null;
 let villageBeforeRecording = null;
 let placements = new Map();
@@ -77,6 +68,10 @@ let replayDefenseSprites = new Map();
 let replayDeployments = [];
 let plannedDeployments = [];
 let deployment = null;
+let deploymentMode = null;
+let hoveredPointer = null;
+let hoveredPlacement = null;
+let hoveredTile = null;
 let sceneRequest = null;
 let viewMode = "iso";
 let ordered = [];
@@ -117,21 +112,17 @@ function fit(anchor = null) {
   const maxX = Math.max(...corners.map(p => p.x));
   const minY = Math.min(...corners.map(p => p.y)) - (viewMode === "iso" ? 58 : 0);
   const maxY = Math.max(...corners.map(p => p.y)) + (viewMode === "iso" ? 23 : 0);
-  const padding = Math.min(115, screen.width * 0.13);
-  const verticalPadding = viewMode === "plan" ? 116 : 89;
-  let visibleTop = verticalPadding / 2;
-  let visibleBottom = screen.height - visibleTop;
-  if (compactPanels.matches) {
-    const legendSpace = byId("deployment-legend").hidden ? 24 : 0;
-    visibleTop = mapToolbar.offsetTop + mapToolbar.offsetHeight + legendSpace + 8;
-    visibleBottom = footer.offsetTop - 8;
-  }
+  const padding = Math.min(124, Math.max(102, screen.width * .15));
+  const visibleTop = mapToolbar.offsetTop + mapToolbar.offsetHeight + 4;
+  const visibleBottom = footer.offsetTop - 8;
   const visibleHeight = Math.max(screen.height / 3, visibleBottom - visibleTop);
   camera.fit = Math.min((screen.width - padding) / (maxX - minX), visibleHeight / (maxY - minY));
   camera.scale = camera.fit * (anchor?.zoom ?? 1);
   camera.x = screen.width / 2 - (anchor?.x ?? (maxX + minX) / 2) * camera.scale;
-  const centerY = anchor ? screen.height / 2 : (visibleTop + visibleBottom) / 2;
-  camera.y = centerY - (anchor?.y ?? (maxY + minY) / 2) * camera.scale;
+  // Keep the same world point between the toolbars when they wrap or move.
+  camera.centerY = (visibleTop + visibleBottom) / 2;
+  camera.y = camera.centerY - (anchor?.y ?? (maxY + minY) / 2) * camera.scale;
+  updateBoardHover();
   renderSoon();
 }
 
@@ -141,7 +132,7 @@ function resize() {
   if (width === screen.width && height === screen.height && ratio === screen.ratio) return;
   const anchor = screen.width && screen.height ? {
     x: (screen.width / 2 - camera.x) / camera.scale,
-    y: (screen.height / 2 - camera.y) / camera.scale,
+    y: (camera.centerY - camera.y) / camera.scale,
     zoom: camera.scale / camera.fit,
   } : null;
   screen = { width, height, ratio };
@@ -162,45 +153,11 @@ function invalidateWorld() {
   renderSoon();
 }
 
-function lawnGrain() {
-  if (grassGrain) return grassGrain;
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = 96;
-  const surface = tile.getContext("2d");
-  const grain = surface.createImageData(tile.width, tile.height);
-  let seed = 79871;
-  for (let i = 0; i < grain.data.length; i += 4) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    const light = (seed >>> 30) >= 2;
-    grain.data[i] = light ? 233 : 56;
-    grain.data[i + 1] = light ? 232 : 70;
-    grain.data[i + 2] = light ? 165 : 30;
-    grain.data[i + 3] = 4 + ((seed >>> 24) & 19);
-  }
-  surface.putImageData(grain, 0, 0);
-  grassGrain = worldContext.createPattern(tile, "repeat");
-  return grassGrain;
-}
-
-function lawnTiles(rim) {
-  const key = `${viewMode}:${rim}`;
+function lawnTiles(rim, surface) {
+  const colors = rim ? surface?.rim : surface?.tiles;
+  const key = `${viewMode}:${rim}:${colors}`;
   if (!groundPatterns.has(key)) {
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = 2 * planTile;
-    const surface = tile.getContext("2d");
-    const [light, dark] = rim ? ["#b2c564", "#a9bc59"] : ["#9db44d", "#94a947"];
-    surface.fillStyle = dark;
-    surface.fillRect(0, 0, tile.width, tile.height);
-    surface.fillStyle = light;
-    surface.fillRect(0, 0, planTile, planTile);
-    surface.fillRect(planTile, planTile, planTile, planTile);
-    const pattern = worldContext.createPattern(tile, "repeat");
-    if (viewMode === "iso") {
-      const x = halfTile.x / planTile;
-      const y = halfTile.y / planTile;
-      pattern.setTransform(new DOMMatrix([x, y, -x, y, 0, 0]));
-    }
-    groundPatterns.set(key, pattern);
+    groundPatterns.set(key, makeLawnTiles(worldContext, rim, planTile, viewMode === "iso" ? halfTile : null, colors));
   }
   return groundPatterns.get(key);
 }
@@ -279,37 +236,24 @@ function drawDeployment(corners) {
 function drawGround() {
   const { left, top, right, bottom } = scene.board;
   const corners = quad(left, top, right - left, bottom - top);
-  if (viewMode === "iso") {
-    const lower = corners.map(p => ({ x: p.x, y: p.y + 18 }));
-    ctx.save();
-    ctx.shadowColor = "#111418b8";
-    ctx.shadowBlur = 22;
-    polygon(lower);
-    ctx.fillStyle = "#43412e";
-    ctx.fill();
-    ctx.restore();
-    polygon([corners[1], corners[2], lower[2], lower[1]]);
-    ctx.fillStyle = "#777147";
-    ctx.fill();
-    polygon([corners[2], corners[3], lower[3], lower[2]]);
-    ctx.fillStyle = "#514f37";
-    ctx.fill();
-  }
+  const surface = groundStyle("home", 0);
+  if (viewMode === "iso") paintBase(ctx, corners, halfTile.y, surface?.stone);
   const play = scene.playArea;
   const grid = byId("show-grid").checked;
   polygon(corners);
-  ctx.fillStyle = lawnTiles(Boolean(play));
+  ctx.fillStyle = lawnTiles(Boolean(play), surface);
   ctx.fill();
   if (play) {
     polygon(quad(play.left, play.top, play.right - play.left, play.bottom - play.top));
-    ctx.fillStyle = lawnTiles(false);
+    ctx.fillStyle = lawnTiles(false, surface);
     ctx.fill();
   }
   polygon(corners);
-  ctx.fillStyle = lawnGrain();
+  grassGrain ??= makeLawnGrain(worldContext);
+  ctx.fillStyle = grassGrain;
   ctx.fill();
   ctx.lineWidth = 1 / camera.fit;
-  ctx.strokeStyle = "#d9e78f";
+  ctx.strokeStyle = surface?.edge ?? "#d9e78f";
   ctx.stroke();
   if (byId("show-deployment").checked) drawDeployment(corners);
   if (grid) {
@@ -327,7 +271,7 @@ function drawGround() {
       ctx.lineTo(b.x, b.y);
     }
     ctx.lineWidth = .65 / camera.fit;
-    ctx.strokeStyle = "#40551c55";
+    ctx.strokeStyle = surface?.grid ?? "#40551c55";
     ctx.stroke();
   }
 }
@@ -355,6 +299,15 @@ function readSprite(image, fixedCrop) {
   return { image, left, top, width: right - left, height: bottom - top, alpha };
 }
 
+export function loadSpriteImage(image, url, failed) {
+  // Retry a transient connection/decode error once with a fresh request.
+  image.onerror = () => {
+    image.onerror = failed;
+    image.src = url + (url.includes("?") ? "&" : "?") + "retry=1";
+  };
+  image.src = url;
+}
+
 function preloadSprites(objects) {
   const sprites = new Map(objects.flatMap(item => item.sprite ? [[item.sprite.url, item.sprite]] : []));
   const pending = [];
@@ -372,11 +325,11 @@ function preloadSprites(objects) {
           } catch {
             record.sprite = null;
           }
-          record.state = record.sprite ? "ready" : "missing";
+          if (!record.sprite) return image.onerror();
+          record.state = "ready";
           resolve();
         };
-        image.onerror = () => { record.state = "missing"; resolve(); };
-        image.src = url;
+        loadSpriteImage(image, url, () => { record.state = "missing"; resolve(); });
       });
     }
     if (record.state === "loading") pending.push(record.ready);
@@ -409,6 +362,7 @@ function drawMarker(item, corners, center) {
       ctx.fillRect(center.x - 1, center.y - 20, 2, 20);
       ctx.fillStyle = "#ae7450";
       ctx.fillRect(center.x + 1, center.y - 20, 9, 6);
+      hitBoxes.set(item.id, { x: center.x - 1, y: center.y - 20, width: 11, height: 6 });
     }
     return;
   }
@@ -420,11 +374,22 @@ function drawMarker(item, corners, center) {
   ctx.fillStyle = "#34463e";
   ctx.fill();
   polygon(raised);
-  ctx.fillStyle = "#718479";
+  ctx.fillStyle = markerColors[planCategory(item)];
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#c4ccae";
   ctx.stroke();
+  const width = Math.abs(corners[1].x - corners[3].x);
+  if (item.kind !== "wall" && width * camera.fit >= 40) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#203032";
+    ctx.font = "600 " + Math.min(14 / camera.fit, width * .22) + "px " + canvasFont;
+    ctx.fillText(markerTitle(item), center.x, center.y - 27, width * .65);
+    ctx.restore();
+  }
+  hitBoxes.set(item.id, { points: [raised[0], raised[1], corners[1], corners[2], corners[3], raised[3]] });
 }
 
 const aimAngles = { east: 0, southeast: 45, south: 90, southwest: 135, west: 180, northwest: 225, north: 270, northeast: 315 };
@@ -459,13 +424,57 @@ function prepareWalls() {
   activeWallSprites = wallPoses(ordered, scene?.wallStyles, replayDestroyed);
 }
 
+// Draw debris once into the cached village. Tile coordinates keep its appearance
+// stable across zoom, wall changes, live play and imported recordings.
+const rubble = [
+  ["#513e2e88", "M-45 2L-32-11 -7-14 3-20 27-12 44 2 32 10 16 11 5 17 -16 13 -25 15Z"],
+  ["#674835", "M-29-4L-15-11 0-7 11-13 30-7 33 4 14 9 2 13 -14 10 -29 5Z"],
+  ["#433932", "M-27 4L-26-5 -14-12 -4-8 -3 2 -16 9ZM1 5L4-12 12-17 24-10 23 0 12 8ZM-12 11L-11 4 -2-2 10 3 10 10 1 15Z"],
+  ["#96836b", "M-26-5L-14 1 -16 7 -26 3ZM4-12L15-6 13 6 2 2ZM-11 4L1 9 1 13 -11 10Z"],
+  ["#d0b592", "M-26-5L-14-12 -4-8 -14 1ZM4-12L12-17 24-10 15-6ZM-11 4L-2-2 10 3 1 9Z"],
+  ["#665547", "M-40 7L-34 4 -29 6 -29 10 -35 11ZM27 4L33 0 40 4 38 8 30 9ZM14 13L20 9 25 12 21 16Z"],
+  ["#c2af8e", "M-40 7L-34 4 -29 6 -34 9ZM27 4L33 0 40 4 34 6ZM14 13L20 9 25 12 19 14Z"],
+].map(([color, path]) => [color, new Path2D(path)]);
+const brokenTimber = new Path2D("M-31-13L-29-17 20 9 17 10 17 14ZM-23 13L-26 8 6-10 4-6 8-5Z");
+
 function drawFootprint(item, destroyed) {
-  polygon(quad(item.x, item.y, item.width ?? 1, item.height ?? 1));
-  ctx.fillStyle = destroyed ? "#352c2585" : item.kind === "trap" ? "#b768211a" : "#35481a21";
-  ctx.fill();
+  const width = item.width ?? 1, height = item.height ?? 1;
+  if (!destroyed || viewMode === "plan") {
+    polygon(quad(item.x, item.y, width, height));
+    ctx.fillStyle = destroyed ? "#352c2544" : item.kind === "trap" ? "#b768211a" : "#35481a21";
+    ctx.fill();
+    if (!destroyed) return;
+  }
+  const center = project(item.x + width / 2, item.y + height / 2);
+  const wall = item.kind === "wall";
+  const debris = destroyed && viewMode === "iso" && clips.ready(true) && clips.rubble(item);
+  if (debris) {
+    const w = (width + height) * halfTile.x * (wall ? .77 : .89);
+    const h = Math.min(w * debris.height / debris.width, (width + height) * halfTile.y);
+    paintReplaySprite(debris, center.x - w / 2, center.y - h * .55, w, h);
+    return;
+  }
+  const variant = (item.x * 17 + item.y * 7) % 6;
+  const scale = (wall ? .34 : Math.min(width, height) * .38) * (viewMode === "plan" ? 1.12 : 1);
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.scale(variant % 2 ? -scale : scale, scale);
+  ctx.rotate((variant - 2.5) * .06);
+  for (const [color, path] of rubble) {
+    ctx.fillStyle = color;
+    ctx.fill(path);
+  }
+  if (!wall && variant % 3) {
+    ctx.strokeStyle = "#513321";
+    ctx.lineWidth = 2;
+    ctx.stroke(brokenTimber);
+    ctx.fillStyle = "#bb733e";
+    ctx.fill(brokenTimber);
+  }
+  ctx.restore();
 }
 
-function drawIsometricItem(item) {
+function drawIsometricItem(item, scenery) {
   const width = item.width ?? 1;
   const height = item.height ?? 1;
   const corners = quad(item.x, item.y, width, height);
@@ -474,7 +483,7 @@ function drawIsometricItem(item) {
   const wallImage = spriteImage(wall?.url);
   if (wallImage) {
     // The exported tiles share an origin above the surface of the village.
-    paintPlacement(item, wallImage, center.x + wall.x, center.y + wall.y - 20, wallImage.width, wallImage.height);
+    paintPlacement(scenery, item, wallImage, center.x + wall.x, center.y + wall.y - 20, wallImage.width, wallImage.height);
     return;
   }
   const image = placementImage(item);
@@ -482,22 +491,27 @@ function drawIsometricItem(item) {
     drawMarker(item, corners, center);
     return;
   }
-  const profile = spriteProfiles.get(item.name);
-  const visibleWidth = profile?.width ?? (item.kind === "wall" ? .74 : item.kind === "trap" ? 1 : .76);
-  const front = profile?.front ?? (item.kind === "building" ? -.25 : 0);
-  const footprint = width + height;
-  const scale = Math.min(footprint * halfTile.x * visibleWidth / image.width,
-    (footprint * halfTile.y + 2 * halfTile.x) / image.height);
-  const spriteWidth = image.width * scale;
-  const spriteHeight = image.height * scale;
-  const x = center.x - spriteWidth / 2;
-  const y = corners[2].y - spriteHeight + front * halfTile.y;
-  paintPlacement(item, image, x, y, spriteWidth, spriteHeight);
+  const bounds = placementBounds(item.name, item.kind, width+height, image);
+  const w = bounds.width * halfTile.x, h = bounds.height * halfTile.x;
+  paintPlacement(scenery, item, image, center.x-w/2, center.y+bounds.base*halfTile.x-h, w, h);
 }
 
-function paintPlacement(item, image, x, y, width, height) {
-  ctx.drawImage(image.image, image.left, image.top, image.width, image.height, x, y, width, height);
-  hitBoxes.set(item.id, { x, y, width, height, image });
+function paintPlacement(scenery, item, image, x, y, width, height) {
+  const box = { x, y, width, height, image };
+  if (scenery) {
+    const value = item.defense ? defenseValue(item) : null;
+    const clip = buildingClipKey(item, value, replayDefenseSprites.has(item.id));
+    const placement = item.kind === "building" ? scenerySettings(item, value) : null;
+    scenery.push({ id: item.id, box, clip, placement, depth: item.x + item.y + ((item.width ?? 1) + (item.height ?? 1)) / 2 });
+  } else paintReplaySprite(image, x, y, width, height, buildingSpellEffects.get(item.id));
+  hitBoxes.set(item.id, box);
+}
+
+function scenerySettings(item, value) {
+  const sector = ["air_sweeper", "firespitter"].includes(item.defense?.role);
+  const mode = typeof value === "string" ? value : value?.mode;
+  return { name: item.name, level: item.level, mode: sector ? undefined : mode,
+    base: sector ? aimAngles[mode] : undefined, empty: value?.ammo === 0 };
 }
 
 function planCategory(item) {
@@ -521,8 +535,8 @@ function drawPlanItem(item) {
     const scale = Math.min((w - 2 * padding) / image.width, (h - 2 * padding) / image.height);
     const width = image.width * scale;
     const height = image.height * scale;
-    ctx.drawImage(image.image, image.left, image.top, image.width, image.height,
-      center.x - width / 2, center.y - height / 2, width, height);
+    paintReplaySprite(image, center.x - width / 2, center.y - height / 2, width, height,
+      buildingSpellEffects.get(item.id));
   } else {
     drawPlanMarker(item, x, y, w, h);
   }
@@ -538,7 +552,7 @@ function drawPlanMarker(item, x, y, w, h) {
   const cellsX = w / planTile;
   const cellsY = h / planTile;
   const category = planCategory(item);
-  const color = planPalette[category].color;
+  const color = markerColors[category];
   const estimated = item.width === null || item.height === null;
   const inset = category === "wall" ? 3 : 3.5;
   ctx.save();
@@ -575,9 +589,7 @@ function drawPlanMarker(item, x, y, w, h) {
     ctx.fillStyle = "#63372d";
     ctx.fill();
   } else if (category !== "wall" && Math.min(w, h) * camera.fit >= 23) {
-    const words = (item.name ?? "?").split(/[\s-]+/);
-    const label = category === "town" ? t("town_hall_abbreviation") :
-      (words.length === 1 ? words[0].slice(0, 3) : words.map(word => word[0]).join("").slice(0, 3)).toUpperCase();
+    const label = markerTitle(item);
     const detail = Math.min(w, h) * camera.fit >= 64;
     ctx.fillStyle = "#283831";
     ctx.textAlign = "center";
@@ -591,7 +603,8 @@ function drawPlanMarker(item, x, y, w, h) {
   }
 }
 
-function renderWorld() {
+function renderWorld(layered) {
+  const scenery = layered ? [] : null;
   const board = scene.board;
   const corners = quad(board.left, board.top, board.right - board.left, board.bottom - board.top);
   const isometric = viewMode === "iso";
@@ -610,16 +623,35 @@ function renderWorld() {
     worldCanvas.height = pixelsY;
   }
   worldContext.setTransform(1, 0, 0, 1, 0, 0);
-  worldContext.clearRect(0, 0, pixelsX, pixelsY);
-  worldContext.setTransform(density, 0, 0, density, -left * density, -top * density);
+  const grid = byId("show-grid").checked;
+  const showingDeployment = byId("show-deployment").checked;
+  const reuse = layered && terrain?.scene === scene && terrain.fit === camera.fit &&
+    terrain.grid === grid && terrain.showingDeployment === showingDeployment;
+  if (!layered) terrain = undefined;
   ctx = worldContext;
   try {
-    drawGround();
+    // Repainting the grass, grid and board shadow on each destruction is
+    // expensive. Keep one backdrop only for the duration of a layered view.
+    if (reuse) {
+      ctx.globalCompositeOperation = "copy";
+      ctx.drawImage(terrain.canvas, 0, 0);
+      ctx.globalCompositeOperation = "source-over";
+    } else ctx.clearRect(0, 0, pixelsX, pixelsY);
+    ctx.setTransform(density, 0, 0, density, -left * density, -top * density);
+    if (!reuse) {
+      drawGround();
+      if (layered) {
+        const canvas = document.createElement("canvas");
+        canvas.width = pixelsX;
+        canvas.height = pixelsY;
+        canvas.getContext("2d").drawImage(worldCanvas, 0, 0);
+        terrain = { canvas, scene, fit: camera.fit, grid, showingDeployment };
+      }
+    }
     hitBoxes = new Map();
     const traps = byId("show-traps").checked;
-    const showingDeployment = byId("show-deployment").checked;
     const paint = isometric ? drawIsometricItem : drawPlanItem;
-    const visible = item => item.kind !== "trap" || (traps && (!replaySpent.has(item.id) || replayDefenseSprites.has(item.id)));
+    const visible = item => placementVisible(item, traps);
     if (isometric) {
       for (const item of ordered) {
         const destroyed = replayDestroyed.has(item.id);
@@ -630,13 +662,13 @@ function renderWorld() {
       if (replayDestroyed.has(item.id)) {
         if (!isometric) drawFootprint(item, true);
       } else if (visible(item)) {
-        paint(item);
+        paint(item, item.kind === "trap" ? null : scenery);
       }
     }
   } finally {
     ctx = screenContext;
   }
-  return { left, top, right, bottom, density };
+  return { left, top, right, bottom, density, scenery };
 }
 
 function drawSelection() {
@@ -653,6 +685,21 @@ function drawSelection() {
     ctx.stroke();
   }
   if (!item.defense?.sprites?.[firingDirection(item)]) drawOrientation(item, project(item.x + w / 2, item.y + h / 2));
+}
+
+function drawHoverTarget() {
+  const target = hoveredTile ?? hoveredPlacement;
+  const blocked = hoveredTile && !hoveredTile.deployable && deploymentMode !== "spell";
+  const raised = hoveredPlacement && hitBoxes.get(hoveredPlacement.id)?.points;
+  ctx.save();
+  polygon(raised ?? quad(target.x, target.y, target.width ?? 1, target.height ?? 1));
+  ctx.fillStyle = blocked ? "#f2836a30" : "#c9ef7d26";
+  ctx.strokeStyle = blocked ? "#f2836a" : "#c9ef7d";
+  ctx.lineWidth = (hoveredTile ? 1.8 : 1.4) / camera.scale;
+  if (blocked) ctx.setLineDash([4 / camera.scale, 3 / camera.scale]);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function updateDefenseDebug() {
@@ -739,7 +786,8 @@ function drawReplay() {
     const point = project(item.x + (item.width ?? 1) / 2, item.y + (item.height ?? 1) / 2);
     const width = 26 / scale;
     const height = 4 / scale;
-    const top = point.y - (viewMode === "iso" ? 29 : 14) / scale;
+    const box = viewMode === "iso" && hitBoxes.get(id);
+    const top = box?.image ? box.y - 6 / scale : point.y - (viewMode === "iso" ? 29 : 14) / scale;
     ctx.fillStyle = "#181b19";
     ctx.fillRect(point.x - width / 2 - 1 / scale, top - 1 / scale, width + 2 / scale, height + 2 / scale);
     ctx.fillStyle = "#b8da77";
@@ -752,110 +800,164 @@ let replayActors;
 let replayProjectiles = [];
 let replayBeams = [];
 let replaySpells = [];
+let paintedZones = [];
 let replayDefenses = [];
+let activeSpellZones = activeSpellEffects([]);
+let buildingSpellEffects = new Map();
 let spellPreview;
 let spellCursor;
-const AIR_SWEEPER_PROJECTILE = 6_000_076;
-const HIDDEN_TESLA = 1_000_019;
-const DEFENDING_BUILDER = 4_000_088;
-const SPELL_COLORS = new Map([
-  [26_000_000, "#c2d0ff"], [26_000_001, "#f6d280"], [26_000_002, "#ed8cf4"],
-  [26_000_003, "#bcf565"], [26_000_005, "#9de9ff"], [26_000_009, "#ffa967"],
-  [26_000_010, "#f4b77a"], [26_000_035, "#a9eedb"], [26_000_070, "#aee883"],
-]);
-
-function drawReplayActors() {
-  const { rows, positions, health, portraits } = replayActors;
-  const unit = 1 / camera.scale;
-  for (const [, type, x, y, hp, maximum] of rows) {
-    if (maximum > 0 && hp === 0) continue;
-    const point = project(x / 512, y / 512);
-    const hero = type >= 28_000_000 && type < 29_000_000;
-    const size = (hero ? 24 : type === DEFENDING_BUILDER ? 22 : 18) * unit;
-    if (positions) {
-      const url = portraits.get(type);
-      const image = url && spriteImage(url);
-      ctx.beginPath();
-      ctx.ellipse(point.x, point.y, size * .5, size * .25, 0, 0, 2 * Math.PI);
-      ctx.fillStyle = "#182020b8";
-      ctx.fill();
-      if (hero) {
-        ctx.strokeStyle = "#ffe2a1";
-        ctx.lineWidth = 1.5 * unit;
-        ctx.stroke();
-      }
-      if (image) {
-        const ratio = size / Math.max(image.width, image.height);
-        const width = image.width * ratio;
-        const height = image.height * ratio;
-        ctx.drawImage(image.image, image.left, image.top, image.width, image.height,
-          point.x - width / 2, point.y - height, width, height);
-      } else {
-        ctx.beginPath();
-        ctx.arc(point.x, point.y - size * .35, size * .25, 0, 2 * Math.PI);
-        ctx.fillStyle = hero ? "#ffd077" : "#d8e6e8";
-        ctx.fill();
-      }
-    }
-    if (health && maximum > 0 && hp >= 0) {
-      const width = (hero ? 26 : 20) * unit;
-      const height = 3 * unit;
-      const top = point.y - (positions ? size + 4 * unit : 6 * unit);
-      const fraction = Math.min(1, hp / maximum);
-      ctx.fillStyle = "#22262ccc";
-      ctx.fillRect(point.x - width / 2 - unit, top - unit, width + 2 * unit, height + 2 * unit);
-      ctx.fillStyle = fraction < .3 ? "#ff877d" : "#8edba3";
-      ctx.fillRect(point.x - width / 2, top, width * fraction, height);
-    }
+const motion = actorMotion();
+const clips = battleClips(renderSoon, undefined, undefined, invalidateWorld);
+let motionEvents;
+export function setMotionEvents(events) {
+  motionEvents = events;
+}
+let celebration;
+function stopCelebration() {
+  if (celebration) {
+    cancelAnimationFrame(celebration.request);
+    celebration = undefined;
   }
 }
 
-function drawReplayProjectiles() {
-  const pixel = 1 / camera.scale;
-  ctx.lineCap = "round";
-  for (const [, type, x, y, dx, dy] of replayProjectiles) {
-    const point = project(x / 512, y / 512);
-    const lift = viewMode === "plan" ? 0 : 4 * pixel;
-    if (dx || dy) {
-      const previous = project((x - dx) / 512, (y - dy) / 512);
-      const distance = Math.hypot(previous.x - point.x, previous.y - point.y);
-      if (distance > 0) {
-        if (type === AIR_SWEEPER_PROJECTILE) {
-          drawAirWave(point.x, point.y - lift, (point.x - previous.x) / distance, (point.y - previous.y) / distance, pixel);
-          continue;
-        }
-        const fraction = Math.min(1, 10 * pixel / distance);
-        ctx.beginPath();
-        ctx.moveTo(point.x + (previous.x - point.x) * fraction, point.y - lift + (previous.y - point.y) * fraction);
-        ctx.lineTo(point.x, point.y - lift);
-        ctx.strokeStyle = "#f99549";
-        ctx.lineWidth = 2 * pixel;
-        ctx.stroke();
-      }
-    }
-    ctx.beginPath();
-    ctx.arc(point.x, point.y - lift, 2 * pixel, 0, 2 * Math.PI);
-    ctx.fillStyle = type === AIR_SWEEPER_PROJECTILE ? "#d8f6ff" : "#fff0bb";
-    ctx.fill();
-  }
+export function setAnimationVisibility(visible) {
+  if (!visible) stopCelebration();
+  clips.setVisible(visible);
 }
 
-function drawAirWave(x, y, dx, dy, pixel) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.lineWidth = 2 * pixel;
-  ctx.strokeStyle = "#d8f6ff";
-  ctx.beginPath();
-  ctx.moveTo(-5 * pixel, -13 * pixel);
-  ctx.quadraticCurveTo(8 * pixel, 0, -5 * pixel, 13 * pixel);
-  ctx.stroke();
-  ctx.strokeStyle = "#93d3e2aa";
-  ctx.beginPath();
-  ctx.moveTo(-10 * pixel, -10 * pixel);
-  ctx.quadraticCurveTo(-1 * pixel, 0, -10 * pixel, 10 * pixel);
-  ctx.stroke();
+export function setBattleAnimations(enabled, tickMs, paused = false, destruction = true) {
+  stopCelebration();
+  clips.configure(enabled, tickMs, paused, destruction);
+}
+
+// A short presentation after a confirmed win. It never advances the battle
+// clock, delays score delivery or runs during a score-only simulation.
+export function finishBattleAnimations(won) {
+  clips.finish();
+  if (!won || !replayActors?.positions || !replayActors.rows.length || !clips.ready(viewMode === "iso")) return;
+  let start;
+  celebration = { elapsed: 0 };
+  const animate = now => {
+    if (!celebration) return;
+    start ??= now;
+    celebration.elapsed = now - start;
+    if (celebration.elapsed >= 1800 || viewMode !== "iso") {
+      celebration = undefined;
+      renderSoon();
+    }
+    else {
+      renderSoon();
+      celebration.request = requestAnimationFrame(animate);
+    }
+  };
+  celebration.request = requestAnimationFrame(animate);
+}
+const fx = battleEffects();
+const arcs = shotArcs();
+let visualTick = 0;
+let effectsEnabled = false;
+let battleArt = {};
+
+export function setBattleArt(catalogue) {
+  battleArt = catalogue ?? {};
+}
+
+export function trackProjectileArcs(frames, tickMs, live = false) {
+  if (!live || !frames?.length) arcs.clear();
+  arcs.observe(frames, battleArt.projectiles, tickMs, live);
+}
+
+export function animatingBattle() {
+  return clips.ready(viewMode === "iso") || fx.active(visualTick) || replayBeams.length > 0 ||
+    (viewMode === "iso" && replayActors?.positions && replayActors.tracks.some(a => a.flying));
+}
+
+export function setBattleClock(tick, effects) {
+  const active = animatingBattle();
+  if (effects !== effectsEnabled || tick < visualTick) {
+    fx.reset();
+  }
+  effectsEnabled = effects;
+  visualTick = tick;
+  const animate = active || fx.active(visualTick);
+  if (animate) renderSoon();
+  return animate;
+}
+
+const tintedSprites = new WeakMap();
+
+function paintReplaySprite(image, x, y, width, height, effect) {
+  if (effect) {
+    ctx.save();
+    ctx.globalAlpha *= effect.opacity ?? 1;
+  }
+  ctx.drawImage(image.image, image.left, image.top, image.width, image.height, x, y, width, height);
+  if (!effect) return;
+
+  let palettes = tintedSprites.get(image);
+  if (!palettes) tintedSprites.set(image, palettes = new Map());
+  let mask = palettes.get(effect);
+  if (!mask) {
+    mask = document.createElement("canvas");
+    mask.width = image.width;
+    mask.height = image.height;
+    const painter = mask.getContext("2d");
+    painter.drawImage(image.image, image.left, image.top, image.width, image.height, 0, 0, image.width, image.height);
+    painter.globalCompositeOperation = "source-in";
+    painter.fillStyle = effect.color;
+    painter.fillRect(0, 0, image.width, image.height);
+    palettes.set(effect, mask);
+  }
+  ctx.globalAlpha *= effect.tint;
+  ctx.drawImage(mask, x, y, width, height);
   ctx.restore();
+}
+
+function defensePlacementId(nativeId, spent) {
+  return scene?.recorded ? nativeId : nativeId - (spent ? 503_000_000 : 500_000_000);
+}
+
+function updateBuildingSpellEffects() {
+  const next = new Map();
+  if (activeSpellZones.buildings.length) {
+    for (const item of placements.values()) {
+      if (item.kind !== "building" && item.kind !== "wall") continue;
+      const { x, y, width, height } = item;
+      const effect = spellEffectAt(activeSpellZones.buildings, x * 512, y * 512,
+        (x + (width ?? 1)) * 512, (y + (height ?? 1)) * 512, item.kind);
+      if (effect) next.set(item.id, effect);
+    }
+  }
+  for (const [id, frozen] of replayDefenses) {
+    if (frozen) next.set(defensePlacementId(id, false), frozenSprite);
+  }
+  if (next.size === buildingSpellEffects.size &&
+      [...next].every(([id, effect]) => buildingSpellEffects.get(id) === effect)) return false;
+  buildingSpellEffects = next;
+  return true;
+}
+
+function buildingCenter(nativeId) {
+  const item = placements.get(defensePlacementId(nativeId, false));
+  return item && { x: item.x + (item.width ?? 1) / 2, y: item.y + (item.height ?? 1) / 2 };
+}
+
+function drawCombatEffects(actors, animated) {
+  const plan = viewMode === "plan";
+  const actorAnchor = id => actors?.anchors?.get(id);
+  function beamAnchor([id, targetId, tx, ty, sx, sy]) {
+    const center = buildingCenter(id);
+    const source = center ? project(center.x, center.y) : project(sx / 512 + 1, sy / 512 + 1);
+    const target = actorAnchor(targetId) ?? project(tx / 512, ty / 512);
+    if (!plan) {
+      const box = hitBoxes.get(defensePlacementId(id, false));
+      source.y = box?.image ? box.y + box.height * .19 : source.y - 1.6 * halfTile.y;
+      if (!actorAnchor(targetId)) target.y -= 7 / camera.scale;
+    }
+    return { source, target };
+  }
+  fx.draw(ctx, visualTick, { project, scale: camera.scale, plan, animated, arcs, projectiles: replayProjectiles, beams: replayBeams,
+    actorAnchor, beamAnchor, projectileInfo: type => battleArt.projectiles?.[type], effects: effectsEnabled });
 }
 
 export function setReplayProjectiles(rows) {
@@ -874,17 +976,22 @@ export function setReplaySpells(rows) {
   if (rows.length === replaySpells.length && rows.every((row, index) =>
     row.every((value, column) => value === replaySpells[index][column]))) return;
   replaySpells = rows;
-  renderSoon();
+  paintedZones = groundZones(rows);
+  activeSpellZones = activeSpellEffects(rows);
+  if (updateBuildingSpellEffects() && !world?.scenery) invalidateWorld();
+  else renderSoon();
 }
 
-export function setReplayDefenses(rows) {
+export function setReplayDefenses(rows, enabled = true) {
+  if (!enabled) fx.clearTraps();
+  else if (effectsEnabled && visualTick === 0 && !rows.length) fx.observe(0, { spent: new Set() });
   if (rows.length === replayDefenses.length && rows.every((row, index) =>
     row.every((value, column) => value === replayDefenses[index][column]))) return;
   replayDefenses = rows;
   const spent = new Set();
   const sprites = new Map();
   for (const [nativeId, , used, angle, tier] of rows) {
-    const id = scene?.recorded ? nativeId : nativeId - (used ? 503_000_000 : 500_000_000);
+    const id = defensePlacementId(nativeId, used);
     const item = placements.get(id);
     if (used) spent.add(id);
     const sprite = used ? item?.spentSprite :
@@ -894,24 +1001,36 @@ export function setReplayDefenses(rows) {
   const spentChanged = spent.size !== replaySpent.size || [...spent].some(id => !replaySpent.has(id));
   const spritesChanged = sprites.size !== replayDefenseSprites.size ||
     [...sprites].some(([id, sprite]) => replayDefenseSprites.get(id)?.url !== sprite.url);
+  if (effectsEnabled && enabled) fx.observe(visualTick, { spent, placements });
   replaySpent = spent;
   replayDefenseSprites = sprites;
+  const effectsChanged = updateBuildingSpellEffects();
   if (spritesChanged) refreshPlacementSprites([...sprites.values()].map(sprite => ({ sprite })));
-  else if (spentChanged) invalidateWorld();
+  else if (spentChanged || (effectsChanged && !world?.scenery)) invalidateWorld();
   else renderSoon();
 }
 
-function drawReplayDefenses() {
+function drawReplayDefenses(animated) {
   const pixel = 1 / camera.scale;
   const traps = byId("show-traps").checked;
   for (const [id, frozen, spent, angle, tier] of replayDefenses) {
-    const item = placements.get(id - (spent ? 503_000_000 : 500_000_000));
+    const item = placements.get(defensePlacementId(id, spent));
     if (!item || replayDestroyed.has(item.id) || (spent && !traps)) continue;
     const width = item.width ?? 1;
     const height = item.height ?? 1;
     const center = project(item.x + width / 2, item.y + height / 2);
+    if (animated && spent) {
+      const sprite = clips.building(null, item.id, visualTick, false,
+        scenerySettings(item, item.defense ? defenseValue(item) : null));
+      if (sprite) {
+        const w = (width + height) * halfTile.x;
+        const h = w * sprite.height / sprite.width;
+        paintReplaySprite(sprite, center.x - w / 2, center.y - h * .73, w, h);
+        continue;
+      }
+    }
     const hasStateSprite = spriteImage(replayDefenseSprites.get(item.id)?.url);
-    if ((spent && !hasStateSprite) || frozen) {
+    if ((spent && !hasStateSprite) || (frozen && !placementImage(item))) {
       ctx.save();
       polygon(quad(item.x, item.y, width, height));
       ctx.fillStyle = frozen ? "#a4e6ff47" : "#55483534";
@@ -943,43 +1062,66 @@ export function setSpellPreview(type, radius = 0) {
   if (spellPreview?.type === next?.type && spellPreview?.radius === next?.radius) return;
   spellPreview = next;
   if (!next) spellCursor = undefined;
+  updateBoardHover();
   renderSoon();
 }
 
-function drawSpellZone(type, x, y, radius, applied, preview = false) {
+function drawSpellZone(type, x, y, radius, applied, kind) {
   const point = project(x / 512, y / 512);
   const tiles = radius / 512;
   const plan = viewMode === "plan";
   const pixel = 1 / camera.scale;
-  const color = SPELL_COLORS.get(type) ?? "#d8edf8";
+  const color = zoneColor(type);
+  const preview = kind === "preview";
+  const aura = kind === "aura";
+  const rx = tiles * (plan ? planTile : Math.SQRT2 * halfTile.x);
+  const ry = tiles * (plan ? planTile : Math.SQRT2 * halfTile.y);
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.scale(1, ry / rx);
   ctx.beginPath();
-  ctx.ellipse(point.x, point.y, tiles * (plan ? planTile : Math.SQRT2 * halfTile.x),
-    tiles * (plan ? planTile : Math.SQRT2 * halfTile.y), 0, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.globalAlpha = preview ? .06 : applied ? .18 : .10;
+  ctx.arc(0, 0, rx, 0, 2 * Math.PI);
+  if (preview || !applied) {
+    ctx.fillStyle = color + "12";
+  } else {
+    const wash = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    if (kind === "impact") {
+      wash.addColorStop(0, color + "93");
+      wash.addColorStop(.58, color + "51");
+      wash.addColorStop(1, color + "00");
+    } else {
+      wash.addColorStop(0, color + (aura ? "00" : "10"));
+      wash.addColorStop(.78, color + (aura ? "08" : "1a"));
+      wash.addColorStop(1, color + (aura ? "35" : "64"));
+    }
+    ctx.fillStyle = wash;
+  }
   ctx.fill();
-  ctx.globalAlpha = preview ? .9 : applied ? .96 : .76;
-  ctx.setLineDash(preview ? [3 * pixel, 4 * pixel] : applied ? [] : [7 * pixel, 4 * pixel]);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = applied && !preview ? 2 * pixel : 1.5 * pixel;
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.globalAlpha = 1;
+  if (kind !== "impact") {
+    if (!applied) ctx.setLineDash(preview ? [3 * pixel, 4 * pixel] : [7 * pixel, 4 * pixel]);
+    ctx.strokeStyle = color + (aura ? "95" : "ef");
+    ctx.lineWidth = (aura ? 1 : preview ? 1.5 : 2) * pixel;
+    ctx.stroke();
+  }
+  if (applied && kind === "spell" && effectsEnabled && clips.ready(!plan))
+    spellParticles(ctx, type, color, rx, visualTick, pixel);
+  ctx.restore();
   if (preview) {
     ctx.beginPath();
     ctx.arc(point.x, point.y, 2 * pixel, 0, Math.PI * 2);
+    ctx.fillStyle = color;
     ctx.fill();
   }
 }
 
-function drawSpellZones() {
+function drawSpellZones(preview = false) {
   ctx.save();
   polygon(quad(0, 0, 50, 50));
   ctx.clip();
-  for (const [, type, x, y, radius, applied] of replaySpells) drawSpellZone(type, x, y, radius, applied);
-  if (spellPreview && spellCursor) {
+  if (!preview) for (const { type, x, y, radius, applied, kind } of paintedZones) drawSpellZone(type, x, y, radius, applied, kind);
+  if (preview && spellPreview && spellCursor) {
     drawSpellZone(spellPreview.type, (spellCursor.x + .5) * 512, (spellCursor.y + .5) * 512,
-      spellPreview.radius, false, true);
+      spellPreview.radius, false, "preview");
   }
   ctx.restore();
 }
@@ -1020,7 +1162,9 @@ function drawReplayBeams() {
 }
 
 export function setReplayActors(rows, style) {
-  replayActors = { rows, ...style };
+  if (effectsEnabled) fx.observe(visualTick, { actors: rows });
+  const tracks = motion.update(rows, visualTick, battleArt.actors, buildingCenter);
+  replayActors = { rows, tracks, ...style };
   renderSoon();
 }
 
@@ -1077,10 +1221,20 @@ export function setReplayFrame(frames, events) {
   let wallsChanged = false;
   let inspectionChanged = false;
   if (frames === null) {
+    if (fx.active(visualTick)) renderSoon();
+    motion.reset();
+    if (celebration) setBattleAnimations(false);
+    clips.reset();
+    motionEvents = undefined;
+    arcs.clear();
+    fx.reset();
+    effectsEnabled = false;
+    visualTick = 0;
     inspectionChanged = replayHealth.has(selected);
     redraw = damagedPlacements.size > 0 || replayDeployments.length > 0 || Boolean(replayActors?.rows.length) ||
       replayProjectiles.length > 0 || replayBeams.length > 0 || replaySpells.length > 0 || replayDefenses.length > 0;
-    worldChanged = replayDestroyed.size > 0 || replaySpent.size > 0 || replayDefenseSprites.size > 0;
+    worldChanged = replayDestroyed.size > 0 || replaySpent.size > 0 || replayDefenseSprites.size > 0 ||
+      buildingSpellEffects.size > 0;
     wallsChanged = [...replayDestroyed].some(id => placements.get(id)?.kind === "wall");
     replayHealth.clear();
     damagedPlacements.clear();
@@ -1090,10 +1244,14 @@ export function setReplayFrame(frames, events) {
     replayProjectiles = [];
     replayBeams = [];
     replaySpells = [];
+    paintedZones = [];
+    activeSpellZones = activeSpellEffects([]);
+    buildingSpellEffects.clear();
     replayDefenses = [];
     replaySpent.clear();
     replayDefenseSprites.clear();
   } else {
+    if (effectsEnabled && frames.length) fx.observe(visualTick, { frames, placements });
     for (const frame of frames) {
       for (const [id, hp, maxHp] of frame.health ?? []) {
         const wasDamaged = damagedPlacements.delete(id);
@@ -1124,12 +1282,28 @@ export function setReplayFrame(frames, events) {
 }
 
 function draw() {
-  const { width, height, ratio } = screen;
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const { width, height } = screen;
+  if (!width || !height) return;
+  ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (!scene || width === 0 || height === 0) return;
-  world ??= renderWorld();
+  if (!scene) return;
+  const animated = clips.ready(viewMode === "iso");
+  if (animated) clips.observe(visualTick, placements, replayActors?.positions ? replayActors.tracks : null, {
+    events: motionEvents, arcs,
+    defenses: replayDefenses, idFor: defensePlacementId, beams: replayBeams, spells: replaySpells,
+    setting: item => item.defense && defenseValue(item), destroyed: replayDestroyed,
+    projectiles: replayProjectiles, recallPossible: Boolean(replayActors?.positions && replayActors.recallPossible?.(visualTick)),
+  });
+  const layered = animated || (viewMode === "iso" && Boolean(replayActors?.positions && replayActors.rows.length));
+  if (!world || layered !== Boolean(world.scenery)) {
+    world = renderWorld(layered);
+    updateBoardHover();
+  }
   const { scale, x, y } = camera;
+  const board = scene.board;
+  const center = project((board.left + board.right) / 2, (board.top + board.bottom) / 2);
+  const span = board.right - board.left + board.bottom - board.top;
+  positionLandscape("home", 0, x + center.x * scale, y + center.y * scale, span * halfTile.x * scale, viewMode === "plan");
   const left = Math.max(world.left, -x / scale);
   const top = Math.max(world.top, -y / scale);
   const right = Math.min(world.right, (width - x) / scale);
@@ -1140,20 +1314,38 @@ function draw() {
     ctx.drawImage(worldCanvas, (left - world.left) * world.density, (top - world.top) * world.density,
       w * world.density, h * world.density, x + left * scale, y + top * scale, w * scale, h * scale);
   }
-  if (selected !== null || configurablePlacements.length || damagedPlacements.size || replayDeployments.length ||
+  if (layered || selected !== null || configurablePlacements.length || damagedPlacements.size || replayDeployments.length ||
       plannedDeployments.length || replayActors?.rows.length || replayProjectiles.length || replayBeams.length ||
-      replaySpells.length || replayDefenses.length || spellCursor) {
+      replaySpells.length || replayDefenses.length || spellCursor || hoveredTile || hoveredPlacement || fx.active(visualTick)) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    if (replaySpells.length || spellCursor) drawSpellZones();
-    if (replayDefenses.length) drawReplayDefenses();
+    const actors = replayActors && (replayActors.rows.length || (animated && clips.deaths.size)) &&
+      actorLayer(replayActors.tracks, replayActors, {
+      ctx, scale, plan: viewMode === "plan", project, tick: visualTick, zones: activeSpellZones.actors,
+      catalogue: battleArt, sprite: spriteImage, paint: paintReplaySprite, font: canvasFont, clips: animated ? clips : null,
+      victoryMs: celebration?.elapsed,
+    });
+    if (replaySpells.length) drawSpellZones();
+    const paintScenery = ({ id, box, clip, placement }) => {
+      if (box.x > right || box.y > bottom || box.x + box.width < left || box.y + box.height < top) return;
+      const effect = buildingSpellEffects.get(id);
+      const image = animated && placement && clips.building(clip, id, visualTick, effect === frozenSprite, placement);
+      const shot = animated && placement && !placement.empty && effect !== frozenSprite && clips.recoil(id, visualTick);
+      if (shot) muzzle(ctx, box, placement.name, shot, () =>
+        paintReplaySprite(image || box.image, box.x, box.y, box.width, box.height, effect));
+      else paintReplaySprite(image || box.image, box.x, box.y, box.width, box.height, effect);
+    };
+    if (actors && replayActors.positions) actors.draw(world.scenery ?? [], paintScenery);
+    else if (world.scenery) world.scenery.forEach(paintScenery);
+    if (replayDefenses.length) drawReplayDefenses(animated);
     if (configurablePlacements.length) drawDefenseDebug();
+    if (hoveredTile || hoveredPlacement) drawHoverTarget();
     drawSelection();
     if (damagedPlacements.size || replayDeployments.length) drawReplay();
-    if (replayActors?.rows.length) drawReplayActors();
-    if (replayBeams.length) drawReplayBeams();
-    if (replayProjectiles.length) drawReplayProjectiles();
+    if (replayBeams.length || replayProjectiles.length || fx.active(visualTick)) drawCombatEffects(actors, animated);
+    if (actors) actors.labels();
+    if (spellCursor && spellPreview) drawSpellZones(true);
     for (const order of plannedDeployments) drawDeploymentMarker(order);
     ctx.restore();
   }
@@ -1170,16 +1362,27 @@ function villagePoint(x, y) {
   return { px, py, gx, gy };
 }
 
-function updateSpellCursor(x, y) {
-  if (!scene?.playArea || !spellPreview) return;
-  const { gx, gy } = villagePoint(x, y);
-  const tileX = Math.floor(gx), tileY = Math.floor(gy);
-  if (tileX < 0 || tileY < 0 || tileX >= 50 || tileY >= 50) {
-    clearSpellCursor();
-    return;
-  }
-  if (spellCursor?.x === tileX && spellCursor?.y === tileY) return;
-  spellCursor = { x: tileX, y: tileY };
+function canvasPoint({ clientX, clientY }) {
+  const bounds = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - bounds.left) * screen.width / bounds.width,
+    y: (clientY - bounds.top) * screen.height / bounds.height,
+  };
+}
+
+function deploymentTile({ gx, gy }) {
+  if (!scene?.playArea) return null;
+  const x = Math.floor(gx), y = Math.floor(gy);
+  const { left, top, right, bottom } = scene.board;
+  if (!(x >= left && x < right && y >= top && y < bottom)) return null;
+  deployment ??= blockedTiles();
+  return { x, y, deployable: !deployment(x, y) };
+}
+
+function updateSpellCursor(tile) {
+  if (!spellPreview || !tile) return clearSpellCursor();
+  if (spellCursor?.x === tile.x && spellCursor?.y === tile.y) return;
+  spellCursor = tile;
   renderSoon();
 }
 
@@ -1189,33 +1392,86 @@ function clearSpellCursor() {
   renderSoon();
 }
 
-function selectAt(x, y) {
-  if (!scene) return;
-  const { px, py, gx, gy } = villagePoint(x, y);
-  if (scene.playArea) {
-    const tileX = Math.floor(gx);
-    const tileY = Math.floor(gy);
-    const withinBoard = tileX >= 0 && tileX < 50 && tileY >= 0 && tileY < 50;
-    deployment ??= blockedTiles();
-    const detail = { x: tileX, y: tileY, deployable: withinBoard && !deployment(tileX, tileY) };
-    if (!document.dispatchEvent(new CustomEvent("village-deployment-tile", { detail, cancelable: true }))) return;
+function placementVisible(item, traps) {
+  return item.kind !== "trap" || (traps && (!replaySpent.has(item.id) || replayDefenseSprites.has(item.id)));
+}
+
+function hitsPaintedPlacement(box, x, y) {
+  if (!box) return false;
+  if (box.points) {
+    let direction = 0;
+    for (let i = 0; i < box.points.length; i += 1) {
+      const start = box.points[i];
+      const end = box.points[(i + 1) % box.points.length];
+      const side = (end.x - start.x) * (y - start.y) - (end.y - start.y) * (x - start.x);
+      if (direction * side < 0) return false;
+      direction ||= Math.sign(side);
+    }
+    return true;
   }
+  if (!(x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height)) return false;
+  if (!box.image) return true;
+  const ix = Math.floor((x - box.x) / box.width * box.image.width) + box.image.left;
+  const iy = Math.floor((y - box.y) / box.height * box.image.height) + box.image.top;
+  return box.image.alpha[iy * box.image.image.naturalWidth + ix] > 45;
+}
+
+function placementAt({ px, py, gx, gy }) {
   const traps = byId("show-traps").checked;
   for (let i = ordered.length - 1; i >= 0; i -= 1) {
     const item = ordered[i];
-    const box = hitBoxes.get(item.id);
-    if (box && px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height) {
-      const ix = Math.floor((px - box.x) / box.width * box.image.width) + box.image.left;
-      const iy = Math.floor((py - box.y) / box.height * box.image.height) + box.image.top;
-      if (box.image.alpha[iy * box.image.image.naturalWidth + ix] > 45) return inspect(item);
-    }
+    if (placementVisible(item, traps) && !replayDestroyed.has(item.id) &&
+        hitsPaintedPlacement(hitBoxes.get(item.id), px, py)) return item;
   }
   for (let i = ordered.length - 1; i >= 0; i -= 1) {
     const item = ordered[i];
-    if (!traps && item.kind === "trap") continue;
-    if (gx >= item.x && gx < item.x + (item.width ?? 1) && gy >= item.y && gy < item.y + (item.height ?? 1)) return inspect(item);
+    if (placementVisible(item, traps) &&
+        gx >= item.x && gx < item.x + (item.width ?? 1) && gy >= item.y && gy < item.y + (item.height ?? 1)) return item;
   }
-  inspect(null);
+  return null;
+}
+
+function updateBoardHover() {
+  let cursor = "grab", tile = null, placement = null;
+  if (hoveredPointer && scene && !canvas.hasAttribute("data-dragging")) {
+    const { x, y } = canvasPoint(hoveredPointer);
+    if (x >= 0 && x < screen.width && y >= 0 && y < screen.height) {
+      const point = villagePoint(x, y);
+      if (deploymentMode) tile = deploymentTile(point);
+      if (tile) cursor = tile.deployable || deploymentMode === "spell" ? "target" : "blocked";
+      else if ((placement = placementAt(point))) cursor = "inspect";
+    }
+  }
+  const cursorChanged = canvas.dataset.cursor !== cursor;
+  if (cursorChanged) canvas.dataset.cursor = cursor;
+  if (cursorChanged || hoveredPlacement !== placement || hoveredTile?.x !== tile?.x || hoveredTile?.y !== tile?.y) {
+    hoveredPlacement = placement;
+    hoveredTile = tile;
+    renderSoon();
+  }
+  updateSpellCursor(tile);
+}
+
+export function setDeploymentMode(mode) {
+  if (deploymentMode === mode) return;
+  deploymentMode = mode;
+  updateBoardHover();
+}
+
+function selectAt(x, y) {
+  if (!scene) return;
+  const point = villagePoint(x, y);
+  const detail = deploymentTile(point);
+  if (detail && !document.dispatchEvent(new CustomEvent("village-deployment-tile", { detail, cancelable: true }))) return;
+  inspect(placementAt(point));
+}
+
+function showBuildingArt(id, sprite) {
+  const image = byId(id);
+  image.hidden = !sprite?.url;
+  if (!sprite?.url || image.getAttribute("src") === sprite.url) return;
+  image.onerror = () => { image.hidden = true; };
+  image.src = sprite.url;
 }
 
 function inspect(item) {
@@ -1226,9 +1482,10 @@ function inspect(item) {
   byId("clear-selection").hidden = !item;
   if (item) {
     byId("inspection-name").textContent = item.defense?.role === "crafting_station"
-      ? t("defense_crafting_station_name") : item.name;
+      ? t("defense_crafting_station_name") : buildingLabel(item.name,pageLanguage);
     const shown = (viewMode === "iso" ? activeWallSprites.get(item.id) : undefined) ??
       replayDefenseSprites.get(item.id) ?? item.sprite;
+    showBuildingArt("inspection-art", shown);
     const sprite = shown?.kind === "neighbor" ? t("reference_level", { level: shown.level })
       : t({ reference: "reference_visual", archive: "sprite_archive", export: "game_export" }[shown?.kind] ?? "map_marker");
     const fields = [
@@ -1238,7 +1495,7 @@ function inspect(item) {
       ["orientation", firingDirection(item) ? t(`defense_option_${firingDirection(item)}`) : item.orientation ?? t("missing_orientation")],
       ["sprite", sprite],
     ];
-    if (viewMode === "plan") fields.push(["type", planPalette[planCategory(item)].label]);
+    if (viewMode === "plan") fields.push(["type", t(planLabels[planCategory(item)])]);
     if (item.supercharge) fields.push(["lightning_level", item.supercharge]);
     const health = replayHealth.get(item.id);
     const crafted = item.defense?.crafted && defenseValue(item);
@@ -1256,20 +1513,8 @@ function inspect(item) {
   renderSoon();
 }
 
-function message(text, error = false, preparing = false) {
-  const el = byId("view-message");
-  el.hidden = !text;
-  el.classList.toggle("error", error);
-  byId("preparation-animation").hidden = !preparing;
-  byId("view-message-text").textContent = text;
-}
-
 function currentLayout() {
   return uploaded ?? catalogue.find(item => item.id === byId("layout-select").value);
-}
-
-function levelMode() {
-  return byId("mode-options").querySelector("input:checked").value;
 }
 
 function layoutStats({ rating, votes, viewsDisplay } = {}) {
@@ -1321,8 +1566,12 @@ function updateCaption() {
   const neighbors = scene.objects.filter(o => o.sprite?.kind === "reference" ||
     (viewMode === "iso" && o.sprite?.kind === "neighbor")).length;
   const markers = scene.objects.filter(o => !o.sprite).length;
-  byId("view-subtitle").textContent = [dims, neighbors && t("reference_sprites", { count: neighbors }),
+  const count = scene.objects.length;
+  const placements = t(count === 1 ? "one_placement" : "placements", { count: count.toLocaleString(locale) });
+  byId("view-subtitle").textContent = [dims, placements, neighbors && t("reference_sprites", { count: neighbors }),
     markers && t("markers", { count: markers })].filter(Boolean).join(" · ");
+  byId("layout-select").title = ["view-title", "layout-tags", "rating-value", "rating-votes", "layout-publication", "view-subtitle"]
+    .map(byId).filter(node => !node.hidden && node.textContent).map(node => node.textContent).join(" · ");
 }
 
 function setView(mode) {
@@ -1346,6 +1595,9 @@ function preloadVillage(result) {
 
 function installVillage(result, th, layout, selection, recenter) {
   scene = result;
+  if (!scene.recorded && !layout.document) lastCataloguePlan = layout;
+  updateSource(layout);
+  setFileActions(!scene.recorded);
   placements = new Map(scene.objects.map(item => [item.id, item]));
   for (const item of scene.objects) {
     if (!Object.hasOwn(item, "baseSprite")) item.baseSprite = item.sprite;
@@ -1356,8 +1608,7 @@ function installVillage(result, th, layout, selection, recenter) {
   deployment = null;
   ordered = isometricOrder(scene.objects);
   prepareWalls();
-  byId("header-th").textContent = t("town_hall_short", { level: th });
-  byId("header-count").textContent = t("placements", { count: scene.objects.length.toLocaleString(locale) });
+  showBuildingArt("town-portrait", scene.objects.find(item => planCategory(item) === "town")?.sprite);
   byId("view-title").textContent = layout.name;
   updateLayoutDetails(layout);
   updateCaption();
@@ -1367,18 +1618,25 @@ function installVillage(result, th, layout, selection, recenter) {
   invalidateWorld();
 }
 
-export function showRecordingVillage(result, th) {
+export async function showRecordingVillage(result, th, signal) {
   clearTimeout(timer);
   sceneRequest?.abort();
-  ++ticket;
+  const request = ++ticket;
+  message(t("preparing_village"), false, true);
+  const cancel = () => { if (request === ticket) message(""); };
+  signal.addEventListener("abort", cancel, { once: true });
+  await preloadVillage(result);
+  signal.removeEventListener("abort", cancel);
+  if (signal.aborted || request !== ticket) return false;
   villageBeforeRecording ??= { scene: replayInput ? scene : null, th: replayInput?.th, layout: currentLayout(),
     selection: selected, camera: { ...camera } };
   installVillage(result, th, { name: t("recorded_replay_village") }, null, true);
-  preloadVillage(result)?.then(() => { if (scene === result) invalidateWorld(); });
+  return true;
 }
 
 export function closeRecordingVillage() {
   if (!villageBeforeRecording) return;
+  ++ticket;
   const previous = villageBeforeRecording;
   villageBeforeRecording = null;
   if (!previous.scene || !previous.layout) {
@@ -1407,6 +1665,8 @@ function updateProgressionRange(th) {
 }
 
 async function loadScene(recenter = false) {
+  setFileActions(false);
+  updateLayoutArrows();
   clearTimeout(timer);
   if (villageBeforeRecording?.scene) closeRecordingVillage();
   villageBeforeRecording = null;
@@ -1416,12 +1676,14 @@ async function loadScene(recenter = false) {
   replayInput = null;
   document.dispatchEvent(new Event("village-replay-input"));
   if (!current) return;
-  updateMode();
-  const mode = levelMode();
   const th = Number(byId("catalog-th").value);
-  const body = { layout: current.id, document: current.document, th, mode };
-  if (mode === "progress") {
+  const authored = current.document?.format === EDITOR_FORMAT;
+  byId("progression-panel").hidden = authored;
+  const body = { layout: current.id, document: current.document, th, mode: authored ? "minimum" : "progress" };
+  if (!authored) {
     body.progressionRange = updateProgressionRange(th);
+    updateProgression();
+    if (chargeLevel && body.progressionRange.to >= 18) body.supercharge = chargeLevel;
     body.progress = Number(byId("progress").value);
     body.wallProgress = Number(byId("wall-progress").value);
     body.buildingOrder = byId("building-order").value;
@@ -1432,7 +1694,6 @@ async function loadScene(recenter = false) {
       return;
     }
   }
-  if (mode === "supercharge") body.supercharge = chargeLevel;
   const controller = new AbortController();
   sceneRequest = controller;
   message(t("preparing_village"), false, true);
@@ -1474,20 +1735,19 @@ function populatePlans(preferred) {
   const groups = new Map();
   for (const plan of plans) {
     if (!groups.has(plan.category)) groups.set(plan.category, []);
-    const { rating, votes, views } = layoutStats(plan.source);
-    const label = [rating && `${rating} ★`, votes, views].filter(Boolean).join(" · ");
     const sortValue = sort ? layoutSortValue(plan, sort.field) : 0;
-    groups.get(plan.category).push({ plan, label, sortValue });
+    groups.get(plan.category).push({ plan, sortValue });
   }
   const categories = [...groups].map(([category, entries]) => {
     const group = document.createElement("optgroup");
     group.label = category;
-    const counts = new Map();
-    for (const { label } of entries) counts.set(label, (counts.get(label) ?? 0) + 1);
     if (sort) entries.sort((a, b) => b.sortValue - a.sortValue);
-    for (const { plan, label } of entries) {
-      const option = new Option(label && counts.get(label) > 1 ? `${label} · ${plan.name}` : label || plan.name, plan.id);
-      option.title = plan.name;
+    for (const { plan } of entries) {
+      const stats = layoutStats(plan.source);
+      if (stats.rating) stats.rating += " ★";
+      const metric = stats[sort?.field ?? "rating"];
+      const option = new Option([plan.name, plan.tags, metric].filter(Boolean).join(" · "), plan.id);
+      option.title = [plan.name, stats.rating, stats.votes, stats.views].filter(Boolean).join(" · ");
       group.append(option);
     }
     return group;
@@ -1497,9 +1757,7 @@ function populatePlans(preferred) {
   if (preferred && plans.some(plan => plan.id === preferred)) select.value = preferred;
   select.disabled = plans.length === 0;
   layoutSortButton.disabled = select.disabled;
-  const plan = plans.find(p => p.id === select.value);
-  byId("layout-tags").textContent = plan?.tags || "";
-  byId("layout-tags").hidden = !plan?.tags;
+  updateLayoutArrows();
 }
 
 function populateLevels(levels, preferred) {
@@ -1509,7 +1767,7 @@ function populateLevels(levels, preferred) {
 }
 
 async function loadCatalogue() {
-  const previous = currentLayout();
+  const previous = currentLayout() ?? lastCataloguePlan;
   const refresh = byId("refresh");
   refresh.disabled = true;
   if (!scene && !uploaded) message(t("preparing_village"), false, true);
@@ -1534,11 +1792,22 @@ async function importFile(file) {
   try {
     if (file.size > 16 * 1024 * 1024) throw new Error(t("file_too_large"));
     const document = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+    if (document.format === EDITOR_FORMAT) {
+      const response = await api("/api/village-catalogue");
+      if (!response.ok) throw Error(t("ve_error"));
+      const villageCatalogue = await response.json();
+      let project;
+      try { project = readProject(document, villageCatalogue); }
+      catch { throw Error(t("ve_invalid")); }
+      if (project.kind === "home") openEditorHome(project, "imported");
+      else visitEditor(project.kind, project);
+      return;
+    }
     const named = /(?:^|[^a-z])th(\d{1,2})/i.exec(file.name)?.[1];
     const linked = /^TH(\d{1,2}):/.exec(document.input?.normalized_identifier ?? "")?.[1];
     const hinted = document.generation?.target_town_hall_level || document.layout?.town_hall_level || Number(linked || named);
     const th = hinted >= 1 && hinted <= 19 ? hinted : Number(byId("catalog-th").value) || 19;
-    uploaded = { id: "local-file", document, name: file.name, th };
+    uploaded = { id: "local-file", document, name: file.name, th, origin:"imported" };
     populateLevels(Array.from({ length: 19 }, (_, i) => i + 1), th);
     byId("file-label").textContent = file.name;
     byId("layout-select").replaceChildren(new Option(file.name, "local-file"), new Option(t("back_to_catalogue"), "catalog"));
@@ -1551,8 +1820,7 @@ async function importFile(file) {
       preferredProgressionRange = Number.isInteger(from) && Number.isInteger(to) && 1 <= from && from <= to
         ? { from, to } : {};
       const previous = Object.hasOwn(legacyProgress, generation.mode) ? legacyProgress[generation.mode] : undefined;
-      const mode = previous === undefined ? generation.mode : "progress";
-      if (fillingModes.has(mode)) byId("mode-options").querySelector(`input[value="${mode}"]`).checked = true;
+      if (generation.mode === "minimum") preferredProgressionRange = { from: 1, to: th };
       const progress = previous ?? generation.progress_percent;
       if (Number.isFinite(progress)) byId("progress").value = progress;
       const wallProgress = generation.wall_progress_percent ?? progress;
@@ -1560,7 +1828,7 @@ async function importFile(file) {
       byId("building-order").value = generation.building_upgrade_order ?? "random";
       byId("wall-order").value = generation.wall_upgrade_order ?? "center-out-compartments";
       if (Number.isSafeInteger(generation.seed)) byId("seed").value = generation.seed;
-      if ([0, 1, 2].includes(generation.supercharge_level)) chargeLevel = generation.supercharge_level;
+      chargeLevel = [1, 2].includes(generation.supercharge_level) ? generation.supercharge_level : 0;
     }
     loadScene(true);
   } catch (error) {
@@ -1568,18 +1836,12 @@ async function importFile(file) {
   }
 }
 
-function updateMode() {
-  const supercharge = byId("supercharge-option");
-  supercharge.hidden = Number(byId("catalog-th").value) < 18;
-  if (supercharge.hidden && levelMode() === "supercharge") {
-    byId("mode-options").querySelector('input[value="progress"]').checked = true;
-  }
-  const mode = levelMode();
-  byId("progress-field").hidden = mode !== "progress";
-  byId("seed-field").hidden = mode !== "progress";
-  byId("supercharge-field").hidden = mode !== "supercharge";
+function updateProgression() {
+  const available = Number(progressionTo.value) >= 18;
+  byId("supercharge-field").hidden = !available;
+  byId("help-supercharge").hidden = !available || chargeLevel === 0;
   for (const slider of progressSliders) byId(`${slider.id}-value`).value = t("percent", { value: slider.value });
-  for (const button of chargeButtons) button.setAttribute("aria-pressed", Number(button.dataset.charge) <= chargeLevel);
+  for (const button of chargeButtons) button.setAttribute("aria-pressed", Number(button.dataset.charge) === chargeLevel);
 }
 
 function zoom(factor, x = screen.width / 2, y = screen.height / 2) {
@@ -1588,63 +1850,113 @@ function zoom(factor, x = screen.width / 2, y = screen.height / 2) {
   camera.scale = Math.min(camera.fit * 7, Math.max(camera.fit * 0.45, previous * factor));
   camera.x = x - (x - camera.x) * camera.scale / previous;
   camera.y = y - (y - camera.y) * camera.scale / previous;
+  updateBoardHover();
   renderSoon();
 }
 
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
-  zoom(Math.exp(-Math.max(-180, Math.min(180, event.deltaY)) * 0.003), event.offsetX, event.offsetY);
-  updateSpellCursor(event.offsetX, event.offsetY);
+  const { x, y } = canvasPoint(event);
+  hoveredPointer = { clientX: event.clientX, clientY: event.clientY };
+  zoom(Math.exp(-Math.max(-180, Math.min(180, event.deltaY)) * 0.003), x, y);
 }, { passive: false });
+
+function deploymentHold(phase, tile = null) {
+  return !document.dispatchEvent(new CustomEvent("village-deployment-hold", {
+    detail: { phase, tile },
+    cancelable: phase === "start",
+  }));
+}
+
 canvas.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
+  const { x, y } = canvasPoint(event);
   canvas.setPointerCapture(event.pointerId);
-  pointers.set(event.pointerId, { x: event.offsetX, y: event.offsetY, distance: 0 });
-  updateSpellCursor(event.offsetX, event.offsetY);
+  const tile = event.pointerType === "mouse" && pointers.size === 0 && deploymentMode === "unit"
+    ? deploymentTile(villagePoint(x, y)) : null;
+  const held = Boolean(tile && deploymentHold("start", tile));
+  if (held) event.preventDefault();
+  pointers.set(event.pointerId, { x, y, startX: x, startY: y, dragged: false, held });
+  if (pointers.size > 1) {
+    for (const pointer of pointers.values()) {
+      if (pointer.held) deploymentHold("stop");
+      pointer.dragged = true;
+    }
+  }
+  canvas.toggleAttribute("data-dragging", pointers.size > 1);
+  trackPointer(event);
 });
+
+function trackPointer(event) {
+  hoveredPointer = event.pointerType === "touch" ? null : { clientX: event.clientX, clientY: event.clientY };
+  updateBoardHover();
+}
+
+canvas.addEventListener("pointerenter", trackPointer);
 canvas.addEventListener("pointermove", event => {
   const pointer = pointers.get(event.pointerId);
   if (!pointer) {
-    updateSpellCursor(event.offsetX, event.offsetY);
+    trackPointer(event);
     return;
   }
-  clearSpellCursor();
-  const x = event.offsetX, y = event.offsetY;
-  const dx = x - pointer.x, dy = y - pointer.y;
+  const { x, y } = canvasPoint(event);
+  if (pointer.held) {
+    const tile = x >= 0 && x < screen.width && y >= 0 && y < screen.height
+      ? deploymentTile(villagePoint(x, y)) : null;
+    deploymentHold(tile ? "move" : "stop", tile);
+    trackPointer(event);
+    return;
+  }
   if (pointers.size === 1) {
-    camera.x += dx;
-    camera.y += dy;
+    const fromX = pointer.dragged ? pointer.x : pointer.startX;
+    const fromY = pointer.dragged ? pointer.y : pointer.startY;
+    if (pointer.dragged || Math.hypot(x - fromX, y - fromY) >= dragThreshold) {
+      camera.x += x - fromX;
+      camera.y += y - fromY;
+      pointer.dragged = true;
+    }
   } else {
-    const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
+    const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)[1];
     const old = Math.hypot(pointer.x - other.x, pointer.y - other.y);
     const next = Math.hypot(x - other.x, y - other.y);
     if (old > 1) zoom(next / old, (x + other.x) / 2, (y + other.y) / 2);
-    other.distance = Infinity;
-    pointer.distance = Infinity;
   }
-  pointer.distance += Math.hypot(dx, dy);
   pointer.x = x;
   pointer.y = y;
-  renderSoon();
+  canvas.toggleAttribute("data-dragging", pointer.dragged);
+  trackPointer(event);
+  if (pointer.dragged) renderSoon();
 });
 canvas.addEventListener("pointerup", event => {
-  if (pointers.get(event.pointerId)?.distance < 5) selectAt(event.offsetX, event.offsetY);
+  const pointer = pointers.get(event.pointerId);
+  const { x, y } = canvasPoint(event);
   pointers.delete(event.pointerId);
-  if (event.pointerType === "touch") clearSpellCursor();
-  else updateSpellCursor(event.offsetX, event.offsetY);
+  canvas.toggleAttribute("data-dragging", [...pointers.values()].some(entry => entry.dragged));
+  if (pointer?.held) deploymentHold("stop");
+  else if (pointer && !pointer.dragged && Math.hypot(x - pointer.startX, y - pointer.startY) < dragThreshold) selectAt(x, y);
+  trackPointer(event);
 });
-canvas.addEventListener("pointercancel", event => {
-  pointers.delete(event.pointerId);
-  clearSpellCursor();
-});
-canvas.addEventListener("pointerleave", clearSpellCursor);
+function clearBoardHover() {
+  hoveredPointer = null;
+  updateBoardHover();
+}
+
+for (const type of ["pointercancel", "lostpointercapture"]) {
+  canvas.addEventListener(type, event => {
+    if (pointers.get(event.pointerId)?.held) deploymentHold("stop");
+    if (!pointers.delete(event.pointerId)) return;
+    canvas.toggleAttribute("data-dragging", [...pointers.values()].some(entry => entry.dragged));
+    clearBoardHover();
+  });
+}
+canvas.addEventListener("pointerleave", clearBoardHover);
 canvas.addEventListener("keydown", event => {
   const pans = { ArrowLeft: [28, 0], ArrowRight: [-28, 0], ArrowUp: [0, 28], ArrowDown: [0, -28] };
   if (pans[event.key]) {
     event.preventDefault();
     camera.x += pans[event.key][0];
     camera.y += pans[event.key][1];
-    clearSpellCursor();
+    updateBoardHover();
     renderSoon();
   } else if (["+", "=", "-", "0"].includes(event.key)) {
     clearSpellCursor();
@@ -1663,29 +1975,49 @@ layoutSortButton.addEventListener("click", () => {
   layoutSortButton.title = label;
   populatePlans(byId("layout-select").value);
 });
-byId("layout-select").addEventListener("change", () => {
-  if (byId("layout-select").value === "catalog") {
-    uploaded = null;
-    byId("file-label").textContent = t("import_layout");
-    loadCatalogue();
+function updateLayoutArrows() {
+  const select = byId("layout-select");
+  byId("previous-plan").disabled = !!uploaded || select.selectedIndex <= 0;
+  byId("next-plan").disabled = !!uploaded || select.selectedIndex < 0 || select.selectedIndex >= select.options.length - 1;
+}
+for (const [id, step] of [["previous-plan", -1], ["next-plan", 1]]) {
+  byId(id).addEventListener("click", () => {
+    const select = byId("layout-select");
+    select.selectedIndex += step;
+    select.dispatchEvent(new Event("change", { bubbles:true }));
+  });
+}
+function returnToCatalogue() {
+  if (!uploaded && !scene?.recorded) {
+    const plans = byId("layout-select");
+    plans.focus();
+    if (navigator.userActivation?.isActive && !plans.disabled) plans.showPicker?.();
     return;
   }
-  const plan = currentLayout();
-  byId("layout-tags").hidden = !plan?.tags;
-  byId("layout-tags").textContent = plan?.tags || "";
+  uploaded = null;
+  byId("file-label").textContent = t("import_layout");
+  loadCatalogue();
+}
+byId("catalogue").onclick=returnToCatalogue;
+byId("layout-select").addEventListener("change", () => {
+  if (byId("layout-select").value === "catalog") return returnToCatalogue();
   loadScene(true);
 });
 byId("file-input").addEventListener("change", event => { importFile(event.target.files[0]); event.target.value = ""; });
 const sidePanels = ["village", "inference"].map(name => ({ name, button: byId(`toggle-${name}`), panel: byId(`${name}-panel`) }));
+const panelBackdrop = byId("dismiss-panel");
 let desktopPanels;
 
 function showPanel(side, open) {
-  if (!open && side.panel.contains(document.activeElement)) side.button.focus({ preventScroll: true });
+  const returnFocus = !open && (side.panel.contains(document.activeElement) || document.activeElement === panelBackdrop);
   side.panel.hidden = !open;
+  if (returnFocus) side.button.focus({ preventScroll: true });
   side.button.setAttribute("aria-expanded", String(open));
   const label = t(`${open ? "collapse" : "expand"}_${side.name}`);
   side.button.setAttribute("aria-label", label);
   side.button.title = label;
+  panelBackdrop.hidden = !compactPanels.matches || !open;
+  if (compactPanels.matches && open) (side.name==="village"?side.button:byId("close-inference")).focus({preventScroll:true});
 }
 
 function adaptPanels() {
@@ -1709,16 +2041,28 @@ for (const side of sidePanels) {
   });
 }
 compactPanels.addEventListener("change", adaptPanels);
+byId("close-inference").addEventListener("click", () => byId("toggle-inference").click());
+panelBackdrop.addEventListener("click", () => sidePanels.find(side => !side.panel.hidden)?.button.click());
 adaptPanels();
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !compactPanels.matches) return;
+  if (!compactPanels.matches || document.querySelector("dialog[open]")) return;
   const open = sidePanels.find(side => !side.panel.hidden);
-  if (open) open.button.click();
+  if (!open) return;
+  if (event.key === "Escape") open.button.click();
+  if (event.key !== "Tab") return;
+  const controls = [...open.panel.querySelectorAll("button, a[href], input, select, summary, [tabindex]")]
+    .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
+  if(open.name==="village") controls.unshift(open.button);
+  const first = controls[0], last = controls.at(-1);
+  if (!controls.includes(document.activeElement) ||
+      document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
 });
 byId("refresh").addEventListener("click", loadCatalogue);
 byId("view-iso").addEventListener("click", () => setView("iso"));
 byId("view-plan").addEventListener("click", () => setView("plan"));
-byId("mode-options").addEventListener("change", () => loadScene());
 for (const [select, bound] of [[progressionFrom, "from"], [progressionTo, "to"]]) {
   select.addEventListener("change", () => {
     preferredProgressionRange[bound] = Number(select.value);
@@ -1730,14 +2074,13 @@ for (const id of ["building-order", "wall-order"]) {
 }
 for (const button of chargeButtons) {
   button.addEventListener("click", () => {
-    const level = Number(button.dataset.charge);
-    chargeLevel = level === chargeLevel ? level - 1 : level;
+    chargeLevel = Number(button.dataset.charge);
     loadScene();
   });
 }
 for (const slider of progressSliders) {
   slider.addEventListener("input", () => {
-    updateMode();
+    updateProgression();
     clearTimeout(timer);
     timer = setTimeout(loadScene, 140);
   });
@@ -1745,6 +2088,10 @@ for (const slider of progressSliders) {
 byId("seed").addEventListener("change", () => loadScene());
 byId("clear-selection").addEventListener("click", () => inspect(null));
 byId("show-grid").addEventListener("change", invalidateWorld);
+document.addEventListener("playground-surface", () => {
+  terrain = undefined;
+  invalidateWorld();
+});
 byId("show-defense-debug").addEventListener("change", updateDefenseDebug);
 document.addEventListener("village-defense-changed", () => {
   updateDefenseVisuals();
@@ -1772,5 +2119,148 @@ viewport.addEventListener("drop", event => {
 });
 new ResizeObserver(resize).observe(viewport);
 document.fonts.ready.then(invalidateWorld);
-updateMode();
-loadCatalogue();
+updateProgression();
+const pageLanguage = document.documentElement.lang;
+function updateSource(layout) {
+  const source = scene.recorded ? "recording" : layout.origin ?? "catalogue";
+  showSource(source);
+  const tags = byId("layout-tags");
+  tags.textContent = source === "catalogue" ? [t("editor_catalogue"), layout.tags].filter(Boolean).join(" · ") : t("ve_" + source);
+  tags.hidden = !tags.textContent;
+  if (scene.recorded) return;
+
+  const url = new URL(location.href);
+  const editor = new URL("/village-editor", location.origin);
+  editor.searchParams.set("lang", pageLanguage);
+  url.searchParams.delete("village");
+  url.searchParams.delete("saved");
+  if (layout.savedId) url.searchParams.set("saved", layout.savedId);
+  if (layout.fromEditor) {
+    url.searchParams.set("village", "editor");
+    editor.searchParams.set("import", "1");
+  } else if (layout.savedId) {
+    editor.searchParams.set("saved", layout.savedId);
+  }
+  byId("mode-villages").href = editor.href;
+  const army = new URL(byId("edit-army").href);
+  if (layout.savedId && !layout.fromEditor) army.searchParams.set("saved", layout.savedId);
+  else army.searchParams.delete("saved");
+  byId("edit-army").href = byId("mode-army").href = army.href;
+  if (url.href !== location.href) history.replaceState(null, "", url);
+}
+
+function visitEditor(kind, project) {
+  const query = new URLSearchParams({lang:pageLanguage, type:kind});
+  if (project) {
+    try { sessionStorage.setItem(TRANSFER, JSON.stringify(project)); }
+    catch { message(t("ve_storage"), true); return; }
+    query.set("import", "1");
+  }
+  location.assign("/village-editor?" + query);
+}
+const previewOnly = document.documentElement.hasAttribute("data-preview");
+if (!previewOnly) setupVillagePicker();
+byId("village-type").addEventListener("change", event => {
+  const kind = event.target.value;
+  event.target.value = "home";
+  if (kind !== "home") location.assign("/village-editor?" + new URLSearchParams({lang:pageLanguage,type:kind,play:"1"}));
+});
+function setFileActions(enabled) {
+  for (const id of ["save", "export", "edit-layout"]) byId(id).disabled = !enabled;
+}
+function currentProject() {
+  return uploaded?.document?.format === EDITOR_FORMAT
+    ? uploaded.document : projectFromScene(scene, byId("view-title").textContent);
+}
+let noticeTimer;
+function fileNotice(text, error = false) {
+  const el = byId("file-notice");
+  el.textContent = text;
+  el.hidden = false;
+  el.classList.toggle("error", error);
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+setFileActions(false);
+function newVillage() {
+  location.assign("/village-editor?" + new URLSearchParams({lang:pageLanguage, dialog:"new"}));
+}
+async function getVillageCatalogue() {
+  const response = await api("/api/village-catalogue");
+  if (!response.ok) throw Error(t("ve_error"));
+  return response.json();
+}
+byId("library").onclick=setupLibrary({
+  getCatalogue:getVillageCatalogue,
+  reportError:key=>fileNotice(t("ve_"+key),true),
+  newProject:newVillage, importFile,
+  openProject(project,index,id) {
+    if(!id) return visitEditor(project.kind,project);
+    if(project.kind==="home") openEditorHome(project,"library",id);
+    else location.assign("/village-editor?"+new URLSearchParams({lang:pageLanguage,type:project.kind,saved:id,play:"1"}));
+  },
+  onDelete(id) {
+    if(uploaded?.savedId!==id) return;
+    delete uploaded.savedId;
+    uploaded.origin="draft";
+    if (!scene?.recorded) updateSource(uploaded);
+  },
+});
+byId("edit-layout").addEventListener("click", () => {
+  if(uploaded?.savedId) location.assign(byId("mode-villages").href);
+  else visitEditor("home", currentProject());
+});
+for (const action of ["export", "save"]) {
+  byId(action).addEventListener("click", async () => {
+    const project = currentProject();
+    let clean;
+    try {
+      const response = await api("/api/village-catalogue");
+      if (!response.ok) throw Error();
+      clean = readProject(project, await response.json());
+    } catch { fileNotice(t("ve_invalid"), true); return; }
+    if (action === "export") return exportProject(clean);
+    try {
+      // Snapshot the displayed levels without changing an open editor draft.
+      saveProject(clean);
+      fileNotice(t("ve_saved_copy"));
+    } catch { fileNotice(t("ve_storage"), true); }
+  });
+}
+
+function openEditorHome(project, origin="draft", savedId=null, fromEditor=false) {
+  if (project?.format !== EDITOR_FORMAT || project.kind !== "home") throw Error(t("ve_invalid"));
+  const th = project.boards?.[0]?.items?.find(p => p.key === "Town Hall")?.level;
+  if (!Number.isInteger(th) || typeof project.name !== "string") throw Error(t("ve_invalid"));
+  uploaded = {id:"local-file", document:project, name:project.name, th, origin, savedId, fromEditor};
+  byId("file-label").textContent=t("import_layout");
+  populateLevels([th], th);
+  byId("layout-select").replaceChildren(new Option(project.name, "local-file"), new Option(t("back_to_catalogue"), "catalog"));
+  byId("layout-select").disabled = false;
+  layoutSortButton.disabled = true;
+  byId("layout-tags").hidden = true;
+  loadScene(true);
+}
+async function startVillage() {
+  if (previewOnly) return loadCatalogue();
+  const query = new URLSearchParams(location.search);
+  if (query.get("dialog") === "library") {
+    query.delete("dialog");
+    history.replaceState(null, "", "/?" + query);
+    byId("library").click();
+  }
+  const savedId = query.get("saved");
+  const fromEditor = query.get("village") === "editor";
+  if (fromEditor || savedId) {
+    try {
+      const project = fromEditor
+        ? JSON.parse(sessionStorage.getItem(TRANSFER))
+        : JSON.parse(localStorage.getItem(SAVE_PREFIX + savedId))?.doc;
+      const clean = readProject(project, await getVillageCatalogue());
+      openEditorHome(clean, savedId ? "library" : "draft", savedId, fromEditor);
+      return;
+    } catch { fileNotice(t("ve_invalid"), true); }
+  }
+  loadCatalogue();
+}
+startVillage();

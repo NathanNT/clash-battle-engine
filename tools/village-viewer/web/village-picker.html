@@ -1,0 +1,13 @@
+<div class="village-picker" id="village-picker">
+  <select id="{{village_field}}" aria-label="{{ve_type}}" hidden>
+    <option value="home">{{ve_home}}</option>
+    <option value="capital">{{ve_capital}}</option>
+    <option value="builder">{{ve_builder}}</option>
+  </select>
+  <button type="button" id="village-trigger" popovertarget="village-choices" aria-expanded="false" aria-controls="village-choices" title="{{ve_type}}">
+    <canvas width="80" height="66" aria-hidden="true"></canvas>
+    <span>{{ve_home}}</span>
+    <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div id="village-choices" popover="auto" role="group" aria-label="{{ve_type}}"></div>
+</div>

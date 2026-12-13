@@ -9,7 +9,7 @@ from attack_plan import (BATTLE_SECONDS, CAST_SPELL, HERO_ABILITY, PLACE_ATTACKE
                          RECALL_GROUP_LIMIT, RECALL_SPELL, REDEPLOY_RECALL, SIEGE_RELEASE,
                          TILE_UNITS, TICK_MS, tick_at_second)
 from crafted_defenses import crafted_catalogue, crafted_replay_fields
-from defense_profile import HERO_DATA, HERO_FLAG, REPLAY_STATE, TOWN_HALL
+from defense_profile import HERO_DATA, HERO_FLAG, LEGACY_HOME_HERO_ALTARS, REPLAY_STATE, TOWN_HALL
 from localization import MessageError
 from local_replay import BUILD, PROVENANCE
 
@@ -25,7 +25,6 @@ COLLECTIONS = {
 COMMANDS = {PLACE_ATTACKER: "troop", CAST_SPELL: "spell", PLACE_HERO: "hero",
             HERO_ABILITY: "hero_ability", SIEGE_RELEASE: "siege_release", REDEPLOY_RECALL: "recall"}
 HERO_NAMES = {identity: name for name, identity in HERO_DATA.items()}
-LEGACY_HOME_HERO_ALTARS = frozenset({1_000_022, 1_000_025, 1_000_030, 1_000_066})
 
 
 def invalid():

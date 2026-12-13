@@ -1,0 +1,12 @@
+<fieldset id="replay-layers">
+              <legend class="visually-hidden">{{replay_display}}</legend>
+              <label class="toggle"><input id="replay-layer-destruction" type="checkbox" value="destruction" checked>{{replay_layer_destruction}}</label>
+              <label class="toggle"><input id="replay-layer-health" type="checkbox" value="health" checked>{{replay_layer_health}}</label>
+              <label class="toggle" title="{{replay_layer_deployments_help}}"><input id="replay-layer-deployments" type="checkbox" value="deployments" checked>{{replay_layer_deployments}}</label>
+              <label class="toggle"><input id="replay-layer-actors" type="checkbox" value="actors" checked{{layer_lock}}>{{replay_layer_actors}}</label>
+              <label class="toggle"><input id="replay-layer-actor-health" type="checkbox" value="actor-health"{{actor_health_initial}}{{layer_lock}}>{{replay_layer_actor_health}}</label>
+              <label class="toggle"><input id="replay-layer-projectiles" type="checkbox" value="projectiles" checked{{layer_lock}}>{{replay_layer_projectiles}}</label>
+              <label class="toggle"><input id="replay-layer-spells" type="checkbox" value="spells" checked{{layer_lock}}>{{replay_layer_spells}}</label>
+              <label class="toggle"><input id="replay-layer-defenses" type="checkbox" value="defenses" checked{{layer_lock}}>{{replay_layer_defenses}}</label>
+              <label class="toggle" title="{{battle_effects_help}}"><input id="replay-effects" type="checkbox" checked>{{battle_effects}}</label>
+            </fieldset>

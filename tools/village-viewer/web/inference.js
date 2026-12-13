@@ -1,6 +1,11 @@
-import { closeRecordingVillage, compactPanels, getReplayInput, preloadReplayPortraits, refreshReplayActors, setDeploymentPlan,
+import {markerLabel} from "./village-depth.js";
+import {armyLabel,englishName} from "./village-labels.js";
+import { closeRecordingVillage, compactPanels, getReplayInput, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
   setReplayActors, setReplayBeams, setReplayDefenses, setReplayFrame, setReplayProjectiles, setReplaySpells, setSpellPreview,
-  showRecordingVillage } from "./viewer.js";
+  showRecordingVillage, setBattleArt, setBattleClock, setBattleAnimations, setAnimationVisibility,
+  finishBattleAnimations, animatingBattle, trackProjectileArcs, setMotionEvents } from "./viewer.js";
+import { portraitKey, withActorVisuals } from "./battle-actors.js";
+import { motionEvents, recallGuard } from "./battle-actions.js";
 import { api, language, locale, t } from "./i18n.js";
 import { getDefenseProfile } from "./defense-profile.js";
 import { liveActorMotion, liveBattle, liveProjectileMotion } from "./live-mode.js";
@@ -39,6 +44,10 @@ const action = document.getElementById("deployment-action");
 const armyLink = document.getElementById("army-link");
 const linkSubmit = document.getElementById("import-army-link");
 const finalResult = document.getElementById("show-final-result");
+const replayStrip = document.getElementById("map-replay");
+const stripClock = document.getElementById("map-replay-clock");
+const stripProgress = document.getElementById("map-replay-progress");
+const stripAction = document.getElementById("map-replay-action");
 const status = document.getElementById("inference-status");
 const progress = document.getElementById("replay-progress");
 const replayReserve = document.getElementById("replay-reserve");
@@ -49,7 +58,11 @@ const time = document.getElementById("replay-time");
 const deployment = document.getElementById("replay-deployment");
 const result = document.getElementById("replay-result");
 const layerOptions = document.getElementById("replay-layers");
-const layers = [...layerOptions.querySelectorAll("input")];
+const layers = [...layerOptions.querySelectorAll("input[value]")];
+const replayEffects = document.getElementById("replay-effects");
+const liveEffects = document.getElementById("live-effects");
+const animations = document.getElementById("show-animations");
+let hasBattleClips = false;
 const actorLayers = [document.getElementById("replay-layer-actors"), document.getElementById("replay-layer-actor-health")];
 const projectileLayer = document.getElementById("replay-layer-projectiles");
 const liveProjectileOption = document.getElementById("live-projectile-option");
@@ -95,6 +108,8 @@ const live = Object.fromEntries(["battle", "siege", "observation", "time", "cloc
 const liveSiegePicker = document.getElementById("live-siege-picker");
 let troopNames = {};
 let troopSprites = {};
+let battleArt = {};
+let actorVisualsReady = false;
 const actorSprites = new Map();
 const fileImport = document.getElementById("import-composition-file");
 const rateControls = document.getElementById("live-rate");
@@ -106,7 +121,7 @@ const rateError = document.getElementById("live-rate-error");
 const liveSpeedKey = "clash-playground-live-speed";
 const displayedMultiplier = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
 const scientificMultiplier = new Intl.NumberFormat(locale, { notation: "scientific", maximumFractionDigits: 2 });
-const speedPresets = [1, 2, 4];
+const speedPresets = rateButtons.filter(button => button !== customSpeed).map(button => Number(button.dataset.speed));
 const validLiveSpeed = speed => Number.isFinite(speed) && speed >= .25;
 const compositionLabel = name => name.replace(/[–—]/g, "-");
 let nextLiveSpeed = 1;
@@ -141,8 +156,10 @@ let liveInventory = new Map();
 let liveEventSignature = "";
 let liveFrameDrawn = false;
 let liveBuildingTick = null;
-const liveActorStyle = { positions: true, health: true, portraits: new Map() };
-const liveActors = liveActorMotion(rows => setReplayActors(rows, liveActorStyle));
+const bearings = new Map();
+const liveActorStyle = { positions: true, health: true, portraits: new Map(), bearings };
+const liveActors = liveActorMotion(rows => setReplayActors(rows, liveActorStyle),
+  tick => setBattleClock(tick, liveEffects.checked && liveState?.status !== "finished"), animatingBattle);
 const liveProjectiles = liveProjectileMotion(setReplayProjectiles);
 const liveBeams = liveProjectileMotion(setReplayBeams, { trails: false, key: beamKey });
 const battle = liveBattle(receiveLiveState, reportLiveError);
@@ -161,12 +178,14 @@ try {
   }
 } catch {}
 
+const armyGroups = [["units", "troop"], ["heroes", "hero"], ["spells", "spell"], ["sieges", "siege"]];
+
 function currentTroops() {
   const composition = troopPreview?.composition ?? compositions.get(selector.value);
   if (composition?.format_version !== 2) return (composition?.units ?? []).map(unit => ({
     ...unit, level: troopPreview?.displayLevels?.[unit.source_id] ?? unit.level, kind: "troop"
   }));
-  return [["units", "troop"], ["heroes", "hero"], ["spells", "spell"], ["sieges", "siege"]]
+  return armyGroups
     .flatMap(([group, kind]) => composition[group].map(unit => ({
       source_id: unit.id, level: unit.level, count: unit.count ?? 1, kind
     })));
@@ -179,7 +198,7 @@ function showSavedArmy() {
 }
 
 function troopName(source) {
-  return armyItems[source]?.name ?? troopNames[source] ?? t("troop_name", { id: source });
+  return englishName(armyItems[source]?.name ?? troopNames[source] ?? t("troop_name", { id: source }));
 }
 
 function remainingTroops(unit) {
@@ -248,16 +267,22 @@ function commitReplaySpeed(refocus = false) {
   if (refocus) replayCustomSpeed.focus();
 }
 
-function updateDisplaySettings() {
+function saveDisplaySettings() {
   const enabled = layers.filter(layer => layer.checked).map(layer => layer.value);
+  try { localStorage.setItem(settingsKey, JSON.stringify({ ...displaySettings(), layers: enabled,
+    effects: replayEffects.checked, liveEffects: liveEffects.checked, animations: animations.checked })); } catch {}
+}
+
+function updateDisplaySettings() {
   const activeLayers = layers.filter(layer => layer.checked && !layer.disabled);
+  replayEffects.disabled = instantField.checked || !activeLayers.some(layer =>
+    ["actors", "actor-health", "destruction", "health", "defenses"].includes(layer.value));
   layerCount.value = t("replay_layers_count", { count: activeLayers.length, total: layers.length });
   fpsField.disabled = instantField.checked || !activeLayers.length;
   updateReplayRate();
   if (!fpsField.checkValidity()) return;
-  const playback = displaySettings();
-  try { localStorage.setItem(settingsKey, JSON.stringify({ ...playback, layers: enabled })); } catch {}
-  activePlayback?.update(playback);
+  saveDisplaySettings();
+  activePlayback?.update(displaySettings());
 }
 
 try {
@@ -266,8 +291,17 @@ try {
   if (validReplaySpeed(saved?.speed)) replaySpeed = Number(saved.speed);
   if (Number.isInteger(saved?.fps) && saved.fps >= 5 && saved.fps <= 60) fpsField.value = saved.fps;
   instantField.checked = saved?.instant === true;
+  replayEffects.checked = saved?.effects !== false;
+  liveEffects.checked = saved?.liveEffects !== false;
+  // Preserve a previous opt-out from either of the two old controls.
+  animations.checked = saved?.animations !== false && saved?.liveAnimations !== false;
 } catch {}
-for (const field of [...layers, fpsField, instantField]) {
+setAnimationVisibility(animations.checked);
+animations.addEventListener("change", () => {
+  setAnimationVisibility(animations.checked);
+  saveDisplaySettings();
+});
+for (const field of [...layers, fpsField, instantField, replayEffects, liveEffects]) {
   field.addEventListener("change", updateDisplaySettings);
 }
 for (const button of replaySpeeds) button.addEventListener("click", () => {
@@ -379,6 +413,8 @@ function updateLaunch() {
   const hasRecording = Boolean(liveState?.recordingAvailable);
   const showingReserve = !replayReserve.hidden;
   planner.hidden = !ready || interactive || reviewing || showingReserve;
+  document.getElementById("deployment-heading").hidden = units.hidden || reviewing || showingReserve;
+  if (interactive) document.getElementById("orders").textContent = [t("live_mode_help"), t("live_ready")].join(" ");
   orderQueue.hidden = planner.hidden || !orders.length;
   armyPicker.hidden = locked;
   armySection.hidden = reviewing || showingReserve;
@@ -390,7 +426,8 @@ function updateLaunch() {
   launch.disabled = !activeReplay && !reviewing && (!troopProgressionReady() ||
     (interactive ? !ready || !liveReady || liveStarting : !ready || !orders.length));
   attackButton(launch, activeReplay ? "stop" : "play", activePlayback ? "stop_replay" : activeReplay ? "cancel_replay_display" :
-    reviewing ? "replay_file_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" : "run_inference");
+    reviewing ? "replay_file_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" :
+      ready && !orders.length ? "plan_missing" : "run_inference");
   mode.disabled = locked || reviewing || Boolean(activeReplay);
   for (const button of modeButtons) {
     button.disabled = mode.disabled;
@@ -425,13 +462,14 @@ function updateLaunch() {
   const visible = ready && mapPlanningAvailable() && !activeReplay;
   const selected = deploymentUnits().find(unit => unit.source_id === selectedSource);
   const placing = selected && (interactive ? liveCanDeploy() && liveCount(selected) > 0 : remainingTroops(selected));
-  document.getElementById("board").classList.toggle("placing-troops", visible && Boolean(placing));
+  setDeploymentMode(visible && placing ? (selected.kind === "spell" ? "spell" : "unit") : null);
   const radius = visible && placing && selected.kind === "spell" ? armyItems[selected.source_id]?.radii?.[selected.level] : 0;
   setSpellPreview(selected?.source_id, radius);
   setDeploymentPlan(!interactive && visible && result.hidden ? orders.filter(order => Number.isInteger(order.x)) : []);
 }
 
 function resetReplay() {
+  if (activeReplay || replayDrawn) setBattleAnimations(false);
   activeReplay?.abort();
   activePlayback?.stop();
   activeReplay = null;
@@ -442,6 +480,7 @@ function resetReplay() {
   finalResult.hidden = true;
   finalResult.onclick = null;
   progress.hidden = true;
+  replayStrip.hidden = true;
   replayReserve.hidden = true;
   reserveUnits.replaceChildren();
   result.hidden = true;
@@ -456,8 +495,8 @@ function showIdleStatus() {
   else if (!getReplayInput()) showStatus(t("load_layout"));
   else if (mode.value === "live") {
     if (liveState) showStatus("");
-    else showStatus(t(!liveReady ? "live_unavailable" : liveStarting ? "live_opening" :
-      currentTroops().length ? "live_ready" : "live_choose_army"));
+    else if (!liveReady || liveStarting) showStatus(t(liveStarting ? "live_opening" : "live_unavailable"));
+    else showStatus(currentTroops().length ? "" : t("live_choose_army"));
   }
   else if (!currentTroops().length) showStatus(t("choose_composition"));
   else showStatus(orders.length ? t("planned_orders_ready", { count: orders.length }) : "");
@@ -525,7 +564,7 @@ function loadoutIcons(hero) {
     const badge = document.createElement("span");
     badge.className = "unit-loadout-item";
     badge.dataset.kind = kind;
-    badge.title = `${item?.name ?? id} · ${t("short_level", { level })}`;
+    badge.title = `${englishName(item?.name ?? id)} · ${t("short_level", { level })}`;
     const fallback = () => {
       const namespace = "http://www.w3.org/2000/svg";
       const icon = document.createElementNS(namespace, "svg");
@@ -540,8 +579,7 @@ function loadoutIcons(hero) {
       image.alt = "";
       image.loading = "lazy";
       image.decoding = "async";
-      image.addEventListener("error", fallback, { once: true });
-      image.src = sprite.url;
+      loadSpriteImage(image, sprite.url, fallback);
       badge.append(image);
     } else fallback();
     strip.append(badge);
@@ -553,16 +591,22 @@ function unitPortrait(unit, loadout) {
   const portrait = document.createElement("div");
   portrait.className = "unit-portrait";
   const sprite = portraitFor(unit);
+  function initials() {
+    const fallback = document.createElement("span");
+    fallback.className = "unit-initials";
+    fallback.setAttribute("aria-hidden", "true");
+    fallback.textContent = markerLabel(unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id));
+    return fallback;
+  }
   if (!sprite) {
-    portrait.append(t("sprite_unavailable"));
+    portrait.append(initials());
   } else {
     const image = document.createElement("img");
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";
     if (sprite.level !== unit.level) image.title = t("sprite_level", { level: sprite.level });
-    image.addEventListener("error", () => image.replaceWith(t("sprite_unavailable")), { once: true });
-    image.src = sprite.url;
+    loadSpriteImage(image, sprite.url, () => image.replaceWith(initials()));
     portrait.append(image);
   }
   if (loadout) portrait.append(loadout);
@@ -579,6 +623,7 @@ function updateUnitCards() {
     const count = card.querySelector(".unit-count");
     const text = remaining === unit.count ? `×${unit.count.toLocaleString(locale)}` : `${remaining}/${unit.count}`;
     if (count.textContent !== text) count.textContent = text;
+    card.toggleAttribute("data-spent", !remaining && !(interactive && liveSpecial(unit)));
     card.disabled = Boolean(activeReplay) || interactive &&
       (!liveState || liveState.status === "finished" || unit.ready === false || !remaining && !liveSpecial(unit));
     card.setAttribute("aria-pressed", String(selectedSource === unit.source_id));
@@ -633,32 +678,58 @@ function updateLiveSelection(force = false) {
   live.special.dataset.kind = kind ?? "";
   if (kind) live.special.textContent = t(kind === "hero_ability" ? "live_use_ability" : "live_release_siege");
   if (liveCanDeploy() && (force || !live.hint.classList.contains("is-error"))) {
-    const hint = unit && liveCount(unit) ? compactPanels.matches ? "choose_deployment_mobile" : "choose_deployment_tile" :
+    const place = compactPanels.matches ? "choose_deployment_mobile" :
+      unit?.kind === "troop" ? "live_hold_troop" : "choose_deployment_tile";
+    const hint = unit && liveCount(unit) ? place :
       kind ? "live_use_special" : liveState.status === "preparing" ? "live_scout" : "live_choose_unit";
     showLiveHint(t(hint, { troop: unit && (unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id)) }));
   }
   updateLaunch();
 }
 
+function collectPortraits(style, rows, observations, pending) {
+  for (let i = 0; i < rows.length; i++) {
+    const type = rows[i][1];
+    const level = observations?.[i]?.[2];
+    const key = portraitKey(type, level);
+    if (style.portraits.has(key)) continue;
+    const unit = battleArt.actors?.[type];
+    const requested = unit?.visualLevels?.[level - 1] ?? level;
+    const pose = portraitAtLevel(battleArt.sprites?.[type], requested || 1);
+    const portrait = pose ?? portraitAtLevel(actorSprites.get(type), requested || 1) ??
+      portraitAtLevel(troopSprites[type], requested || 1);
+    style.portraits.set(key, portrait?.url);
+    if (portrait) pending.add(portrait.url);
+    if (pose && battleArt.bearings?.[type]) bearings.set(pose.url, battleArt.bearings[type]);
+  }
+}
+
+function presentation(state, portraits) {
+  return motionEvents(state.motionEvents, state.actorExits, (id, level) => {
+    const url = portraitAtLevel(attachmentCatalogue.get(id)?.images, level)?.url;
+    if (url) portraits.add(url);
+    return url;
+  });
+}
+
 function drawLiveState(state) {
+  if (state.status !== "finished") setBattleAnimations(hasBattleClips,
+    state.tickMs, state.status === "paused");
+  liveActorStyle.recallPossible = recallGuard(state.events, state.tickMs, Boolean(state.recalledGroups?.length));
+  const portraits = new Set();
+  setMotionEvents(presentation(state, portraits));
+  const rows = withActorVisuals(state.actors ?? [], state.actorVisuals);
+  const playbackTickMs = state.tickMs / (state.speed ?? 1);
+  liveActors.draw(rows, state.tick, playbackTickMs, state.status === "running");
   if (state.frame && state.frame.tick !== liveBuildingTick) {
     setReplayFrame([state.frame]);
     liveBuildingTick = state.frame.tick;
   }
-  const rows = state.actors ?? [];
-  const portraits = [];
-  for (const [, type] of rows) {
-    if (liveActorStyle.portraits.has(type)) continue;
-    const images = actorSprites.get(type) ?? troopSprites[type];
-    const portrait = images?.icon ?? Object.values(images ?? {})[0];
-    liveActorStyle.portraits.set(type, portrait);
-    if (portrait) portraits.push(portrait);
-  }
-  if (portraits.length) preloadReplayPortraits(portraits).then(() => refreshReplayActors(liveActorStyle));
-  const playbackTickMs = state.tickMs / (state.speed ?? 1);
-  liveActors.draw(rows, state.tick, playbackTickMs, state.status === "running");
+  collectPortraits(liveActorStyle, rows, state.actorVisuals, portraits);
+  if (portraits.size) preloadReplayPortraits([...portraits])?.then(() => refreshReplayActors(liveActorStyle));
   if (liveProjectileToggle.checked && state.status !== "finished") {
     const advancing = state.status === "running";
+    trackProjectileArcs(state.projectileFrames, state.tickMs, true);
     liveProjectiles.draw(state.projectileFrames, state.tick, playbackTickMs, advancing);
     liveBeams.draw(state.beamFrames, state.tick, playbackTickMs, advancing);
   } else {
@@ -666,12 +737,14 @@ function drawLiveState(state) {
     liveBeams.reset();
   }
   setReplaySpells(liveSpellToggle.checked && state.status !== "finished" ? state.spellFrames?.at(-1)?.[1] ?? [] : []);
-  setReplayDefenses(liveDefenseToggle.checked ? state.defenseStates ?? [] : []);
+  setReplayDefenses(liveDefenseToggle.checked ? state.defenseStates ?? [] : [], liveDefenseToggle.checked);
+  if (state.status === "finished") finishBattleAnimations(state.result?.stars > 0);
   liveFrameDrawn = true;
 }
 
 function clearLiveFrame() {
   liveActors.reset();
+  liveActorStyle.portraits.clear();
   liveProjectiles.reset();
   liveBeams.reset();
   setReplaySpells([]);
@@ -784,6 +857,12 @@ function showComposition(updateSieges = true) {
   const army = deploymentUnits();
   const composition = troopPreview?.composition ?? compositions.get(selector.value);
   const heroes = new Map((composition?.heroes ?? []).map(hero => [hero.id, hero]));
+  const info = document.getElementById("attack-army-info");
+  info.textContent = armyGroups.flatMap(([group, kind]) => {
+    const total = army.reduce((sum, unit) => sum + (unit.kind === kind ? unit.count : 0), 0);
+    return total ? [t("editor_group_" + group) + " \u00d7" + total.toLocaleString(locale)] : [];
+  }).join(" \u00b7 ");
+  info.hidden = !info.textContent;
   units.hidden = !army.length;
   units.replaceChildren(...army.map(unit => {
     const row = document.createElement("li");
@@ -822,6 +901,8 @@ function buildUnitCard(card, unit, loadout) {
 }
 
 function showOrderHint(text, error = false) {
+  if (!error && mode.value !== "live") document.getElementById("orders").textContent = text;
+  orderHint.hidden = !error && text === t("choose_deployment_troop");
   orderHint.textContent = text;
   orderHint.classList.toggle("is-error", error);
 }
@@ -873,6 +954,7 @@ function resetPlan() {
   if (saved) url.searchParams.set("id", saved.id);
   else url.searchParams.delete("id");
   editArmy.href = url.href;
+  document.getElementById("mode-army").href = url.href;
   void previewTroopProgression();
   showComposition();
   renderOrders();
@@ -880,11 +962,17 @@ function resetPlan() {
 }
 
 async function loadExamples() {
+  let replayAvailable = false;
   try {
     const response = await api("/api/compositions");
     if (!response.ok) throw new Error();
     const catalogue = await response.json();
-    engineReady = catalogue.localReplay;
+    replayAvailable = catalogue.localReplay;
+    actorVisualsReady = catalogue.actorVisualsAvailable === true;
+    battleArt = catalogue.battleArt ?? {};
+    hasBattleClips = catalogue.hasBattleClips === true;
+    animations.parentElement.hidden = !hasBattleClips;
+    setBattleArt(battleArt);
     liveReady = catalogue.liveReplayAvailable === true;
     for (const layer of actorLayers) layer.disabled = !catalogue.actorFramesAvailable;
     projectileReady = catalogue.projectileFramesAvailable === true;
@@ -910,9 +998,8 @@ async function loadExamples() {
       selector.querySelector("option").after(group);
       if (!selector.value) selector.value = group.firstElementChild.value;
     }
-    showComposition();
   } catch {
-    engineReady = false;
+    replayAvailable = false;
     showMessage(t("examples_unavailable"), true);
   }
   try {
@@ -920,7 +1007,10 @@ async function loadExamples() {
     if (!dataResponse.ok) throw new Error();
     const { groups } = await dataResponse.json();
     armyItems = Object.fromEntries([...groups.heroes, ...groups.spells, ...groups.sieges].map(unit => [unit.id, unit]));
-    for (const item of [...groups.equipment, ...groups.pets]) attachmentCatalogue.set(item.id, item);
+    for (const item of [...groups.equipment, ...groups.pets]) {
+      attachmentCatalogue.set(item.id, item);
+      if (item.nativeId) attachmentCatalogue.set(item.nativeId, item);
+    }
     for (const unit of [...groups.heroes, ...groups.pets, ...groups.sieges]) {
       actorSprites.set(unit.nativeId ?? unit.id, unit.images);
     }
@@ -936,7 +1026,7 @@ async function loadExamples() {
         const key = `saved-${record.id}`;
         compositions.set(key, record.document);
         savedArmies.set(key, record);
-        group.append(new Option(compositionLabel(record.name), key));
+        group.append(new Option(compositionLabel(armyLabel(record.name,language)), key));
       }
       selector.querySelector("option").after(group);
       if (requestedArmy && savedArmies.has(`saved-${requestedArmy}`)) {
@@ -948,6 +1038,7 @@ async function loadExamples() {
   } catch {
     if (requestedArmy) showMessage(t("editor_load_failed"), true);
   }
+  engineReady = replayAvailable;
   resetPlan();
 }
 
@@ -1022,8 +1113,13 @@ function changeTroopProgression() {
 }
 
 function visualizationSettings() {
-  return { layers: layers.filter(layer => layer.checked && !layer.disabled).map(layer => layer.value),
-    capture: instantField.checked ? "final" : "timeline" };
+  const enabled = layers.filter(layer => layer.checked && !layer.disabled).map(layer => layer.value);
+  const settings = { layers: enabled, capture: instantField.checked ? "final" : "timeline" };
+  if (replayEffects.checked && !replayEffects.disabled) settings.effects = true;
+  if (!instantField.checked && (enabled.includes("actors") || enabled.includes("actor-health"))) {
+    settings.synchronized = true;
+  }
+  return settings;
 }
 
 function attackInput() {
@@ -1063,39 +1159,62 @@ function replayReserveTimeline(inventory) {
   };
 }
 
-function playReplay(replay, responseMs) {
+async function playReplay(replay, responseMs, file, controller) {
   const { result: score, orderCount } = replay;
   const updateReserve = replayReserveTimeline(replay.inventory);
   const settings = displaySettings();
   const markerPortraits = new Map();
   const positions = replay.visualization.layers.includes("actors");
-  const actorStyle = { positions, health: replay.visualization.layers.includes("actor-health"), portraits: new Map() };
-  let actorAssets;
+  const actorStyle = { positions, health: replay.visualization.layers.includes("actor-health"), portraits: new Map(), bearings,
+    recallPossible: positions && recallGuard(replay.deployments, replay.tickMs,
+      Boolean(replay.inventory?.roster?.some(entry => entry.source_id === 26000053))) };
+  const portraits = new Set();
+  const events = presentation(replay, portraits);
   if (positions && replay.actorFrames) {
-    for (const [, rows] of replay.actorFrames) {
-      for (const [, type] of rows) {
-        if (actorStyle.portraits.has(type)) continue;
-        const images = actorSprites.get(type) ?? troopSprites[type];
-        actorStyle.portraits.set(type, images?.icon ?? Object.values(images ?? {})[0]);
-      }
-    }
-    actorAssets = preloadReplayPortraits([...new Set(actorStyle.portraits.values())].filter(Boolean));
+    replay.actorFrames.forEach(([, rows], index) =>
+      collectPortraits(actorStyle, rows, replay.actorVisualFrames?.[index]?.[1], portraits));
   }
   if (!settings.instant && replay.deployments.length) {
     for (const order of replay.deployments) {
       if (!Number.isFinite(order.x) || markerPortraits.has(order.sourceId)) continue;
       markerPortraits.set(order.sourceId, portraitFor({ source_id: order.sourceId, level: order.level })?.url);
     }
-    preloadReplayPortraits([...new Set(markerPortraits.values())].filter(Boolean));
+    for (const url of markerPortraits.values()) if (url) portraits.add(url);
   }
+  const ready = preloadReplayPortraits([...portraits]);
+  if (file) {
+    if (!await showRecordingVillage(replay.scene, replay.townHall, controller.signal)) {
+      if (activeReplay === controller) resetReplay();
+      return;
+    }
+    importedReplay = file;
+  }
+  await ready;
+  if (activeReplay !== controller) return;
+  const canAnimate = hasBattleClips && !settings.instant && replay.visualization.capture !== "final" &&
+    replay.visualization.layers.some(layer => ["actors", "defenses", "destruction", "health"].includes(layer));
+  setBattleAnimations(canAnimate, replay.tickMs, false, replay.visualization.layers.includes("destruction"));
+  setMotionEvents(events);
+  if (replay.projectileFrames) trackProjectileArcs(replay.projectileFrames, replay.tickMs);
   time.max = score.finalTick * replay.tickMs;
+  stripProgress.max = time.max;
+  stripProgress.value = 0;
+  stripProgress.hidden = false;
+  stripClock.textContent = t("replay_running");
+  stripAction.hidden = replay.visualization.capture === "final";
+  replayStrip.hidden = false;
   progress.hidden = false;
   finalResult.hidden = replay.visualization.capture === "final";
   deployment.textContent = t("replay_orders_count", { count: orderCount });
   showStatus(t("replay_running"));
 
   function finish() {
+    finishBattleAnimations(score.scoreFinalized && score.stars > 0 && !settings.instant);
     document.getElementById("replay-stars").textContent = `${score.stars} / 3`;
+    document.getElementById("result-stars").style.setProperty("--rating-fill", `${score.stars / 3 * 100}%`);
+    stripClock.textContent = [t("stars") + " " + score.stars + "/3", t("percent", { value: score.destruction })].join(" · ");
+    stripProgress.hidden = true;
+    stripAction.hidden = false;
     document.getElementById("replay-destruction").textContent = t("percent", { value: score.destruction });
     document.getElementById("replay-compute").textContent =
       `${(score.simulationMicroseconds / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} ms`;
@@ -1109,7 +1228,6 @@ function playReplay(replay, responseMs) {
     const mismatch = replay.matchesRecording === false;
     showStatus(t(mismatch ? "live_replay_mismatch" : score.scoreFinalized ? "replay_finished" : "replay_horizon"), mismatch);
     replayDrawn = replay.frames.length > 0 || Boolean(replay.actorFrames?.at(-1)?.[1].length || replay.defenseFrames?.at(-1)?.[1].length);
-    actorAssets?.then(() => refreshReplayActors(actorStyle));
     restore.hidden = !replayDrawn;
     result.hidden = false;
     finalResult.hidden = true;
@@ -1120,6 +1238,8 @@ function playReplay(replay, responseMs) {
   }
 
   activePlayback = replayPlayback(replay, settings, {
+    clock: (tick, done) => setBattleClock(tick, !done && replayEffects.checked && !replayEffects.disabled),
+    animating: animatingBattle,
     defenses(rows) {
       setReplayDefenses(rows);
       replayDrawn ||= rows.length > 0;
@@ -1157,8 +1277,10 @@ function playReplay(replay, responseMs) {
     progress(elapsed, duration) {
       updateReserve(elapsed / replay.tickMs);
       time.value = elapsed;
+      stripProgress.value = elapsed;
       const displayedTime = `${Math.floor(elapsed / 1000)} / ${Math.floor(duration / 1000)} s`;
       if (clock.textContent !== displayedTime) clock.textContent = displayedTime;
+      if (stripClock.textContent !== displayedTime) stripClock.textContent = displayedTime;
     },
     finish,
   });
@@ -1184,12 +1306,8 @@ async function requestReplay(path, payload, file) {
     const replay = await response.json();
     if (activeReplay !== controller) return;
     if (!response.ok) throw new Error(replay.error);
-    if (file) {
-      resetLive();
-      importedReplay = file;
-      showRecordingVillage(replay.scene, replay.townHall);
-    }
-    playReplay(replay, performance.now() - started);
+    if (file) resetLive();
+    await playReplay(replay, performance.now() - started, file, controller);
   } catch (error) {
     if (activeReplay !== controller) return;
     activeReplay = null;
@@ -1211,6 +1329,7 @@ async function startLiveAttack(attack) {
   updateLaunch();
   showIdleStatus();
   await battle.start({ ...attack, siege: Number(live.siege.value) || undefined,
+    actorVisuals: actorVisualsReady,
     speed: nextLiveSpeed,
     projectiles: projectileReady && liveProjectileToggle.checked, spells: spellZonesReady && liveSpellToggle.checked,
     defenses: defenseStatesReady && liveDefenseToggle.checked });
@@ -1292,8 +1411,12 @@ rateInput.addEventListener("blur", event => {
 live.pause.addEventListener("click", () => {
   if (liveState) void controlLiveAttack(liveState.status === "paused" ? "resume" : "pause");
 });
+liveEffects.addEventListener("change", () => {
+  if (liveState) setBattleClock(liveState.tick, liveEffects.checked && liveState.status !== "finished");
+});
 liveProjectileToggle.addEventListener("change", () => {
   if (!liveProjectileToggle.checked) {
+    trackProjectileArcs([]);
     liveProjectiles.reset();
     liveBeams.reset();
   }
@@ -1304,7 +1427,7 @@ liveSpellToggle.addEventListener("change", () => {
   if (liveState && liveState.status !== "finished") void battle.send({ spells: liveSpellToggle.checked });
 });
 liveDefenseToggle.addEventListener("change", () => {
-  if (!liveDefenseToggle.checked) setReplayDefenses([]);
+  if (!liveDefenseToggle.checked) setReplayDefenses([], false);
   if (liveState && liveState.status !== "finished") void battle.send({ defenses: liveDefenseToggle.checked });
 });
 live.finish.addEventListener("click", async () => {
@@ -1333,6 +1456,7 @@ live.replay.addEventListener("click", () => {
   }
 });
 window.addEventListener("pagehide", battle.close);
+window.addEventListener("blur", battle.stopHold);
 window.addEventListener("pageshow", event => {
   if (event.persisted) {
     resetLive();
@@ -1349,7 +1473,6 @@ replayFile.addEventListener("change", async () => {
     if (file.size > 16 * 1024 * 1024) throw new Error(t("file_too_large"));
     const document = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
     if (openReplayFile.disabled) return;
-    if (!importedReplay && !actorLayers[0].disabled) actorLayers[0].checked = true;
     updateDisplaySettings();
     void playReplayFile({ document, name: file.name });
   } catch (error) {
@@ -1372,7 +1495,12 @@ document.addEventListener("village-defense-changed", () => {
   resetLive();
   resetReplay();
 });
+stripAction.addEventListener("click", () => {
+  if (!finalResult.hidden) finalResult.click();
+  if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+});
 restore.addEventListener("click", () => {
+  replayStrip.hidden = true;
   setReplayFrame(null);
   replayDrawn = false;
   restore.hidden = true;
@@ -1422,6 +1550,22 @@ units.addEventListener("click", event => {
   if (!result.hidden) resetReplay();
   selectedSource = selectedSource === unit.source_id ? null : unit.source_id;
   renderOrders();
+});
+document.addEventListener("village-deployment-hold", event => {
+  const { phase, tile } = event.detail;
+  if (phase === "stop") {
+    void battle.stopHold();
+    return;
+  }
+  if (phase === "move") {
+    battle.aimHold(tile);
+    return;
+  }
+  const unit = deploymentUnits().find(troop => troop.source_id === selectedSource);
+  if (mode.value !== "live" || unit?.kind !== "troop" || !liveCount(unit) ||
+      !liveCanDeploy() || liveControlPending || !mapPlanningAvailable()) return;
+  event.preventDefault();
+  void battle.startHold(unit.source_id, tile);
 });
 document.addEventListener("village-deployment-tile", event => {
   const unit = deploymentUnits().find(troop => troop.source_id === selectedSource);
@@ -1475,7 +1619,15 @@ orderList.addEventListener("click", event => {
   resetReplay();
 });
 fileImport.addEventListener("click", () => input.click());
-document.getElementById("army-link-form").addEventListener("submit", async event => {
+const importToggle = document.getElementById("toggle-army-import");
+const importForm = document.getElementById("army-link-form");
+importToggle.addEventListener("click", () => {
+  importForm.hidden = !importForm.hidden;
+  importToggle.setAttribute("aria-expanded", String(!importForm.hidden));
+  if (!importForm.hidden) armyLink.focus();
+});
+
+importForm.addEventListener("submit", async event => {
   event.preventDefault();
   const request = ++importRequest;
   armyImporting = true;

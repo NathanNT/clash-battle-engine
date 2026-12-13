@@ -2,7 +2,7 @@
 
 [EN](README.md) · [FR](README.fr.md)
 
-Use the browser to inspect layouts and run battles with the local resident engine.
+Inspect layouts, design villages and test attacks in your browser. The full application supports Home Village, Builder Base (WIP) and Clan Capital (WIP).
 
 ## Explore the villages
 
@@ -15,8 +15,10 @@ python3 tools/village-viewer/preview.py
 Open [localhost:8788](http://127.0.0.1:8788/). The preview uses the same
 renderer as the full application with 15 bundled layouts and geometric
 markers. Use **Isometric** or **Top-down**, inspect a placement, drag to pan,
-and use the wheel or the zoom buttons. The **EN** and **FR** links select the
-language. On Windows, use `py -3` in place of `python3`.
+and use the wheel or the zoom buttons. On Windows, use `py -3` in place of
+`python3`. The gear opens **Settings**. English and Dark are the defaults.
+You can select French and switch between Dark, Light, Clash and Minimal.
+The browser remembers your preferences. Editing and combat require the full application.
 
 ## Start the full application
 
@@ -71,14 +73,41 @@ python tools/village-viewer/serve.py --apk /path/to/Clash.apk --android-serial e
 
 The launcher can also reuse an existing Bionic installation or the previous `rootfs.tar` and `workspace.tar.gz` pair. See the [runtime guide](../clash-replay/README.md#local-runtime) for the layouts of those files and the reference replay check.
 
+## Build and test a village
+
+1. Open **Village editor → New**. Choose a village type, name it and pick a **Blank layout** or an **Example layout**. Set the starting level and select **Create and edit**.
+2. Place buildings and traps, drag to move them and select a building to adjust its level. Choose **Walls** and drag across the board to draw a line of walls. Use **Undo** and **Redo** to revise it.
+3. Choose **Save** to keep the layout in this browser under **Play → My villages**. Use **Export JSON** to take it to another device.
+4. In **Army editor**, select the same village type and build your army. Return to the layout and choose **Test**.
+
+Home Village battles use the native engine. Builder Base and Clan Capital are **works in progress (WIP)**. Their browser simulations simplify targeting, terrain, abilities and damage, so scores are estimates. With the database prepared, run `python3 tools/village-viewer/serve.py` to use the editors and browser trials without starting the native worker.
+
+### Builder Base
+
+Set **Starting camps** when creating the base. Use **Both villages** to see the two stages side by side, or use the arrows to switch between the Builder village and O.T.T.O’s Outpost.
+
+Choose the Battle Machine or the Battle Copter for each stage. In **Live** mode, use the ability buttons that appear when you deploy eligible troops. In **Planned** mode, the simulation triggers abilities automatically. Clear the first stage and select **To the outpost** to carry surviving troops into the second stage.
+
+### Clan Capital
+
+Choose a **District** in the editor and build around its terrain. Rivers and bridges affect the routes ground troops can take. During a raid, turn on **Deployment** to see the green zone expand as buildings fall. If the district is still standing, choose **Next wave** to continue with the damage from the previous attack.
+
+### Battle animations
+
+In all three modes, switch to **Isometric** and turn on **Animations** in the map toolbar to see troop movement, defensive fire, impacts and building destruction. The toggle changes the visuals during combat and replay without affecting the simulation.
+
+Local scenery and button textures load from `extracts/derived/village-viewer/reference-sprites/landscapes/`. Animation sheets load from `extracts/derived/village-viewer/battle-clips/`. These optional folders are ignored by Git. Without them the interface uses standard controls and colored placement markers.
+
 ## Set up an attack
 
+The steps below cover the Home Village with the native worker running.
+
 1. Pick a Town Hall and a catalog layout, or import a resolved JSON, JCL or
-   synthetic CJSON layout. Choose **Minimum**, **Progress** or
-   **Supercharge**. Progress controls for buildings and walls are independent.
+   synthetic CJSON layout. Choose a Town Hall range and adjust building and
+   wall progression separately. Supercharge is available from Town Hall 18.
 2. Select a building to inspect it. Configurable defenses expose targeting,
    orientation, ammo, defending heroes, Clan Castle troops or crafted
-   defenses where those settings exist. **Settings** highlights layouts
+   defenses where those settings exist. **Adjustable** highlights buildings
    with estimated, supplied or edited settings.
 3. Open **Attack**. Import an army link or JSON, choose a saved army, or
    open the **Army composition editor**. Format 2 supports spells,
@@ -94,6 +123,8 @@ After deploying a hero or siege machine, add its ability or release command.
 Choose independent display layers for buildings, actors, orders, projectiles,
 spells and defense states. Playback speed and refresh rate are separate.
 Use **Instant** with an empty layer selection for a score-only run.
+
+Each server accepts one live attack at a time. With two or more workers, you can run a replay while a live attack is open.
 
 In **Live**, choose **Prepare attack**. The first accepted deployment
 starts the combat clock, or the engine starts when the 30-second scouting
@@ -113,6 +144,8 @@ the language of messages and catalog labels.
 | Endpoint | Use |
 | --- | --- |
 | `GET /api/layouts` | Read the indexed layouts. |
+| `GET /api/village-catalogue` | Read the editor palettes and district terrain. |
+| `GET /api/landscapes` | List optional local scenery and interface artwork. |
 | `POST /api/scene` | Generate a scene and get its `layoutRevision`. |
 | `GET /api/army-catalogue` | List army entities, levels and compatibility data. |
 | `GET`, `POST /api/army-library` | List and save compositions. |
@@ -142,12 +175,11 @@ troops alone. Python callers can use `apply_army_progression` from
 ## Test
 
 ```sh
-node tools/village-viewer/test-village-depth.mjs
-node tools/village-viewer/test-live-mode.mjs
-node tools/village-viewer/test-replay-clock.mjs
+python3 -m pip install jsonschema==4.25.1
+python3 -B -m unittest discover -s tools/village-viewer -p 'test_*.py'
+node --test --test-isolation=none 'tools/village-viewer/test-*.mjs'
 ```
 
-The frontend checks cover wall drawing order, replay timing and live
-command serialization. See the [native guide](../clash-replay/README.md)
+Use Node.js 24 or later. Tests that require local data skip automatically on a fresh checkout. See the [native guide](../clash-replay/README.md)
 to verify the reference replay. The locally hosted Papicons, Lucide star
 and fonts carry their notices under [`web/`](web/).

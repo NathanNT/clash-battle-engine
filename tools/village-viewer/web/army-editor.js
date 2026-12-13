@@ -1,10 +1,24 @@
 import { api, locale, t } from "./i18n.js";
+import {armyLabel,englishName} from "./village-labels.js";
+import "./mode-nav.js";
+import {message, showTransition} from "./preparation.js";
+import {localItems} from "./village-trial.js";
 
 const groups = ["units", "spells", "heroes", "equipment", "sieges", "squads"];
 const loadoutGroups = groups.filter(group => group !== "equipment");
 const byId = id => document.getElementById(id);
 const label = group => t(`editor_group_${group}`);
 const search = byId("army-search");
+const villagePicker = byId("army-village");
+const family = byId("unit-family"), movement = byId("unit-movement"), space = byId("unit-space");
+const clearFilters = byId("clear-filters");
+const catalogues = new Map(), sessions = new Map();
+const languageDrafts = "playground.army-language.v1";
+let switchingLanguage = false;
+const homeSave = new URLSearchParams(location.search).get("saved");
+const initialVillage = new URLSearchParams(location.search).get("village");
+const initialBoard = new URLSearchParams(location.search).get("board");
+let village = "home";
 const tabs = byId("army-categories");
 const gallery = byId("army-items");
 const form = byId("army-draft");
@@ -14,6 +28,14 @@ const save = byId("army-save");
 const use = byId("army-use");
 const loadout = byId("army-loadout");
 const status = byId("army-status");
+const feedback = byId("army-feedback");
+const paneButtons = document.querySelectorAll(".army-panes button");
+let feedbackTimer;
+function switchPane(pane) {
+  document.body.dataset.pane = pane;
+  for (const button of paneButtons) button.setAttribute("aria-pressed", String(button.dataset.pane === pane));
+}
+for (const button of paneButtons) button.addEventListener("click", () => switchPane(button.dataset.pane));
 const saved = new Map();
 let catalogue;
 let category = "units";
@@ -40,21 +62,38 @@ function showStatus(text = "", error = false) {
   status.hidden = !text;
   status.textContent = text;
   status.classList.toggle("is-error", error);
+  clearTimeout(feedbackTimer);
+  feedback.textContent = text;
+  feedback.hidden = !text;
+  feedback.classList.toggle("is-error", error);
+  if (!error) feedbackTimer = setTimeout(() => { feedback.hidden = true; }, 2400);
 }
 
 function address(path, key, value) {
   const url = new URL(path, location.origin);
   url.searchParams.set("lang", document.documentElement.lang);
+  if (homeSave && (path === "/army-editor" || village === "home")) url.searchParams.set("saved", homeSave);
+  if (village === initialVillage && initialBoard !== null) url.searchParams.set("board", initialBoard);
   if (value) url.searchParams.set(key, value);
   return url.pathname + url.search;
 }
 
 function updateActions() {
   const nonempty = loadoutGroups.some(group => draft[group].length);
+  const total = loadoutGroups.reduce((sum, group) =>
+    sum + draft[group].reduce((n, item) => n + (item.count ?? 1), 0), 0);
+  byId("army-size").textContent = total.toLocaleString(locale);
   save.disabled = saving || !nonempty || !name.value.trim() || !modified;
   use.hidden = modified || !activeId;
-  use.href = address("/", "army", activeId);
-  library.disabled = name.disabled = saving;
+  use.href = village === "home" ? address("/", "army", activeId) :
+    address("/village-editor", "type", village) + "&play=1" + (activeId ? "&army=" + activeId : "");
+  const resume = byId("play-current");
+  resume.hidden = false;
+  resume.href = use.href;
+  resume.querySelector("span").textContent = t(use.hidden ? "nav_return" : "nav_use_army");
+  byId("new").disabled = saving;
+  byId("mode-villages").href = address("/village-editor", "type", village);
+  villagePicker.disabled = library.disabled = name.disabled = saving;
   gallery.inert = loadout.inert = saving;
 }
 
@@ -77,25 +116,28 @@ function updateHousing() {
   field.textContent = t("editor_housing", { count: housing.toLocaleString(locale) });
 }
 
+const displayName = value => armyLabel(value,document.documentElement.lang);
+function originalName() {
+  const stored = saved.get(activeId)?.name;
+  return stored && displayName(stored) === name.value ? stored : name.value;
+}
+
 function renderLibrary() {
-  const records = [...saved.values()].sort((a, b) => a.name.localeCompare(b.name, locale));
-  library.replaceChildren(new Option(t("editor_new"), ""), ...records.map(record => new Option(record.name, record.id)));
+  const records = [...saved.values()].filter(r => (r.village ?? "home") === village)
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
+  library.replaceChildren(new Option(t("editor_new"), ""), ...records.map(record => new Option(displayName(record.name), record.id)));
   library.value = activeId;
 }
 
-function setDraft(id) {
-  const record = saved.get(id);
+function setDraft(id, session=null) {
+  const record = session ?? saved.get(id);
   activeId = record?.id ?? "";
   draft = record ? structuredClone(record.document) : {
     format_version: 2, ...Object.fromEntries(loadoutGroups.map(group => [group, []])),
   };
-  name.value = record?.name ?? "";
-  modified = false;
-  history.replaceState(null, "", address("/army-editor", "id", activeId));
-  const language = new URL(byId("editor-language").href);
-  if (activeId) language.searchParams.set("id", activeId);
-  else language.searchParams.delete("id");
-  byId("editor-language").href = language.href;
+  name.value = displayName(record?.name ?? "");
+  modified = session?.modified ?? false;
+  history.replaceState(null, "", address("/army-editor", "id", activeId)+"&village="+village);
   showStatus();
   renderLibrary();
   renderLoadout();
@@ -175,22 +217,36 @@ function addItem(item, group) {
   showStatus(t("editor_added", { name: item.name }));
 }
 
-function selectedIds(group) {
-  const items = group === "equipment" ? draft.heroes.flatMap(hero => hero.equipment) : draft[group];
-  return new Set(items.map(item => String(item.id)));
-}
-
 function refreshSelectedCards() {
-  const selected = selectedIds(category);
-  for (const card of gallery.querySelectorAll("button")) card.setAttribute("aria-pressed", String(selected.has(card.dataset.id)));
+  const items = category === "equipment" ? draft.heroes.flatMap(hero => hero.equipment) : draft[category];
+  const amounts = new Map(items.map(item => [String(item.id), item.count ?? 1]));
+  for (const card of gallery.querySelectorAll("button")) {
+    const count = amounts.get(card.dataset.id);
+    card.setAttribute("aria-pressed", String(Boolean(count)));
+    const badge = card.querySelector(".army-quantity");
+    badge.hidden = !count;
+    badge.textContent = count ? "×" + count : "";
+    const name = card.querySelector("strong").textContent;
+    card.setAttribute("aria-label", t("editor_add", { name: count ? t("army_quantity", { name, count }) : name }));
+  }
 }
 
 function renderGallery() {
   const query = folded(search.value.trim());
   const group = category;
-  const items = [...catalogue[group].values()].filter(item => folded([item.name, ...(item.owners ?? [])].join(" ")).includes(query));
+  byId("army-filters").hidden = group !== "units";
+  clearFilters.disabled = !search.value && !family.value && !movement.value && !space.value;
+  const items = [...catalogue[group].values()].filter(item => {
+    if (!folded([item.name, item.alias, ...(item.owners ?? [])].join(" ")).includes(query)) return false;
+    if (group !== "units") return true;
+    if (family.value && family.value !== item.family) return false;
+    if (movement.value && (movement.value === "air") !== item.flying) return false;
+    const size = item.space <= 5 ? "light" : item.space < 20 ? "medium" : "heavy";
+    return !space.value || space.value === size;
+  });
   items.sort((a, b) => Number(a.seasonal) - Number(b.seasonal) || a.name.localeCompare(b.name, locale));
   const message = byId("army-catalogue-message");
+  byId("army-item-count").textContent = items.length.toLocaleString(locale);
   message.hidden = Boolean(items.length);
   message.textContent = t("editor_catalogue_empty");
   gallery.replaceChildren(...items.map(item => {
@@ -198,7 +254,6 @@ function renderGallery() {
     const card = node("button", "unit-card");
     card.type = "button";
     card.dataset.id = item.id;
-    card.setAttribute("aria-label", t("editor_add", { name: item.name }));
     const details = node("div", "unit-details");
     const minimum = item.levels[0];
     const maximum = item.levels.at(-1);
@@ -206,10 +261,12 @@ function renderGallery() {
       : t("editor_level_span", { min: minimum, max: maximum });
     const meta = [levels];
     if (item.rarity) meta.push(t(`editor_rarity_${item.rarity}`));
-    if (item.seasonal) meta.push(t("editor_seasonal"));
+    if (group === "units") meta.push(t(item.space===1?"unit_one_space":"unit_space", {n:item.space}));
+    if (item.seasonal && group !== "units") meta.push(t("editor_seasonal"));
     details.append(node("strong", "", item.name), node("div", "unit-meta unit-level", meta.join(" · ")));
     if (item.owners) details.append(node("span", "unit-meta unit-level", item.owners.join(" · ")));
-    card.append(portrait(item, group), details);
+    if (group === "units") card.title = [item.name,t("filter_"+item.family),t(item.flying?"filter_air":"filter_ground")].join(" · ");
+    card.append(portrait(item, group), details, node("span","army-quantity"));
     card.addEventListener("click", () => addItem(item, group));
     wrapper.append(card);
     return wrapper;
@@ -260,12 +317,13 @@ function renderRow(selection, group, row, garrison) {
       if (garrison) garrison.updateHousing();
       else if (group === "units") updateHousing();
       changed();
+      if (!garrison && category === group) refreshSelectedCards();
     });
     fields.append(count);
   }
   fields.append(remove);
   li.append(fields);
-  if (group === "heroes") li.append(renderHeroAssignments(row, item));
+  if (group === "heroes" && village === "home") li.append(renderHeroAssignments(row, item));
   if (group === "sieges") li.append(renderGarrison(row, item));
   return li;
 }
@@ -360,14 +418,46 @@ function renderLoadout() {
   updateHousing();
 }
 
+function selectVillage(next, requested="") {
+  if (draft && village !== next) showTransition(t("preparing_army"));
+  if (draft) sessions.set(village, {id:activeId, name:originalName(), document:draft, modified});
+  village = villagePicker.value = next;
+  catalogue = catalogues.get(village);
+  const families = new Set([...catalogue.units.values()].map(item => item.family));
+  family.replaceChildren(new Option(t("filter_family"),""),
+    ...["regular","dark","super","event","squad"].filter(key=>families.has(key)).map(key=>new Option(t("filter_"+key),key)));
+  family.hidden = families.size <= 1;
+  search.value = movement.value = space.value = "";
+  category = "units";
+  for (const button of tabs.children) {
+    button.hidden = !catalogue[button.dataset.group]?.size;
+    button.setAttribute("aria-pressed", String(button.dataset.group===category));
+  }
+  const note = byId("army-village-note");
+  note.hidden = village === "home";
+  note.textContent = village === "home" ? "" : t("local_note_" + village);
+  byId("army-catalogue").scrollTop = 0;
+  const id = (saved.get(requested)?.village ?? "home") === village ? requested : "";
+  setDraft(id, sessions.get(village));
+  sessions.delete(village);
+}
+
 async function initialize() {
+  message(t("preparing_army"), false, true);
   try {
-    const [data, records] = await Promise.all([json("/api/army-catalogue"), json("/api/army-library")]);
+    const [data, ...libraries] = await Promise.all(["/api/army-catalogue", "/api/army-library",
+      "/api/army-library/builder","/api/army-library/capital"].map(path=>json(path)));
     catalogue = Object.fromEntries(Object.entries(data.groups).map(([group, items]) =>
-      [group, new Map(items.map(item => [item.id, item]))]));
+      [group, new Map(items.map(item => [item.id, {...item, name:englishName(item.name)}]))]));
     catalogue.maxCount = data.maxCount;
     catalogue.garrisonCapacity = data.garrisonCapacity;
-    for (const record of records) saved.set(record.id, record);
+    catalogues.set("home", catalogue);
+    for (const kind of ["builder", "capital"]) {
+      const local = localItems(data, kind, document.documentElement.lang);
+      catalogues.set(kind, {maxCount: data.maxCount, ...Object.fromEntries(groups.map(group =>
+        [group, new Map((local[group] ?? []).map(item => [item.id, item]))]))});
+    }
+    for (const record of libraries.flat()) saved.set(record.id, record);
     tabs.replaceChildren(...groups.map(group => {
       const tab = node("button", "panel-toggle", label(group));
       tab.type = "button";
@@ -375,22 +465,87 @@ async function initialize() {
       tab.setAttribute("aria-pressed", String(group === category));
       tab.addEventListener("click", () => {
         category = group;
+        byId("army-catalogue").scrollTop = 0;
+        tab.scrollIntoView({block:"nearest", inline:"nearest"});
         for (const button of tabs.children) button.setAttribute("aria-pressed", String(button === tab));
         renderGallery();
       });
       return tab;
     }));
     search.disabled = false;
-    const id = new URLSearchParams(location.search).get("id");
-    setDraft(id);
+    const query = new URLSearchParams(location.search);
+    const id = query.get("id"), requested = query.get("village");
+    try {
+      const drafts = JSON.parse(sessionStorage.getItem(languageDrafts));
+      sessionStorage.removeItem(languageDrafts);
+      for (const [kind, session] of drafts ?? []) {
+        if (catalogues.has(kind) && session?.modified) sessions.set(kind, session);
+      }
+    } catch { /* Optional, single-use transfer between languages. */ }
+    selectVillage(catalogues.has(requested) ? requested : "home",id);
     if (id && !activeId) showStatus(t("editor_unknown_army"), true);
   } catch {
     showStatus(t("editor_load_failed"), true);
+  } finally {
+    message("");
   }
 }
 
-search.addEventListener("input", renderGallery);
-library.addEventListener("change", () => setDraft(library.value));
+villagePicker.addEventListener("change",()=>selectVillage(villagePicker.value));
+function applyFilters() {
+  byId("army-catalogue").scrollTop = 0;
+  renderGallery();
+}
+search.addEventListener("input",applyFilters);
+for(const control of [family,movement,space]) control.addEventListener("change",applyFilters);
+clearFilters.addEventListener("click",()=>{
+  family.value = movement.value = space.value = search.value = "";
+  applyFilters();
+});
+function openDraft(id) {
+  if (modified && !confirm(t("army_unsaved"))) {
+    library.value = activeId;
+    return false;
+  }
+  setDraft(id);
+  return true;
+}
+library.addEventListener("change", () => openDraft(library.value));
+byId("new").addEventListener("click", () => {
+  if (openDraft("")) name.focus();
+});
+byId("catalogue").onclick = () => location.assign("/?lang=" + document.documentElement.lang);
+byId("library").onclick = () => location.assign("/?lang=" + document.documentElement.lang + "&dialog=library");
+document.addEventListener("playground-language", event => {
+  if (saving) { event.preventDefault();return; }
+  const pending = new Map(sessions);
+  if (modified) pending.set(village, {id:activeId, name:originalName(), document:draft, modified});
+  const changes = [...pending].filter(([,session]) => session.modified);
+  if (!changes.length) return;
+  try {
+    sessionStorage.setItem(languageDrafts, JSON.stringify(changes));
+    switchingLanguage = true;
+  } catch { event.preventDefault(); }
+});
+document.addEventListener("playground-language-cancel", () => {
+  switchingLanguage = false;
+  try { sessionStorage.removeItem(languageDrafts); } catch {}
+});
+window.addEventListener("pageshow", () => { switchingLanguage = false; });
+window.addEventListener("beforeunload", event => {
+  if (switchingLanguage) return;
+  if (!modified && ![...sessions.values()].some(session=>session.modified)) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
+document.addEventListener("keydown", event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    switchPane("draft");
+    if (!save.disabled) form.requestSubmit();
+    else if (!name.value.trim()) name.focus();
+  }
+});
 name.addEventListener("input", changed);
 form.addEventListener("submit", async event => {
   event.preventDefault();
@@ -400,7 +555,7 @@ form.addEventListener("submit", async event => {
   try {
     const record = await json("/api/army-library", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: activeId || null, name: name.value, document: draft }),
+      body: JSON.stringify({ id: activeId || null, name: originalName(), village, document: draft }),
     });
     saved.set(record.id, record);
     setDraft(record.id);
