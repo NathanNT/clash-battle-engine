@@ -56,6 +56,20 @@ class PublicPreviewTests(unittest.TestCase):
                 self.assertTrue(scene["objects"])
                 self.assertTrue(all(item["sprite"] is None for item in scene["objects"]))
 
+    def test_catalogue_thumbnails(self):
+        palette = self.fetch("/api/village-catalogue")["modes"]["home"]
+        for row in self.fetch("/api/layouts"):
+            items = self.fetch("/api/layout-preview?layout=" + row["id"])
+            scene = self.fetch("/api/scene", {"layout": row["id"]})
+            self.assertEqual(len(items), len(scene["objects"]))
+            for item, obj in zip(items, scene["objects"]):
+                self.assertIn(item["key"], palette)
+                self.assertEqual((item["x"] + 3, item["y"] + 3), (obj["x"], obj["y"]))
+        with self.assertRaises(HTTPError) as error:
+            self.fetch("/api/layout-preview?layout=../index")
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
+
     def test_unknown_village(self):
         with self.assertRaises(HTTPError) as error:
             self.fetch("/api/scene", {"layout": "unknown"})

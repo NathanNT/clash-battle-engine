@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--android-serial")
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--apk", type=Path, help="prepare the local game database and runtime from the supported APK")
-    parser.add_argument("--ndk", type=Path, help="compile the worker and bridge with Android NDK r30 on first setup")
+    parser.add_argument("--ndk", type=Path, help="build or refresh the worker and bridge with Android NDK r30")
     args = parser.parse_args()
     archive = args.resident_runtime
     bundle = args.resident_bundle

@@ -19,7 +19,14 @@ export function exportProject(doc) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
-export const SIZE = {home: 44, builder: 24, capital: 50};
+// Keep the centred 28-tile working area for existing Builder Hall projects.
+export const SIZE = {home: 44, builder: 28, capital: 50};
+
+// Some public plans place traps across the entire 34-tile diamond.
+// Keep the coordinate origin of legacy projects, and never trust arbitrary sizes.
+export function boardSize(project) {
+  return project.kind==="builder" && project.extended===true ? 34 : SIZE[project.kind];
+}
 
 export function boardIds(catalogue, kind) {
   if (kind === "capital") return catalogue.districts;
@@ -58,9 +65,12 @@ export function readProject(value, catalogue) {
   const {format, version, kind, name, boards} = value ?? {};
   if (format !== FORMAT || version !== 1 || !KINDS.includes(kind) || typeof name !== "string" ||
       !name.trim() || name.length > 64 || !Array.isArray(boards)) throw Error("format");
-  const ids = boardIds(catalogue, kind);
+  if(value.extended!==undefined && (kind!=="builder" || value.extended!==true)) throw Error("format");
+  if(value.single!==undefined && (kind==="home" || value.single!==true)) throw Error("format");
+  const allIds = boardIds(catalogue, kind);
+  const ids = value.single ? allIds.slice(0,1) : allIds;
   if (boards.length !== ids.length) throw Error("boards");
-  const palette = catalogue.modes[kind], size = SIZE[kind];
+  const palette = catalogue.modes[kind], size = boardSize(value);
   const clean = ids.map((id, i) => {
     const source = boards[i];
     if (source?.id !== id || !Array.isArray(source.items) || source.items.length > size ** 2) throw Error("board");
@@ -88,7 +98,8 @@ export function readProject(value, catalogue) {
     if(obstacles) return {id,items,terrain:1,obstacles};
     return compatible ? {id, items, terrain:1} : {id, items};
   });
-  return {format, version, kind, name: name.trim(), boards: clean};
+  return {format, version, kind, name: name.trim(), boards: clean,
+    ...(value.single?{single:true}:{}), ...(value.extended?{extended:true}:{})};
 }
 
 export function projectFromScene(scene, name) {

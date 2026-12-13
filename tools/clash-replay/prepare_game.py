@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -86,7 +87,27 @@ def ready_bundle(bundle):
                     ("replay-worker", "lib/libclash_sim.so", "lib/libg.so", "assets/logic/buildings.csv")))
 
 
+def rebuild_bridge(bundle, ndk):
+    """Keep the prepared APK data and upgrade the worker and its matching library together."""
+    with TemporaryDirectory(dir=bundle) as tmp:
+        stage = Path(tmp)
+        build_worker(stage, ndk=ndk)
+        worker = stage / "replay-worker"
+        worker.chmod(0o755)
+        library = bundle / "lib/libclash_sim.so"
+        backup = stage / "previous.so"
+        shutil.copy2(library, backup)
+        (stage / "libclash_sim.so").replace(library)
+        try:
+            worker.replace(bundle / worker.name)
+        except OSError:
+            backup.replace(library)
+            raise
+
+
 def prepare(apk_path, *, bundle=DEFAULT_BUNDLE, ndk=None):
+    if ndk is not None and ready_bundle(bundle):
+        rebuild_bridge(bundle, ndk)
     if matching_database(DATA) and ready_bundle(bundle):
         return bundle
     if DATA.exists() and not matching_database(DATA):

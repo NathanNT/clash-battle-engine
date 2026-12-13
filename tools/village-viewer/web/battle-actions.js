@@ -1,5 +1,6 @@
 // Visual cues are derived only from already captured observations. The worker
 // remains the authority for hits, disappearance, HP and the final score.
+import { shotArcs } from "./battle-fx.js";
 const TILE = 512;
 const TOWER_SPELL = new Map([[26000044, "poison"], [26000046, "rage"],
   [26000048, "invisibility"], [26000130, "earthquake"]]);
@@ -56,6 +57,80 @@ export function shotOrigin(row, candidates) {
   if (best && second - first > .25) {
     return { ...best, angle: (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360 };
   }
+}
+
+// The trial clock is coarser than the engine capture. Index the first two
+// samples of each projectile before playback, so seeking or playing at 4x
+// cannot turn an in-flight projectile into a new launch.
+export function trialFiringTimeline(previous, window, items, targets) {
+  const samples = (previous?.samples.filter(([t]) => t < window.first) ?? []).concat(window.samples);
+  const hints = { ...previous?.hints, ...window.hints };
+  const byTick = new Map(samples.map(row => [row[0], row]));
+  const arcs = shotArcs();
+  arcs.observe(samples, hints, 16);
+  const sources = new Map(), cues = new Map(), seen = new Set();
+  for (const target of targets) {
+    const name = items[target.i].key;
+    if (!sources.has(name)) sources.set(name, []);
+    sources.get(name).push({ id:target.i, x:target.x, y:target.y, building:true });
+  }
+  function cue(index, tick, angle, direct) {
+    if (!targets[index]) return;
+    if (!cues.has(index)) cues.set(index, []);
+    cues.get(index).push({ tick, angle, direct });
+  }
+  for (const [t, shots, links] of samples) {
+    for (const [id, type] of shots) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const launch = arcs.launch(id);
+      if (!launch?.row) continue;
+      const owners = hints[type]?.buildings;
+      if (!owners) continue;
+      const origin = shotOrigin(launch.row, owners.flatMap(name => sources.get(name) ?? []));
+      if (origin) cue(origin.id, t, origin.angle * Math.PI / 180, false);
+    }
+    for (const [source, , tx, ty] of links) {
+      const target = targets[source - 500000000];
+      if (target) cue(target.i, t, Math.atan2(ty / TILE - target.y, tx / TILE - target.x), true);
+    }
+  }
+  return { samples, hints, arcs, at(tick, targets) {
+    const now = tick * 50 / 16, t = 2 * Math.floor(now / 2);
+    const current = byTick.get(t)?.[1] ?? [];
+    const before = byTick.get(t - 2)?.[1] ?? [];
+    const after = byTick.get(t + 2)?.[1] ?? [];
+    const shots = current.map(([id, type, x, y]) => {
+      const next = after.find(r => r[0] === id);
+      const old = before.find(r => r[0] === id);
+      const dx = next ? next[2]-x : old ? x-old[2] : 0;
+      const dy = next ? next[3]-y : old ? y-old[3] : 0;
+      const k = next ? (now-t)/2 : 0;
+      return [id, type, x+k*dx, y+k*dy, dx, dy];
+    });
+    // A single short-range sample may land between adjacent display frames.
+    for (const row of before) {
+      if (now-t < 1.125 && arcs.launch(row[0])?.tick === t-2 && !current.some(r => r[0] === row[0]))
+        shots.push(row);
+    }
+    const beams = new Map();
+    for (let dt=0; dt<=6; dt+=2) for (const row of byTick.get(t-dt)?.[2] ?? []) {
+      const key = row[0] + "/" + row[1];
+      const source = items[row[0]-500000000]?.key;
+      if (!source || source === "Crusher" || (dt && source === "Inferno Tower")) continue;
+      if (!beams.has(key)) beams.set(key, row);
+    }
+    for (const {i,def} of targets) {
+      if (!def.weapon) continue;
+      const list = cues.get(i) ?? [];
+      const last = list.findLast(c => c.tick <= now);
+      targets[i].aim = last && now-last.tick < 95 ? last.angle : undefined;
+      targets[i].fired = last && last.tick * 16 / 50;
+      targets[i].direct = last?.direct;
+      targets[i].awake = last && list[0].tick * 16 / 50;
+    }
+    return { shots, beams:[...beams.values()] };
+  }};
 }
 
 export function actionTimeline() {

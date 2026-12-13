@@ -23,7 +23,7 @@ from localization import MessageError, index_page, request_language, tr
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/share-link-resolver"))
-from jcl_layout import build_jcl, database_for_record
+from jcl_layout import RUNTIME_ALIASES_19, build_jcl, database_for_record
 from synthetic_village import generate, validate
 from wall_progression import CORE_ORDER
 from armies import DATABASE, import_army_link, read_army, troop_entity
@@ -34,7 +34,7 @@ from battle_signals import replay_signals
 from composition_library import CompositionLibrary
 from defense_profile import ANGLES, HERO_DATA, HERO_FLAG, LEGACY_HOME_HERO_ALTARS, REPLAY_ROLES, defense_for_replay, fill_defenses, guardians, layout_choice, placement_settings
 from game_version import PROVENANCE as GAME_PROVENANCE
-from local_replay import ReplayUnavailable, build_replay, sync_result
+from local_replay import TEMPLATE, ReplayUnavailable, build_replay, sync_result
 from recorded_replay import (SCORE as RECORDING_SCORE, make_recording, recording_input, recording_inventory, recording_orders, recording_ticks,
                              recording_village, set_recorded_defenses)
 from replay_view import ReplayView
@@ -42,6 +42,7 @@ from supercharge import supercharge_hitpoint_bonus
 from troop_progression import apply_army_progression, apply_troop_progression
 sys.path.insert(0, str(ROOT / "tools/clash-replay"))
 from clash_sim import DEFAULT_ADB, ReplayPool, SimulationError
+import native_trial
 from linux_runtime import DEFAULT_RUNTIME, linux_worker_command, restore_viewer_data
 from export_bionic import DEFAULT_BIONIC
 from prepare_game import DEFAULT_BUNDLE as PREPARED_BUNDLE, matching_database, prepare, ready_bundle
@@ -323,7 +324,20 @@ def layout_metadata():
     return records
 
 
-class Layouts:
+class LayoutPreviews:
+    def preview_for(self, key):
+        path = self.path_for(key)
+        if path is None:
+            return None
+        level = int(key.split("-", 1)[0][2:]) if key.startswith("th") else self.available()[key][1]["th"]
+        return village_editor.home_preview(path, path.stat().st_mtime_ns, level, RUNTIME_ALIASES_19)
+
+
+class BundledLayouts(LayoutPreviews, PublicLayouts):
+    """Give the prepared viewer previews without loading any local layout directory."""
+
+
+class Layouts(LayoutPreviews):
     def __init__(self, folder, public=None):
         self.folder = folder
         self.public = public
@@ -605,6 +619,11 @@ class Viewer(BaseHTTPRequestHandler):
         if path == "/api/village-catalogue":
             self.json(village_editor.catalogue(self.server.sprites)[0])
             return
+        if path == "/api/trial-engine":
+            pool = self.server.replay
+            self.json({"engine": "preview" if pool is None else
+                       "libg" if getattr(pool, "district_available", False) else "unsupported"})
+            return
         if path == "/api/army-catalogue":
             self.json(self.server.army_library.catalogue())
             return
@@ -622,6 +641,17 @@ class Viewer(BaseHTTPRequestHandler):
             return
         if path == "/api/layouts":
             self.json([describe_layout(info, self.lang) for _, info in self.server.layouts.available().values()])
+            return
+        if path == "/api/layout-preview":
+            key = parse_qs(url.query).get("layout", [""])[0]
+            try:
+                preview = self.server.layouts.preview_for(key)
+            except (OSError, KeyError, TypeError, ValueError, AttributeError):
+                preview = None
+            if preview is None:
+                self.json({"error": tr(self.lang, "layout_missing")}, 404)
+            else:
+                self.reply(preview, "application/json; charset=utf-8")
             return
         if path == "/api/compositions":
             data = compositions(self.server.sprites)
@@ -670,12 +700,14 @@ class Viewer(BaseHTTPRequestHandler):
             "/village-editor.js": ("village-editor.js", "text/javascript; charset=utf-8"),
             "/village-model.js": ("village-model.js", "text/javascript; charset=utf-8"),
             "/village-library.js": ("village-library.js", "text/javascript; charset=utf-8"),
+            "/public-plans.json": ("public-plans.json", "application/json; charset=utf-8"),
             "/mode-nav.js": ("mode-nav.js", "text/javascript; charset=utf-8"),
             "/village-terrain.js": ("village-terrain.js", "text/javascript; charset=utf-8"),
             "/village-labels.js": ("village-labels.js", "text/javascript; charset=utf-8"),
             "/village-art.js": ("village-art.js", "text/javascript; charset=utf-8"),
             "/village-trial.js": ("village-trial.js", "text/javascript; charset=utf-8"),
             "/trial-controls.js": ("trial-controls.js", "text/javascript; charset=utf-8"),
+            "/native-trial.js": ("native-trial.js", "text/javascript; charset=utf-8"),
             "/trial-abilities.js": ("trial-abilities.js", "text/javascript; charset=utf-8"),
             "/trial-combat.js": ("trial-combat.js", "text/javascript; charset=utf-8"),
             "/trial.css": ("trial.css", "text/css; charset=utf-8"),
@@ -699,7 +731,7 @@ class Viewer(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlsplit(self.path).path
         live_route = LIVE_ROUTE.fullmatch(route)
-        if (route not in ("/api/scene", "/api/inference", "/api/army", "/api/army-library", "/api/live", "/api/replay")
+        if (route not in ("/api/scene", "/api/inference", "/api/army", "/api/army-library", "/api/live", "/api/replay", "/api/trial")
                 and (not live_route or live_route[2] == "recording")):
             self.send_error(404)
             return
@@ -711,6 +743,12 @@ class Viewer(BaseHTTPRequestHandler):
             if not 0 < length <= 16 * 1024 * 1024:
                 raise MessageError("file_too_large")
             req = json.loads(self.rfile.read(length))
+            if route == "/api/trial":
+                if not getattr(self.server.replay, "district_available", False):
+                    raise ReplayUnavailable("trial_upgrade")
+                self.json(native_trial.simulate(self.server.replay, req, village_editor.catalogue()[0],
+                                                self.server.army_library.local, DATABASE, TEMPLATE))
+                return
             if route == "/api/army-library":
                 self.json(self.server.army_library.save(req))
                 return
@@ -1003,7 +1041,7 @@ def main():
         server = resources.enter_context(ViewerServer(("127.0.0.1", args.port), Viewer))
         try:
             use_public = args.public_layouts if args.public_layouts is not None else args.layouts is None
-            public = PublicLayouts() if use_public or args.offline_layouts or args.prefetch_layouts else None
+            public = BundledLayouts() if use_public or args.offline_layouts or args.prefetch_layouts else None
             if args.prefetch_layouts:
                 for key in public.index:
                     json.loads(public.path_for(key).read_bytes())
@@ -1026,7 +1064,7 @@ def main():
                     pool = ReplayPool(args.resident_workers, adb=adb, bundle=args.resident_bundle,
                                       android_serial=args.android_serial)
                 server.replay = resources.enter_context(pool)
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            except (OSError, ValueError, SimulationError, subprocess.SubprocessError) as error:
                 parser.exit(1, f"Could not start the simulation engine: {error}\n")
         resources.callback(server.live_battles.close)
         print(f"{tr('en', 'app_title')} — http://127.0.0.1:{server.server_port}", flush=True)

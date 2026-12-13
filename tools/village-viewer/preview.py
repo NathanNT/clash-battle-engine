@@ -8,7 +8,7 @@ import sys
 from functools import cached_property, lru_cache
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from localization import WEB, index_page, request_language, tr
 from public_layouts import PublicLayouts, describe_layout
@@ -16,6 +16,12 @@ from public_layouts import PublicLayouts, describe_layout
 
 LAYOUTS = PublicLayouts()
 TYPES = json.loads(Path(__file__).with_name("preview-types.json").read_bytes())
+
+
+def preview_style(style):
+    group = {"Town Hall": "town", "Defense": "defense", "Resource": "resource"}.get(style["buildingClass"], "other")
+    return {"w": style["width"], "h": style["height"],
+            "group": style["kind"] if style["kind"] in {"trap", "wall"} else group}
 
 
 @lru_cache(maxsize=15)
@@ -65,6 +71,15 @@ class Preview(SimpleHTTPRequestHandler):
             self.json({"version": 1, "actors": {}, "buildings": {}, "settings": {}, "sheets": {}})
         elif path == "/api/layouts":
             self.json([describe_layout(info, self.lang) for _, info in LAYOUTS.metadata()])
+        elif path == "/api/village-catalogue":
+            self.json({"modes": {"home": {s["name"]: preview_style(s) for s in TYPES.values()}}})
+        elif path == "/api/layout-preview":
+            key = parse_qs(urlsplit(self.path).query).get("layout", [""])[0]
+            if LAYOUTS.path_for(key) is None:
+                self.json({"error": tr(self.lang, "layout_missing")}, 404)
+                return
+            self.json([{"key": item["name"], "level": item["level"], "x": item["x"] - 3, "y": item["y"] - 3}
+                       for item in sample_scene(key)["objects"]])
         elif path == "/api/defense-catalogue":
             self.json({"guardians": [], "heroes": [], "units": [], "applied": []})
         elif path.startswith("/api/"):

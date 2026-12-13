@@ -2,7 +2,7 @@
 
 [EN](README.md) · [FR](README.fr.md)
 
-Inspecte des plans, crée des villages et teste tes attaques dans le navigateur. L’application complète propose le village principal, la Maison des ouvriers (WIP) et la Capitale de clan (WIP).
+Inspecte des plans, crée des villages et teste tes attaques dans le navigateur. L’application complète propose le village principal, la Maison des ouvriers et la Capitale de clan.
 
 ## Ouvrir l’aperçu
 
@@ -68,7 +68,11 @@ Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.g
 3. Clique sur **Enregistrer** pour retrouver ton plan dans **Jouer → Mes villages** sur ce navigateur. Utilise **Exporter en JSON** pour le transférer sur un autre appareil.
 4. Dans l’**Éditeur de compositions**, choisis le même type de village et compose ton armée. Reviens au plan puis sélectionne **Tester**.
 
-Le village principal utilise le moteur natif. La Maison des ouvriers et la Capitale de clan sont **en cours de développement (WIP)**. Le navigateur y simule le ciblage, le terrain, les capacités et les dégâts avec des règles simplifiées. Les scores sont donc indicatifs. Une fois la base de données préparée, lance `python3 tools/village-viewer/serve.py` pour ouvrir les éditeurs et les essais locaux sans démarrer le moteur.
+Clique sur le nom du plan pour ouvrir la galerie. Elle réunit 15 villages principaux, 15 plans de la Maison des ouvriers (MDO 3 à 10) et 30 plans du Sommet de la capitale (trois par niveau, de 1 à 10). Les flèches permettent de changer de terrain ou de district sans quitter le plan. Les sauvegardes de **Mes villages** restent séparées du catalogue.
+
+Le pont 19.32.4 à jour exécute les trois modes avec `libg.so`. Pour mettre à jour une installation existante, suis le [guide du moteur](../clash-replay/README.fr.md#premier-combat). Si tu lances `python3 tools/village-viewer/serve.py` avec les données préparées mais sans worker, les deux modes expérimentaux utilisent un aperçu simplifié dans le navigateur.
+
+Le résolveur de liens ne récupère pas encore l’état complet d’un district ou d’une base des ouvriers. Les [45 plans](web/public-plans.json) ont été reconstitués à partir d’images publiques, avec la source de chaque plan. Vérifie les niveaux, les pièges, les orientations et les dégâts déjà subis avant de comparer un essai à une attaque réelle.
 
 ### Maison des ouvriers
 

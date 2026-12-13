@@ -27,7 +27,13 @@ instead of `--resident-runtime`. On Windows, run the command with
 The first run compiles the worker and bridge and prepares the game tables
 from the APK. It stores the binaries under `.tools/game-runtime/` and
 checks the reference combat three times, plus a no-deployment control.
-Later runs reuse the prepared files.
+To upgrade an existing runtime, stop the server and repeat the command with `--ndk`. This rebuilds the worker and bridge while keeping the local tables. Without `--ndk`, the launcher reuses the prepared files.
+
+## Builder Base and Clan Capital
+
+Start with `simulate` in [native_trial.py](../village-viewer/native_trial.py) for the board, army and orders. [replay_document.c](replay_document.c) loads that state into the engine. Compatible workers advertise `districtReplayVersion: 1`.
+
+To test the 45 catalog layouts after setup, set `CLASH_TRIAL_RUNTIME` to the Android userland archive path on Linux or `CLASH_TRIAL_SERIAL` to the offline Android VM serial. Then run `python3 -B -m unittest discover -s tools/village-viewer -p test_native_trial.py`.
 
 ## Local runtime
 

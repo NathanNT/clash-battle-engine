@@ -1,11 +1,17 @@
 import {placementBounds, wallPoses, isometricOrder, paintBase, makeLawnGrain, makeLawnTiles, markerColors, markerLabel} from "./village-depth.js";
 import {label} from "./village-labels.js";
-import {drawByDepth} from "./battle-actors.js";
+import {drawByDepth, troopLabel} from "./battle-actors.js";
+import {muzzle} from "./battle-fx.js";
 import {clipDirection, clipFrame} from "./battle-clips.js";
 import {groundStyle} from "./landscapes.js";
 
 // Use the same 24 × 18 half tile as the Home Village viewer.
 const Y = .75;
+// The paved diamond spans 34 pitches in the Builder overviews. Legacy
+// projects use only its 28 central tiles, extended ones can use the rim.
+export function visibleSize(size,kind,top=false) {
+  return kind==="builder" && !top ? Math.max(size,34) : size;
+}
 export function project(x, y, size, top) {
   return top ? [2*x - size, 2*y - size] : [x-y, (x+y-size)*Y];
 }
@@ -67,7 +73,18 @@ function ground(c, size, theme, top, grid, trial, terrain, redraw, surface) {
   });
   const units=24;
   c.save();
-  if (!top) paintBase(c,corners,Y,surface?.stone);
+  if (!top) {
+    const side=visibleSize(size,theme==="outpost"?"builder":theme);
+    const outer=side===size?corners:corners.map(p=>({x:p.x*side/size,y:p.y*side/size}));
+    paintBase(c,outer,Y,surface?.stone);
+    if(side!==size) {
+      c.beginPath();
+      for(const p of outer) c.lineTo(p.x,p.y);
+      c.closePath();
+      c.fillStyle=theme==="outpost"?"#344962":"#26534a";
+      c.fill();
+    }
+  }
   c.scale(1/units,1/units);
   const colors=surface?.tiles ?? grass[theme];
   const id=colors+":"+top;
@@ -222,7 +239,7 @@ function readSprite(image) {
   const pixels=document.createElement("canvas");
   pixels.width=right-left; pixels.height=bottom-top;
   pixels.getContext("2d").drawImage(full,-left,-top);
-  return {pixels,left,top,width:pixels.width,height:pixels.height};
+  return {pixels,left,top,width:pixels.width,height:pixels.height,atlasWidth:w,atlasHeight:h};
 }
 
 function sprite(url,notify) {
@@ -248,8 +265,8 @@ function sprite(url,notify) {
   return record.value;
 }
 
-export function preview(canvas,d,level=1) {
-  const url=d.images?.[level-1] || "";
+export function preview(canvas,d,level=1,mode) {
+  const url=d.modeImages?.[mode]?.[level-1] || d.images?.[level-1] || "";
   const key=url || d.group+":"+d.w+"x"+d.h;
   if(canvas.dataset.sprite===key) return;
   canvas.dataset.sprite=key;
@@ -303,10 +320,28 @@ function drawMarker(c,x,y,u,group,top,name) {
   c.restore();
 }
 
-function drawPlacement(c,art,x,y,u,key,group,top,wall) {
+// Fixed editor viewports preserve a shared origin at the back corner of
+// each footprint. Cropping transparent pixels must not resize the object.
+export function atlasPlacement(art,span) {
+  const large=art.atlasWidth===512 && art.atlasHeight===600;
+  if(!large && !(art.atlasWidth===384 && art.atlasHeight===384)) return null;
+  const units=28;
+  return {dx:(art.left-art.atlasWidth/2)/units,dy:(art.top-(large?260:192))/units-span*Y,
+          width:art.width/units,height:art.height/units};
+}
+
+function drawPlacement(c,art,x,y,u,key,group,top,wall,kind) {
   if(wall && !top) {
-    c.drawImage(art.pixels,x+(wall.x+art.left)/24,y+(wall.y+art.top-20)/24,art.width/24,art.height/24);
+    const pitch=kind==="home"?24:28;
+    c.drawImage(art.pixels,x+(wall.x+art.left)/pitch,y+(wall.y+art.top-20)/pitch,art.width/pitch,art.height/pitch);
     return;
+  }
+  if(!top && kind!=="home" && group!=="wall") {
+    const pose=atlasPlacement(art,u);
+    if(pose) {
+      c.drawImage(art.pixels,x+pose.dx,y+pose.dy,pose.width,pose.height);
+      return;
+    }
   }
   const span=2*u;
   const bounds=placementBounds(key,group,span,art);
@@ -535,7 +570,35 @@ function orderedTrial(items,palette,size) {
   return orderByTrial.get(items);
 }
 
-export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,ghost,valid,trial,redraw,terrain}) {
+// The Home renderer works in 24-pixel half tiles. Use its projectile shapes,
+// arc heights, beam widths and impact bursts at the trial camera's zoom.
+const PITCH=24;
+function combatEffects(c,trial,actors,size,top,scale,visualTick) {
+  const {flight,layers={},firing}=trial;
+  const shots=flight && !trial.finished && layers.projectiles!==false;
+  const effects=layers.effects!==false;
+  if(!shots && !effects) return;
+  const position=(x,y)=>{
+    const [u,v]=project(x,y,size,top);
+    return {x:u*PITCH,y:v*PITCH};
+  };
+  const anchors=new Map(actors.map(a=>[a.unit.id,{x:a.point.x*PITCH,y:(a.base-(top?0:a.size*.45))*PITCH}]));
+  function beamAnchor([source,id,tx,ty]) {
+    const building=trial.targets[source-500000000];
+    if(!building) return;
+    const origin=position(building.x,building.y);
+    if(!top) origin.y-=PITCH*building.radius*1.62;
+    return {source:origin,target:anchors.get(id)??position(tx/512,ty/512)};
+  }
+  c.save();
+  c.scale(1/PITCH,1/PITCH);
+  trial.fx.draw(c,visualTick*50/16,{project:position,scale:scale/PITCH,plan:top,animated:trial.animated && !top,
+    arcs:firing?.arcs,projectileInfo:type=>firing?.hints[type],actorAnchor:id=>anchors.get(id),beamAnchor,
+    projectiles:shots?flight.shots:[],beams:shots?flight.beams:[],effects});
+  c.restore();
+}
+
+export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,ghost,valid,trial,redraw,terrain,scale=12,numbers=false}) {
   ground(c,size,kind==="builder" && index===1 ? "outpost" : kind,top,grid,trial,terrain,redraw,groundStyle(kind,index));
   const animated=trial?.animated && !top;
   const layers=trial?.layers??{};
@@ -568,22 +631,33 @@ export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,gh
     if(i===selected) outline(c,p,d,size,top,"#eeffb43d","#f0ff95");
     const wall=poses.get(i);
     const alternate=d.modeImages?.[p.mode]?.[p.level-1];
-    const active=animated && (layers.defenses!==false || !d.weapon);
+    const active=animated && (layers.defenses!==false || !d.weapon) && !(trial.stunned.get(i)>trial.tick);
     const building=active && scenery(trial,id,p,i,now,visualTick);
     const target=trial?.targets[i];
-    const recoil=active?Math.max(0,1-(visualTick-(target?.fired??-100))/5)*.24:0;
+    const age=visualTick-(target?.fired??-100);
+    const firing=active && trial.firing && !target.direct && age>=0 && age<5;
+    const recoil=active && !trial.firing?Math.max(0,1-age/5)*.24:0;
     const impact=animated && layers.effects!==false?Math.max(0,1-(visualTick-(target?.hitAt??-100))/5):0;
     if(impact) {
       c.save();
       c.translate(.1*impact*Math.sin(visualTick*2),0);
     }
-    if(!building || !clip(c,trial.clips,building.key,building.elapsed??0,redraw,x,y-recoil,2*u,
-      {key:p.key,group:d.group,frame:building.frame})) {
-      const art=sprite(wall?.url || alternate || d.images?.[p.level-1],redraw);
-      if(art) drawPlacement(c,art,x,y-recoil,u,p.key,d.group,top,wall);
-      else drawMarker(c,x,y,u,d.group,top,p.key);
+    function structure() {
+      if(!building || !clip(c,trial.clips,building.key,building.elapsed??0,redraw,x,y-recoil,2*u,
+        {key:p.key,group:d.group,frame:building.frame})) {
+        const art=sprite(wall?.url || alternate || d.images?.[p.level-1],redraw);
+        if(art) drawPlacement(c,art,x,y-recoil,u,p.key,d.group,top,wall,kind);
+        else drawMarker(c,x,y,u,d.group,top,p.key);
+      }
+      if(active) drawCrew(c,trial,id,i,x,y-recoil,u,now,visualTick,redraw);
     }
-    if(active) drawCrew(c,trial,id,i,x,y-recoil,u,now,visualTick,redraw);
+    if(firing) {
+      c.save();
+      c.scale(1/PITCH,1/PITCH);
+      muzzle(c,{x:(x-u)*PITCH,y:(y-u*1.55)*PITCH,width:2*u*PITCH,height:u*1.85*PITCH},p.key,
+        {angle:target.aim*180/Math.PI,progress:age/5},()=>{c.scale(PITCH,PITCH);structure();});
+      c.restore();
+    } else structure();
     if(impact) c.restore();
     if(animated && layers.effects!==false && d.group!=="wall" && trial.hp[i]*2<trial.max[i]) {
       // Drift from a fixed point on the roof. Stop when the building falls.
@@ -595,10 +669,6 @@ export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,gh
       }
     }
     if(layers.defenses!==false && trial?.stunned.get(i)>trial?.tick) oval(c,"#9edefc99",x,y-u*.5,u*.7,u*.6);
-    if (trial && trial.showHealth!==false && trial.hp[i]<trial.max[i]) {
-      rect(c,"#1f1923",x-u*.55,y-u*1.6,u*1.1,.21);
-      rect(c,"#ff8962",x-u*.55,y-u*1.6,u*1.1*trial.hp[i]/trial.max[i],.16);
-    }
   };
   if(!trial) {
     items.map((p,i)=>({p,i,z:p.y+palette[p.key].h+(top?0:p.x+palette[p.key].w)}))
@@ -617,15 +687,18 @@ export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,gh
     c.strokeStyle=color; c.lineWidth=animated?.14+.06*Math.sin(now/170):.12; c.stroke();
   }
   const actors=[];
-  if(layers.actors!==false) for(const unit of trial.units) {
+  const health=layers["actor-health"]??(trial.showHealth!==false);
+  const visible=layers.actors!==false;
+  if(visible || health) for(const unit of trial.units) {
     const [x,groundY]=project(unit.x,unit.y,size,top);
     const y=groundY-(unit.flying?1.2:0)-(animated && unit.flying?.15*Math.sin(now/150+unit.id):0);
-    oval(c,"#19222b88",x,groundY,.6,.23);
+    if(visible) oval(c,"#19222b88",x,groundY,.6,.23);
     const height=(unit.summoned?.95:unit.hero?2.45:1.65)*(size>30?1.35:1);
     actors.push({unit,point:{x},base:y,size:height,depth:unit.x+unit.y});
   }
   actors.sort((a,b)=>a.depth-b.depth || a.unit.id-b.unit.id);
   function paintUnit({unit,point:{x},base:y,size:height}) {
+    if(!visible) return;
     const poses=trial.clips?.actors?.[unit.actor+"/"+unit.level] ?? trial.clips?.actors?.[unit.actor];
     const action=trial.finished?(trial.won && poses?.celebrate?"celebrate":"idle"):
       unit.moving?"walk":unit.focus!==undefined?"attack":"idle";
@@ -666,15 +739,19 @@ export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,gh
       ({id})=>paint(items[id],id));
     for(const a of actors) if(a.unit.flying) paintUnit(a);
   }
-  for(const {unit,point:{x},base:y,size:height} of actors) {
-    if(!trial.finished && unit.active && trial.tick>=unit.readyAt) {
-      c.fillStyle="#ffe28b";c.font="bold 1px sans-serif";c.textAlign="center";c.fillText("#"+unit.id,x,y-height-.55);
-    }
-    if(layers["actor-health"]??(trial.showHealth!==false)) {
-      rect(c,"#20364a",x-.75,y-height-.36,1.5,.21);
-      rect(c,"#cdf284",x-.75,y-height-.36,1.5*unit.hp/unit.max,.21);
-    }
+  if(trial.fx) combatEffects(c,trial,actors,size,top,scale,visualTick);
+  if(animated) particles(c,trial,size,top);
+  if(trial.showHealth!==false) for(const {i,x,y,group,def} of trial.targets) {
+    if(!trial.hp[i] || trial.hp[i]>=trial.max[i] || group==="trap") continue;
+    const [u,v]=project(x,y,size,top);
+    const topY=v-(top?14/scale:(def.w+def.h)*.68+6/scale);
+    rect(c,"#181b19",u-14/scale,topY-1/scale,28/scale,6/scale);
+    rect(c,"#b8da77",u-13/scale,topY,26/scale*trial.hp[i]/trial.max[i],4/scale);
   }
+  c.save();
+  for(const {unit,point:{x},base:y,size:height} of actors)
+    troopLabel(c,unit,x,y-(visible?height:0)-5/scale,1/scale,"'Lilita One',sans-serif",health,numbers && visible);
+  c.restore();
   // Badges stay above nearby buildings, including on the smaller district map.
   if(trial.debug) for(const [i,p] of items.entries()) {
     const d=palette[p.key];
@@ -699,7 +776,7 @@ export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,gh
     c.fillText(String(i+1),x,y+1.45*r);
     c.restore();
   }
-  if(animated) { particles(c,trial,size,top); return; }
+  if(animated && !trial.fx) return;
   if(layers.projectiles!==false) for (const shot of trial.shots) {
     const [x,y]=project(shot.from.x,shot.from.y,size,top);
     const [u,v]=project(shot.to.x,shot.to.y,size,top);

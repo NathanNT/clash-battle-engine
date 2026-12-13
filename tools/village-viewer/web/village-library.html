@@ -1,9 +1,34 @@
 <dialog id="saves" aria-labelledby="library-heading">
     <h2 id="library-heading">{{ve_library}}</h2>
-    <p>{{ve_local}}</p>
+    <p id="library-info">{{ve_local}}</p>
     <input id="find-saved" type="search" aria-label="{{ve_find_saved}}" placeholder="{{ve_find_saved}}" autocomplete="off" hidden>
     <div id="saves-list"></div>
     <p id="no-saves" role="status" hidden></p>
     <footer><button data-close>{{ve_close}}</button><button id="import">{{ve_import}}</button><button id="create-from-library" class="primary">{{ve_new}}</button></footer>
     <input id="file" type="file" accept=".json,application/json" hidden>
   </dialog>
+<dialog id="plan-catalogue" aria-labelledby="catalogue-heading">
+  <div class="catalogue-head">
+    <h2 id="catalogue-heading">{{ve_catalogue_plans}}</h2>
+    <button id="catalogue-close" aria-label="{{ve_close}}" autofocus>
+      <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
+  </div>
+  <div id="catalogue-kinds" role="group" aria-label="{{ve_type}}">
+    <button data-collection="home" aria-pressed="false">{{ve_home}}</button>
+    <button data-collection="builder" aria-pressed="false">{{ve_builder}}</button>
+    <button data-collection="capital" aria-pressed="false">{{ve_capital}}</button>
+  </div>
+  <div id="plan-filters">
+    <label for="plan-level">{{level}}</label>
+    <select id="plan-level"></select>
+    <input id="find-plan" type="search" aria-label="{{ve_find_plan}}" placeholder="{{ve_find_plan}}" autocomplete="off" hidden>
+    <span id="plan-count" role="status"></span>
+  </div>
+  <p id="no-plans" hidden>{{ve_no_plans_match}}</p>
+  <div id="catalogue-list"></div>
+  <div class="catalogue-foot">
+    <span id="catalogue-note">{{ve_plan_help}}</span>
+    <button id="catalogue-return" hidden>{{ve_resume_project}}</button>
+  </div>
+</dialog>

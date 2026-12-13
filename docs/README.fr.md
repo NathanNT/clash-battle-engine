@@ -17,7 +17,7 @@
   · <a href="../README.md">English</a>
 </p>
 
-Crée ta base dans l’[éditeur de villages](../tools/village-viewer/README.fr.md#créer-et-tester-un-village) de **Clash Playground**, teste-la en direct ou en mode planifié, puis regarde le [rejeu animé](../tools/village-viewer/README.fr.md#animations-de-combat) pour repérer les failles de tes défenses. Le village principal utilise le moteur natif. La [Maison des ouvriers (MCO)](../tools/village-viewer/README.fr.md#maison-des-ouvriers) et la [Capitale de clan](../tools/village-viewer/README.fr.md#capitale-de-clan), encore en développement **(WIP)**, utilisent une simulation simplifiée dans le navigateur.
+Crée ta base dans l’[éditeur de villages](../tools/village-viewer/README.fr.md#créer-et-tester-un-village) de **Clash Playground**, teste-la en direct ou en mode planifié, puis regarde le [rejeu animé](../tools/village-viewer/README.fr.md#animations-de-combat) pour repérer les failles de tes défenses. Les trois modes utilisent le moteur natif du jeu avec le pont 19.32.4 à jour. La [Maison des ouvriers](../tools/village-viewer/README.fr.md#maison-des-ouvriers) et la [Capitale de clan](../tools/village-viewer/README.fr.md#capitale-de-clan) restent expérimentales.
 
 ## Lancer l’application
 
@@ -33,7 +33,7 @@ python3 tools/village-viewer/preview.py
 
 Suis le [guide du mode complet](../tools/village-viewer/README.fr.md#lancer-le-mode-complet) pour Linux ou Windows. Une fois la base de données du jeu prête, lance `python3 tools/village-viewer/serve.py` pour accéder aux éditeurs, à la Maison des ouvriers et à la Capitale de clan.
 
-Pour les combats du village principal, suis le [démarrage rapide du moteur](../tools/clash-replay/README.fr.md#premier-combat). Il compile le pont localement avec le NDK Android r30, prépare les données depuis l’APK compatible et vérifie un combat de référence. Lance ensuite l’interface avec le runtime préparé.
+Pour simuler un combat, suis le [démarrage rapide du moteur](../tools/clash-replay/README.fr.md#premier-combat). Il compile le pont localement avec le NDK Android r30, prépare les données depuis l’APK compatible et vérifie un combat de référence. Lance ensuite l’interface avec le runtime préparé.
 
 ```sh
 # Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
@@ -43,7 +43,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/android-a
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). Le mode complet utilise les mêmes [15 villages](../examples/villages/) hors ligne. La vidéo utilise des graphismes locaux facultatifs. Les ressources et les tables extraites du jeu restent sur ta machine.
+Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). La galerie hors ligne comprend [15 villages principaux](../examples/villages/), 15 plans de la Maison des ouvriers et 30 plans du Sommet de la capitale. Les deux dernières séries ont été reconstituées à partir d’images publiques. Les pièges et les niveaux peuvent différer du village réel. La vidéo utilise des graphismes locaux facultatifs. Les ressources et les tables extraites du jeu restent sur ta machine.
 
 ## Simulation et rejeux
 

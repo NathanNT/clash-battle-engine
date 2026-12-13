@@ -50,6 +50,7 @@ def catalogue(sprites=None):
     # Capital records have no GlobalID. Keep keys local to a mode and join by table and name.
     modes = {"home": {}, "builder": {}, "capital": {}}
     files = {}
+    preview_only = {}
     for table in ("buildings", "traps", "hero_flags", "capital_buildings", "capital_traps"):
         for path in sorted((DATABASE / table).glob("*.json")):
             entity = json.loads(path.read_bytes())
@@ -64,7 +65,7 @@ def catalogue(sprites=None):
             else:
                 mode = "home"
                 if (category.startswith("Npc") or name.startswith("Unused") or
-                        name in {"Town Hall 18 Teaser", "Town Hall 17 Upgrading", "Sour Elixir Cauldron"} or
+                        name in {"Town Hall 18 Teaser", "Town Hall 17 Upgrading"} or
                         (table == "traps" and name not in HOME_TRAPS)):
                     continue
             group = {"Defense": "defense", "Wall": "wall", "Resource": "resource", "Army": "army"}.get(category, "other")
@@ -82,8 +83,14 @@ def catalogue(sprites=None):
             }
             if sprites is not None:
                 _placement_art(sprites, mode, name, rows, modes[mode][key])
+            if mode == "home" and name == "Sour Elixir Cauldron":
+                # Present in some old layouts but no longer buildable.
+                preview_only[key] = modes[mode].pop(key)
+                continue
             if mode != "home":
                 entry = modes[mode][key]
+                if key == "Healing Hut":
+                    entry["recovery"] = [int(row.get("HealthRecoveryPercent") or 0) for row in rows]
                 if group == "trap" or first.get("AttackRange"):
                     entry["combat"] = building_stats(rows, group == "trap")
                 if first.get("Hidden") == "TRUE":
@@ -140,7 +147,7 @@ def catalogue(sprites=None):
             "url": sprites.references.get(("editor-decos_cc", row["ExportName"])) if sprites else None,
         }
     margin = next((DATABASE / "globals").glob("capital-building-no-deploy-margin-*.json"))
-    data = {"modes": modes, "districts": list(areas), "deployAreas": areas, "terrainArt": terrain,
+    data = {"modes": modes, "previewOnly": preview_only, "districts": list(areas), "deployAreas": areas, "terrainArt": terrain,
             "deployMargin": int(json.loads(margin.read_bytes())["rows"][0]["raw_fields"]["NumberValue"])}
     return data, files
 
@@ -148,6 +155,55 @@ def catalogue(sprites=None):
 @lru_cache(maxsize=64)
 def _entity(path):
     return json.loads(path.read_bytes())
+
+
+@lru_cache(maxsize=32)
+def _preview_levels(th):
+    """Choose representative artwork once per TH, independent of trial settings."""
+    _, files = catalogue()
+    levels = {}
+    for name, (_, path) in files.items():
+        rows = _entity(path)["rows"]
+        levels[name] = max((i for i, row in enumerate(rows, 1)
+                            if int(row["raw_fields"].get("TownHallLevel") or 0) <= th), default=1)
+    levels["Town Hall"] = th
+    return levels
+
+
+@lru_cache(maxsize=192)
+def home_preview(path, modified, th, aliases_path):
+    """Only return editor placements from the indexed file. A preview is never a battle input."""
+    data = json.loads(path.read_bytes())
+    source = data if data.get("format") == "json-clash-layout" else data["village"]
+    objects = source["layout"]["objects"]
+    if not isinstance(objects, list) or not 1 <= len(objects) <= HOME_SIZE ** 2:
+        raise ValueError("Invalid preview")
+    catalog = catalogue()[0]
+    palette = catalog["modes"]["home"]
+    levels = _preview_levels(th)
+    provenance = data.get("provenance", {})
+    aliases = _entity(aliases_path)
+    names = {}
+    if (provenance.get("apk_sha256") == aliases["apk_sha256"]
+            and provenance.get("content_version") == aliases["content_version"]):
+        names = {alias["runtime_global_id"]: alias["name"] for alias in aliases["aliases"]}
+    items = []
+    for item in objects:
+        ref = item["data"]
+        name = names[ref["global_id"]] if ref.get("table") == "runtime_unmapped" else ref["name"]
+        definition = palette.get(name) or catalog["previewOnly"][name]
+        x, y = item["x"], item["y"]
+        if (type(x) is not int or type(y) is not int or
+                not 3 <= x <= 3 + HOME_SIZE - definition["w"] or
+                not 3 <= y <= 3 + HOME_SIZE - definition["h"]):
+            raise ValueError("Outside Home board")
+        level = item.get("level")
+        if level is None:
+            level = levels.get(name, 1)
+        if type(level) is not int or not 1 <= level <= len(definition["hp"]):
+            raise ValueError("Invalid preview level")
+        items.append({"key": name, "x": x - 3, "y": y - 3, "level": level})
+    return json.dumps(items, separators=(",", ":")).encode()
 
 
 def home_village(document, th):

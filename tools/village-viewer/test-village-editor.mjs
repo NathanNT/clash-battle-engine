@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createProject, readProject, fits, itemAt, allowed, stroke, boardIds, hall, SIZE} from "./web/village-model.js";
-import {project, unproject, sheetPlacement, scenery, mortarFrame} from "./web/village-art.js";
+import {readFileSync} from "node:fs";
+import {createProject, readProject, fits, itemAt, allowed, stroke, boardIds, boardSize, hall, SIZE} from "./web/village-model.js";
+import {project, unproject, sheetPlacement, scenery, mortarFrame, atlasPlacement, visibleSize} from "./web/village-art.js";
 import {Trial,trialArmy} from "./web/village-trial.js";
 import {districtTerrain} from "./web/village-terrain.js";
 import {placementBounds} from "./web/village-depth.js";
@@ -25,6 +26,91 @@ const modes={
 };
 const catalogue={modes,districts:["CapitalPeakDistrict","GoblinMinesDistrict"]};
 const build = (kind,sample=false) => createProject(catalogue,kind,"Test",sample);
+
+test("single boards do not create an outpost or placeholder districts",()=>{
+  for(const kind of ["builder","capital"]) {
+    const doc=build(kind);
+    doc.boards=doc.boards.slice(0,1);
+    assert.throws(()=>readProject(doc,catalogue),/boards/);
+    const single=readProject({...doc,single:true},catalogue);
+    assert.equal(single.boards.length,1);
+    assert.deepEqual(readProject(single,catalogue),single);
+    const trial=new Trial(single,modes[kind]);
+    trial.hp.fill(0);
+    trial.finished=true;
+    assert.equal(trial.advance(),null);
+  }
+  assert.throws(()=>readProject({...build("home"),single:true},catalogue),/format/);
+});
+
+test("only extended builder projects can contain placements in the outer strip",()=>{
+  const doc=build("builder");
+  const trap={key:"Mine",x:33,y:33,level:1};
+  doc.boards[1].items.push(trap);
+  assert.throws(()=>readProject(doc,catalogue),/placement/);
+  const parsed=readProject({...doc,extended:true},catalogue);
+  assert.equal(boardSize(parsed),34);
+  assert.equal(new Trial(parsed,modes.builder,1).size,34);
+  assert.deepEqual(readProject(parsed,catalogue),parsed);
+  trap.x=34;
+  assert.throws(()=>readProject({...doc,extended:true},catalogue),/placement/);
+  assert.throws(()=>readProject({...build("capital"),extended:true},catalogue),/format/);
+});
+
+test("the library covers every available level with 15 Builder and 30 Peak plans",()=>{
+  const entries=JSON.parse(readFileSync(new URL("./web/public-plans.json",import.meta.url),"utf8"));
+  const sources=new Set(), layouts=new Set();
+  assert.equal(entries.length,45);
+  const builderCounts={3:1,4:1,5:2,6:3,7:2,8:2,9:2,10:2};
+  for(const [kind,first] of [["builder",3],["capital",1]]) {
+    for(let level=first;level<=10;level++) {
+      const plans=entries.filter(e=>e.project.kind===kind && e.level===level);
+      const count=kind==="builder"?builderCounts[level]:3;
+      assert.deepEqual(plans.map(e=>e.number),[1,2,3].slice(0,count));
+      for(const {project,source} of plans) {
+        assert.equal(new URL(source).protocol,"https:");
+        sources.add(source);
+        const paired=kind==="builder" && level>=6;
+        assert.equal(!!project.single,!paired);
+        assert.deepEqual(project.boards.map(b=>b.id),paired?["builder","outpost"]:
+          [kind==="builder"?"builder":"CapitalPeakDistrict"]);
+        assert.equal(project.boards[0].items.find(p=>p.key===hall(kind,0)).level,level);
+        layouts.add(JSON.stringify(project.boards.map(b=>b.items.map(p=>[p.key,p.x,p.y]).sort())));
+      }
+    }
+  }
+  assert.equal(sources.size,entries.length);
+  assert.equal(layouts.size,entries.length);
+});
+
+test("editor anchors preserve scale and distinguish the visible border from placement cells",()=>{
+  assert.equal(SIZE.builder,28);
+  assert.equal(visibleSize(SIZE.builder,"builder"),34);
+  assert.equal(visibleSize(SIZE.builder,"builder",true),28);
+  assert.equal(visibleSize(SIZE.capital,"capital"),50);
+  for(const [atlasWidth,atlasHeight,origin,span] of [[384,384,192,3],[512,600,260,6]]) {
+    const art={atlasWidth,atlasHeight,left:atlasWidth/2-28,top:origin,width:56,height:84};
+    assert.deepEqual(atlasPlacement(art,span),{dx:-1,dy:-.75*span,width:2,height:3});
+  }
+  assert.equal(atlasPlacement({atlasWidth:150,atlasHeight:150},1),null);
+});
+
+test("all four trap directions survive import and reach the local trial at board edges",()=>{
+  const directions=["se","sw","nw","ne"];
+  for(const [kind,key] of [["builder","Push Trap"],["capital","Log Trap"]]) {
+    const palette={...modes[kind],[key]:{...entry("trap",2),modes:directions}};
+    const cat={...catalogue,modes:{...modes,[kind]:palette}};
+    const doc=build(kind);
+    for(const [i,mode] of directions.entries()) {
+      doc.boards[0].items.push({key,level:1,mode,x:i*3,y:SIZE[kind]-2});
+    }
+    const parsed=readProject(doc,cat);
+    const game=new Trial(parsed,palette);
+    assert.deepEqual(game.targets.slice(1).map(t=>t.mode),directions);
+    doc.boards[0].items[1].mode="up";
+    assert.throws(()=>readProject(doc,cat),/mode/);
+  }
+});
 
 test("trap effects fit the whole animation even when only the fuse is visible initially",()=>{
   const bounds=[1,1,93,138];
@@ -272,7 +358,7 @@ test("unknown versions, missing halls, stage swaps, invalid levels, overlaps and
     d=>d.boards[1].items.push({key:"OTTOs Outpost",level:1,x:0,y:0}),
     d=>d.boards[0].items.push({key:"Healing Hut",level:1,x:0,y:0}),
     d=>d.boards[0].items.push({key:"Wall",level:1,x:12,y:12}),
-    d=>d.boards[1].items.push({key:"Cannon",level:1,x:23,y:22}),
+    d=>d.boards[1].items.push({key:"Cannon",level:1,x:SIZE.builder-1,y:SIZE.builder-2}),
     d=>d.boards[0].items.push({key:"constructor",level:1,x:0,y:0}),
   ]) {
     const doc=build("builder");
@@ -301,11 +387,12 @@ test("isometric and top-down pointer transforms agree on every tile of every boa
 test("Builder trial advances on success with survivors and reinforcements, never mutates the plan",()=>{
   const doc=build("builder"), original=JSON.stringify(doc);
   const a=new Trial(doc,modes.builder);
-  assert.equal(a.deploy("guard",12,12),false);
+  const mid=SIZE.builder/2;
+  assert.equal(a.deploy("guard",mid,mid),false);
   assert.equal(a.advance(),null);
-  assert.ok(a.deploy("guard",12,1));
+  assert.ok(a.deploy("guard",mid,1));
   // The unscaled 500 HP hall needs sixteen hits after the walk to the hall.
-  for(let i=0;i<220 && !a.finished;i++) a.step();
+  for(let i=0;i<260 && !a.finished;i++) a.step();
   assert.equal(a.max[0],500);
   assert.ok(a.won);
   const b=a.advance();

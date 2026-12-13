@@ -243,7 +243,17 @@ function shot(ctx, row, tick, options, pixel) {
   const moving = vx !== 0 || vy !== 0;
   const slope = arc ? options.arcs.lift(id, tick + 1) - options.arcs.lift(id, tick - 1) : 0;
   if (moving) ctx.rotate(Math.atan2(vy - slope, vx));
-  if (family === "wind" && moving) {
+  if (family === "log") {
+    // A rolling log crosses the direction of travel. Use the native path
+    // and clock, including the stationary frame at the end of a sample.
+    ctx.fillStyle="#59351b";
+    ctx.fillRect(-3.5,-11,7,22);
+    ctx.fillStyle="#b67440";
+    ctx.fillRect(-2.5,-11,5,22);
+    ctx.fillStyle="#f0b26a";
+    ctx.fillRect(-2+4*((tick%9)/9),-11,1,22);
+    for (const end of [-11,11]) dot(ctx,0,end,3,"#eab971");
+  } else if (family === "wind" && moving) {
     const width = plan ? 9 : 13;
     for (let i = 0; i < 3; i++) {
       const tail = -3 - i * 4;
@@ -325,7 +335,8 @@ function beam(ctx, row, tick, options, pixel) {
   const dy = target.y - source.y;
   const len = Math.hypot(dx, dy);
   if (!len) return;
-  const electric = type === TESLA;
+  const magic = type === 63000031;
+  const electric = magic || type === TESLA || type === 1000043 || type === 1000052 || type === 63000035;
   const seed = sourceId ^ Math.imul(targetId, 73);
   const pulse = .5 + .5 * Math.sin(tick * .49 + seed);
   ctx.beginPath();
@@ -339,8 +350,8 @@ function beam(ctx, row, tick, options, pixel) {
     }
   }
   ctx.lineTo(target.x, target.y);
-  stroke(ctx, (5 + pulse) * pixel, electric ? "#499bf68a" : "#fa4d1f87");
-  stroke(ctx, 2.7 * pixel, electric ? "#6ee1ff" : "#ff9d2c");
+  stroke(ctx, (5 + pulse) * pixel, magic ? "#aa6dff8a" : electric ? "#499bf68a" : "#fa4d1f87");
+  stroke(ctx, 2.7 * pixel, magic ? "#e3afff" : electric ? "#6ee1ff" : "#ff9d2c");
   stroke(ctx, 1.1 * pixel, electric ? "#edffff" : "#fff7b6");
   const color = electric ? "#8de9ff73" : "#ff952982";
   dot(ctx, source.x, source.y, 3 * pixel, color);

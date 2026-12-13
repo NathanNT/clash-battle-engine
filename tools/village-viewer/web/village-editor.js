@@ -1,11 +1,11 @@
 import {api, language, t} from "./i18n.js";
 import {setupVillagePicker} from "./mode-nav.js";
 import {KINDS, SIZE, TRANSFER, EDITOR_DRAFT, SAVE_PREFIX as savePrefix, saveProject, exportProject,
-  readProject, createProject, allowed, fits, itemAt, stroke, hall} from "./village-model.js";
-import {paintBoard, preview, project, unproject} from "./village-art.js";
+  readProject, createProject, allowed, fits, itemAt, stroke, hall, boardSize} from "./village-model.js";
+import {paintBoard, preview, project, unproject, visibleSize} from "./village-art.js";
 import {positionLandscape} from "./landscapes.js";
 import {label} from "./village-labels.js";
-import {setupLibrary, showSource} from "./village-library.js";
+import {setupLibrary, setupCatalogue, plansFor, showSource} from "./village-library.js";
 import {loadTrialData, openTrial} from "./trial-controls.js";
 import {message, showTransition} from "./preparation.js";
 import {districtTerrain} from "./village-terrain.js";
@@ -18,6 +18,7 @@ const canvas = $("surface"), ctx = canvas.getContext("2d");
 const query = new URLSearchParams(location.search);
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let catalogue, doc, palette, size, index=0, savedId=null, dirty=false;
+let activePlan=null, collection=[];
 let refreshVillagePicker;
 let tool="select", choice=null, selected=-1, category="all", gesture=null;
 let grid=document.documentElement.dataset.grid!=="off", plan=false, overview=false, ghost=null, trial=null;
@@ -50,9 +51,19 @@ function write(key,value) {
   catch { reportError("storage"); return false; }
 }
 function draft() {
+  if(activePlan) return;
   write(EDITOR_DRAFT+doc.kind,{doc,index,savedId,dirty,overview});
 }
 function changed() {
+  // Catalogue documents are disposable until the first actual edit.
+  if(activePlan) {
+    if(!mayReplace(doc.kind)) {
+      mount(activePlan.project,index,null,false,overview,activePlan);
+      return;
+    }
+    activePlan=null;
+    updateModeLinks();
+  }
   dirty=true;
   draft();
   update();
@@ -120,9 +131,9 @@ function refreshPalette() {
   }
   if(!list.children.length) list.append(el("p",text("no_matches")));
 }
-function choose(key,level=1) {
+function choose(key,level=1,mode) {
   if (overview) setOverview(false);
-  setTool("place",-1,{key,level});
+  setTool("place",-1,mode===undefined?{key,level}:{key,level,mode});
 }
 function setTool(name,selection=-1,brush=null) {
   tool=name;
@@ -132,10 +143,10 @@ function setTool(name,selection=-1,brush=null) {
   update();
 }
 function update() {
-  showSource(savedId ? "library" : dirty ? "draft" : "template");
+  showSource(activePlan ? "catalogue" : savedId ? "library" : dirty ? "draft" : "template");
   const p=current();
   const count=overview ? doc.boards.reduce((sum,b)=>sum+b.items.length,0) : items().length;
-  const status=dirty?text("draft"):!savedId?text("template"):"";
+  const status=activePlan?t("editor_catalogue"):dirty?text("draft"):!savedId?text("template"):"";
   $("summary").textContent=[status,placements(count),overview?text("overview"):text("tiles",{size})].filter(Boolean).join(" · ");
   $("undo").disabled=!undo.length;
   $("redo").disabled=!redo.length;
@@ -153,6 +164,11 @@ function update() {
     $("level").replaceChildren(...d.hp.map((_,i)=>new Option(i+1,i+1)));
     $("level").value=p.level;
     $("level").disabled=d.hp.length===1;
+    $("item-mode").hidden=!d.modes;
+    if(d.modes) {
+      $("item-mode").replaceChildren(...d.modes.map(m=>new Option(t("local_"+m),m)));
+      $("item-mode").value=p.mode??d.modes[0];
+    }
     $("copy").hidden=$("remove").hidden=selected<0 || d.group==="hall";
   }
   for(const id of ["select","move","erase"]) toggle(id,tool===id);
@@ -163,7 +179,7 @@ function update() {
   for(const node of $("palette").children) if(node.dataset.key) {
     const key=node.dataset.key;
     node.setAttribute("aria-pressed",String(key===choice?.key));
-    preview(node.firstElementChild,palette[key],key===p?.key ? p.level : 1);
+    preview(node.firstElementChild,palette[key],key===p?.key ? p.level : 1,key===p?.key?p.mode:undefined);
   }
   $("hint").textContent=text(overview?"ready":tool==="move"?"pan_hint":tool==="erase"?"erase_hint":
     choice?.key==="Wall"?"wall_hint":choice?"place_hint":"hint");
@@ -171,23 +187,25 @@ function update() {
   drawSoon();
 }
 
-function mount(project, boardIndex=0, id=null, modified=false, showBoth=false) {
+function mount(project, boardIndex=0, id=null, modified=false, showBoth=false, entry=null) {
   const parsed=readProject(project,catalogue);
   if (doc) showTransition(t("preparing_village"));
   doc=parsed;
+  activePlan=entry;
   document.documentElement.dataset.village=doc.kind;
   index=Number.isInteger(boardIndex) && doc.boards[boardIndex] ? boardIndex : 0;
   savedId=id;
   dirty=modified;
   undo=[]; redo=[];
-  palette=catalogue.modes[doc.kind]; size=SIZE[doc.kind];
-  overview=doc.kind==="builder" && showBoth;
+  palette=catalogue.modes[doc.kind]; size=boardSize(doc);
+  const paired=doc.kind==="builder" && doc.boards.length===2;
+  overview=paired && showBoth;
   category="all"; $("search").value="";
   $("type").value=doc.kind; $("name").value=doc.name;
   $("board-select").replaceChildren(...doc.boards.map((_,i)=>new Option(boardName(i),i)));
-  if(doc.kind==="builder") $("board-select").add(new Option(text("overview"),"both"));
-  $("boards").hidden=doc.kind==="home";
-  $("overview").hidden=doc.kind!=="builder";
+  if(paired) $("board-select").add(new Option(text("overview"),"both"));
+  $("boards").hidden=doc.boards.length===1;
+  $("overview").hidden=!paired;
   updateModeLinks();
   $("workspace").inert=false;
   refreshPalette();
@@ -203,16 +221,21 @@ function openMode(kind) {
   mount(createProject(catalogue,kind,text(kind),true),0,null,false,kind==="builder");
 }
 function mayReplace(kind) {
-  if (doc?.kind===kind) return !dirty || confirm(text("replace"));
+  if (!activePlan && doc?.kind===kind) return !dirty || confirm(text("replace"));
   try { return !JSON.parse(localStorage.getItem(EDITOR_DRAFT+kind))?.dirty || confirm(text("replace")); }
   catch { return true; }
 }
 function updateModeLinks() {
+  const at=activePlan?collection.indexOf(activePlan):-1;
+  $("plan-prev").hidden=$("plan-next").hidden=at<0;
+  $("plan-prev").disabled=at<=0;
+  $("plan-next").disabled=at>=collection.length-1;
   const picker=$("village-picker");
   const container=document.querySelector(trial?"#trial-hud .map-tools":"#stagebar .identity");
   if(picker.parentElement!==container) container.prepend(picker);
   refreshVillagePicker();
-  const editorUrl="/village-editor?type="+doc.kind+"&lang=";
+  const planQuery=activePlan?"&plan="+activePlan.id:"";
+  const editorUrl="/village-editor?type="+doc.kind+planQuery+"&lang=";
   const playing=trial ? "&play=1" : "";
   const active=trial ? "mode-play" : "mode-villages";
   for(const id of ["mode-play","mode-villages"]) {
@@ -220,7 +243,7 @@ function updateModeLinks() {
     else $(id).removeAttribute("aria-current");
   }
   $("mode-villages").href=editorUrl+language;
-  $("mode-army").href="/army-editor?lang="+language+"&village="+doc.kind;
+  $("mode-army").href="/army-editor?lang="+language+"&village="+doc.kind+planQuery;
   $("play-current").hidden=Boolean(trial);
   $("play-current").href=doc.kind==="home" ? "/?lang="+language : editorUrl+language+"&play=1";
   history.replaceState(null,"",editorUrl+language+playing);
@@ -238,7 +261,7 @@ function previewStarter() {
     c.resetTransform();
     c.clearRect(0,0,art.width,art.height);
     c.translate(art.width/2,art.height/2);
-    const scale=Math.min(art.width*.46,art.height*.59)/size;
+    const scale=Math.min(art.width*.46,art.height*.59)/visibleSize(size,kind);
     c.scale(scale,scale);
     paintBoard(c,{kind,size,index:i,items:b.items,terrain:terrainFor(b),palette:catalogue.modes[kind],
       top:false,grid:false,redraw:previewStarter});
@@ -310,9 +333,9 @@ function setOverview(show) {
   draft();
 }
 function save() {
-  if(trial) {
+  if(trial || activePlan) {
     try {
-      saveProject(readProject(trial.project,catalogue),{index});
+      saveProject(readProject(trial?.project??doc,catalogue),{index,overview:!trial && overview});
       toast(text("saved_copy"));
     } catch { reportError("storage"); }
     return;
@@ -323,11 +346,35 @@ function save() {
   dirty=false;
   draft(); update(); toast(text("saved"));
 }
+function switchPlan(entry,entries) {
+  if(controls && !controls.resetAllowed()) return false;
+  const playing=!!trial;
+  const same=doc.kind===entry?.project.kind;
+  const start=same && entry.project.boards[index]?index:0;
+  const both=same && overview;
+  const army=playing && (same || !entry)?$("trial-army").value:"";
+  if(playing) stopTrial();
+  if(entry) {
+    collection=entries;
+    mount(entry.project,start,null,false,both,entry);
+  } else openMode(doc.kind);
+  if(playing) play(army,entry?start:index);
+}
+const browseCatalogue=setupCatalogue({
+  getCatalogue:()=>catalogue,
+  openHome(entry) {
+    if(controls && !controls.resetAllowed()) return false;
+    location.assign("/?"+new URLSearchParams({lang:language,layout:entry.id}));
+  },
+  openPlan:switchPlan,
+  resume:()=>switchPlan(null),
+});
 const library=setupLibrary({
   getCatalogue:()=>catalogue, reportError, newProject:()=>{ if(trial) stopTrial(); newDialog(); }, importFile,
   openProject(project,i,id,both) {
     if(!mayReplace(project.kind)) return false;
     const resume=!!trial && !!id;
+    if(controls && !controls.resetAllowed()) return false;
     if(trial) stopTrial();
     mount(project,i,id,!id,both);
     if(resume) play();
@@ -351,14 +398,15 @@ async function importFile(file) {
   } catch { reportError("invalid"); }
 }
 // Camera and editing
-function gap() { return size * 2.26; }
+function extent() { return visibleSize(size,doc.kind,plan); }
+function gap() { return extent() * 2.26; }
 function targetCamera() {
   const compact=width<670;
   const upper=trial?(window.innerHeight<=460?36:106):
     Math.max(66,$("stagebar").offsetTop+$("boards").offsetTop+$("boards").offsetHeight+4);
   const lower=trial?(window.innerWidth<=1040?104:62):compact?78:110;
   const freeHeight=Math.max(90,height-upper-lower);
-  const scale=Math.max(.6, Math.min((width-50)/(size*(overview?4.6:2.28)),freeHeight/(size*(plan?2.08:1.78))));
+  const scale=Math.max(.6, Math.min((width-50)/(extent()*(overview?4.6:2.28)),freeHeight/(extent()*(plan?2.08:1.78))));
   return {x:(width-20)/2-(overview ? .5 : index)*gap()*scale, y:upper+freeHeight/2, scale};
 }
 function fitView(animate=false) {
@@ -400,20 +448,21 @@ function draw(now) {
   if(!motion && $("zoom-value").textContent!==percent) $("zoom-value").textContent=percent;
   ctx.clearRect(0,0,width,height);
   positionLandscape(doc.kind, index, camera.x+index*gap()*camera.scale, camera.y,
-    size*2*camera.scale, plan, doc.kind==="builder" && !trial ? gap()*camera.scale : 0);
+    extent()*2*camera.scale, plan, doc.kind==="builder" && !doc.single && !trial ? gap()*camera.scale : 0);
   for(const [i,b] of doc.boards.entries()) {
     if (i!==index && (trial || (!motion && doc.kind!=="builder"))) continue;
     const origin=camera.x+i*gap()*camera.scale;
-    if(origin+size*1.14*camera.scale<0 || origin-size*1.14*camera.scale>width) continue;
+    if(origin+extent()*1.14*camera.scale<0 || origin-extent()*1.14*camera.scale>width) continue;
     ctx.save();
     ctx.translate(origin,camera.y); ctx.scale(camera.scale,camera.scale);
     const active=trial ? (controls?.selected??-1) : selected;
-    paintBoard(ctx,{size,kind:doc.kind,index:i,top:plan,grid:grid && !overview,palette,items:trial?.items??b.items,redraw:drawSoon,
+    paintBoard(ctx,{size,kind:doc.kind,index:i,top:plan,scale:camera.scale,grid:grid && !overview,palette,items:trial?.items??b.items,redraw:drawSoon,
+      numbers:document.documentElement.dataset.troopNumbers==="true",
       terrain:terrainFor(b),selected:i===index?active:-1,ghost:i===index?ghost:null,valid:ghost && canPlace(ghost,gesture?.pick),trial});
     ctx.restore();
     if(overview) {
       ctx.font="16px 'Lilita One',sans-serif"; ctx.fillStyle="#fff"; ctx.textAlign="center";
-      ctx.fillText(boardName(i),origin,camera.y+size*camera.scale*(plan?1.1:.92)+18,size*camera.scale*2.15);
+      ctx.fillText(boardName(i),origin,camera.y+extent()*camera.scale*(plan?1.1:.92)+18,size*camera.scale*2.15);
     }
   }
 }
@@ -429,7 +478,7 @@ function cursor(e) {
   const rect=canvas.getBoundingClientRect();
   const px=e.clientX-rect.left, py=e.clientY-rect.top;
   const wx=(px-camera.x)/camera.scale, wy=(py-camera.y)/camera.scale;
-  const i=doc.kind==="builder" && !trial ? Math.min(1,Math.max(0,Math.round(wx/gap()))) : index;
+  const i=doc.kind==="builder" && !doc.single && !trial ? Math.min(1,Math.max(0,Math.round(wx/gap()))) : index;
   const [x,y]=unproject(wx-i*gap(),wy,size,plan);
   return {px,py,i,x:Math.floor(x),y:Math.floor(y),inside:x>=0 && y>=0 && x<size && y<size};
 }
@@ -632,7 +681,7 @@ async function play(requested="", startBoard) {
     } catch(error) {
       console.error(error);
       if(trial) stopTrial();
-      toast(t("editor_load_failed"),true);
+      toast(error.message===t("trial_upgrade")?error.message:t("editor_load_failed"),true);
     } finally {
       $("play").disabled=false;
       message("");
@@ -658,6 +707,13 @@ function actions() {
   };
   $("type").onchange=()=>{
     const kind=$("type").value;
+    if(controls && !controls.resetAllowed()) { $("type").value=doc.kind; refreshVillagePicker(); return; }
+    if(activePlan && kind!=="home") {
+      const target=new URLSearchParams({type:kind,lang:language,plan:"latest"});
+      if(trial) target.set("play","1");
+      location.assign("/village-editor?"+target);
+      return;
+    }
     if(!trial) { openMode(kind); return; }
     if(kind==="home") { location.assign("/?lang="+language); return; }
     stopTrial();
@@ -687,7 +743,14 @@ function actions() {
     mount(project,active,null,true);
   };
   for (const button of document.querySelectorAll("[data-close]")) button.onclick=()=>button.closest("dialog").close();
-  $("catalogue").onclick=()=>location.assign("/?lang="+language);
+  $("catalogue").onclick=$("editor-catalogue").onclick=$("trial-catalogue").onclick=
+    ()=>browseCatalogue(doc.kind,activePlan?.id);
+  for(const [id,delta] of [["plan-prev",-1],["plan-next",1]]) {
+    $(id).onclick=()=>{
+      const entry=collection[collection.indexOf(activePlan)+delta];
+      if(entry) switchPlan(entry,collection);
+    };
+  }
   $("library").onclick=library;
   $("save").onclick=save;
   $("export").onclick=()=>exportProject(trial?.project??doc);
@@ -702,6 +765,7 @@ function actions() {
   $("perspective").onclick=()=>{ plan=!plan; fitView(); update(); };
   $("grid").onclick=()=>{ grid=!grid; update(); };
   document.addEventListener("playground-grid",e=>{ grid=e.detail;update(); });
+  document.addEventListener("playground-labels",drawSoon);
   $("plus").onclick=()=>zoom(1.3);
   $("minus").onclick=()=>zoom(1/1.3);
   $("center").onclick=()=>fitView(true);
@@ -720,17 +784,18 @@ function actions() {
     setTool(id);
   };
   $("wall").onclick=()=>choose("Wall");
-  $("copy").onclick=()=>choose(current().key,current().level);
+  $("copy").onclick=()=>choose(current().key,current().level,current().mode);
   $("remove").onclick=()=>removeItem(selected);
-  $("level").onchange=()=>{
-    const level=Number($("level").value);
-    if(choice) { choice={...choice,level}; update(); }
+  function editItem(change) {
+    if(choice) { choice={...choice,...change}; update(); }
     else {
       const before=snapshot();
-      items()[selected]={...current(),level};
+      items()[selected]={...current(),...change};
       commit(before);
     }
-  };
+  }
+  $("level").onchange=()=>editItem({level:Number($("level").value)});
+  $("item-mode").onchange=()=>editItem({mode:$("item-mode").value});
   $("play").onclick=()=>play();
   document.addEventListener("keydown",e=>{
     if(e.target.matches("input,select,textarea") || document.querySelector("dialog[open]") || trial || gesture) return;
@@ -767,9 +832,19 @@ async function start() {
       }
       catch { reportError("invalid"); }
     }
-    const id=query.get("saved");
-    let startTrialRequested=query.get("play")==="1" && kind!=="home" && !query.has("dialog");
-    if(id) {
+    const id=query.get("saved"), requested=query.get("plan");
+    const dialog=query.get("dialog"), legacy=query.get("collection");
+    let startTrialRequested=query.get("play")==="1" && kind!=="home" && (!dialog || dialog==="catalogue");
+    let entry;
+    if(requested && kind!=="home" && !id && !incoming) {
+      try {
+        collection=await plansFor(kind);
+        entry=requested==="latest"?collection[0]:collection.find(item=>item.id===requested);
+        if(!entry) reportError("invalid");
+      } catch { reportError("plan_failure"); }
+    }
+    if(entry) mount(entry.project,Number(query.get("board")),null,false,false,entry);
+    else if(id) {
       const record=JSON.parse(localStorage.getItem(savePrefix+id));
       if(record?.doc.kind===kind && mayReplace(kind)) {
         mount(record.doc,record.index,id,false,record.overview);
@@ -782,8 +857,12 @@ async function start() {
     else openMode(kind);
     actions();
     if(startTrialRequested) await play(query.get("army"),query.has("board")?Number(query.get("board")):undefined);
-    if(query.get("dialog")==="new") newDialog();
-    if(query.get("dialog")==="library") library();
+    if(dialog==="new") newDialog();
+    if(dialog==="catalogue") browseCatalogue(doc.kind,activePlan?.id);
+    if(dialog==="library") {
+      if(legacy==="builder" || legacy==="capital") browseCatalogue(legacy);
+      else library();
+    }
   } catch(error) {
     console.error(error);
     $("toast").textContent=text("error");

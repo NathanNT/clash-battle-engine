@@ -1,5 +1,5 @@
 import {profile, perHit, defend, buildingDestroyed, resolveImpacts, schedule} from "./trial-combat.js";
-import {SIZE, itemAt} from "./village-model.js";
+import {boardSize, itemAt} from "./village-model.js";
 import {districtZone,districtField,districtWaypoint,edgeDistance} from "./village-terrain.js";
 import {englishName} from "./village-labels.js";
 import {preparePowers, usePower, combatStats, hit, summon, autoPower} from "./trial-abilities.js";
@@ -115,7 +115,7 @@ export class Trial {
     this.palette = palette;
     this.index = index;
     this.terrain = terrain;
-    this.size = SIZE[project.kind];
+    this.size = boardSize(project);
     this.items = project.boards[index].items;
     this.targets = this.items.map(({x,y,key,level},i) => {
       const d=palette[key];
@@ -156,7 +156,7 @@ export class Trial {
   }
   advance(army=this.army) {
     if (!this.finished) return null;
-    if (this.won && this.project.kind==="builder" && this.index===0)
+    if (this.won && this.project.kind==="builder" && this.index===0 && this.project.boards.length>1)
       return new Trial(this.project,this.palette,1,this,null,this.army);
     if (!this.won && this.project.kind==="capital")
       return new Trial(this.project,this.palette,this.index,this,this.terrain,army);

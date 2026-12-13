@@ -18,6 +18,7 @@ let switchingLanguage = false;
 const homeSave = new URLSearchParams(location.search).get("saved");
 const initialVillage = new URLSearchParams(location.search).get("village");
 const initialBoard = new URLSearchParams(location.search).get("board");
+const initialPlan = new URLSearchParams(location.search).get("plan");
 let village = "home";
 const tabs = byId("army-categories");
 const gallery = byId("army-items");
@@ -74,6 +75,7 @@ function address(path, key, value) {
   url.searchParams.set("lang", document.documentElement.lang);
   if (homeSave && (path === "/army-editor" || village === "home")) url.searchParams.set("saved", homeSave);
   if (village === initialVillage && initialBoard !== null) url.searchParams.set("board", initialBoard);
+  if (village === initialVillage && initialPlan && village!=="home") url.searchParams.set("plan", initialPlan);
   if (value) url.searchParams.set(key, value);
   return url.pathname + url.search;
 }
@@ -514,7 +516,8 @@ library.addEventListener("change", () => openDraft(library.value));
 byId("new").addEventListener("click", () => {
   if (openDraft("")) name.focus();
 });
-byId("catalogue").onclick = () => location.assign("/?lang=" + document.documentElement.lang);
+byId("catalogue").onclick = () => location.assign((village==="home" ? address("/") :
+  address("/village-editor","type",village)+"&play=1")+"&dialog=catalogue");
 byId("library").onclick = () => location.assign("/?lang=" + document.documentElement.lang + "&dialog=library");
 document.addEventListener("playground-language", event => {
   if (saving) { event.preventDefault();return; }

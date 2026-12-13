@@ -62,6 +62,24 @@ if(info) {
   },true);
 }
 
+// Keep keyboard navigation inside an open side panel while it covers the map.
+export function handleDrawerKey(event,panel,toggle) {
+  if(event.defaultPrevented || document.querySelector("dialog[open]")) return;
+  if(event.key==="Escape") {
+    toggle.click();
+    return;
+  }
+  if(event.key!=="Tab") return;
+  const controls=[...panel.querySelectorAll("button, a[href], input, select, summary, [tabindex]")]
+    .filter(el=>el.tabIndex>=0 && !el.matches(":disabled") && el.getClientRects().length);
+  if(toggle.getAttribute("aria-controls")==="village-panel") controls.unshift(toggle);
+  const first=controls[0], last=controls.at(-1);
+  if(!controls.includes(document.activeElement) || document.activeElement===(event.shiftKey?first:last)) {
+    event.preventDefault();
+    (event.shiftKey?last:first)?.focus();
+  }
+}
+
 // The same switcher travels with the plan, in both editing and play.
 export function setupVillagePicker(catalogue) {
   const field=document.querySelector("#village-picker select");

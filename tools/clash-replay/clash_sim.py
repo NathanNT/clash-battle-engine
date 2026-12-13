@@ -24,6 +24,7 @@ DEFAULT_LIBRARIES = LAB / "standalone-libs"
 MAX_TICKS = 11_250
 MAX_DOCUMENT = 16 * 1024 * 1024
 MAX_FRAMES = 512
+MAX_VISUAL_SAMPLES = 1536
 MAX_LIVE_COMMANDS = 400
 MAX_LIVE_BYTES = 128 * 1024
 REQUEST_SECONDS = 15
@@ -112,7 +113,13 @@ class _Worker:
                 raise SimulationError("Unexpected resident worker protocol.")
             self.pid = hello["pid"]
             self.view_version = hello.get("viewVersion")
+            self.district_version = hello.get("districtReplayVersion")
             self.actors_version = hello.get("actorsVersion")
+            self.actor_visuals_version = hello.get("actorVisualsVersion")
+            advertised = hello.get("visualSamples")
+            self.visual_samples = (min(advertised, MAX_VISUAL_SAMPLES)
+                                   if self.actor_visuals_version == 1 and type(advertised) is int
+                                   and advertised >= MAX_FRAMES else MAX_FRAMES)
             self.projectiles_version = hello.get("projectilesVersion")
             self.spells_version = hello.get("spellsVersion")
             self.defenses_version = hello.get("defensesVersion")
@@ -237,7 +244,7 @@ class ReplaySession:
         return self._update(self._request(f"STEP {tick} 1 {source} {x} {y}"), deployment)
 
     def live_step(self, target_tick, commands=(), *, buildings=True, actors=True, actor_health=True,
-                  projectiles=False, spells=False, defenses=False, recalls=False):
+                  projectiles=False, spells=False, defenses=False, recalls=False, actor_visuals=False):
         """Queue native replay commands at the current tick and read optional native state.
 
         Commands use ``c.base.t``, or ``c.t`` for siege release. The target must
@@ -246,6 +253,10 @@ class ReplaySession:
         """
         if self._worker.live_version != 1:
             raise SimulationError("The installed worker does not support live battles.")
+        if actor_visuals and not actors:
+            raise ValueError("Actor visuals require actor observations.")
+        if actor_visuals and self._worker.actor_visuals_version != 1:
+            raise SimulationError("The installed worker does not provide actor visuals.")
         if projectiles and self._worker.projectiles_version != 1:
             raise SimulationError("The installed worker does not provide projectile observations.")
         if spells and self._worker.spells_version != 1:
@@ -267,6 +278,7 @@ class ReplaySession:
         fields |= int(bool(spells)) << 4
         fields |= int(bool(defenses)) << 5
         fields |= int(bool(recalls)) << 6
+        fields |= int(bool(actor_visuals)) << 7
         result = self._request(f"LIVE {target_tick} {fields} {len(data)}", data)
         if "frame" in result:
             return self._update(result)
@@ -304,6 +316,8 @@ class ReplayPool:
                 for future in futures:
                     self._idle.put(future.result())
             self.actor_frames_available = all(worker.actors_version == 1 for worker in self._workers)
+            self.actor_visuals_available = all(worker.actor_visuals_version == 1 for worker in self._workers)
+            self.visual_samples = min(worker.visual_samples for worker in self._workers)
             self.projectile_frames_available = all(worker.projectiles_version == 1 for worker in self._workers)
             self.spell_frames_available = all(worker.spells_version == 1 for worker in self._workers)
             self.defense_frames_available = all(worker.defenses_version == 1 for worker in self._workers)
@@ -335,6 +349,11 @@ class ReplayPool:
         adb_at(self.adb, "shell", "chmod", "700", f"{staged}/replay-worker", serial=serial)
         return [str(self.adb), "-s", serial, "shell", "-T", "env", f"LD_LIBRARY_PATH={staged}/lib",
                 f"{staged}/replay-worker", f"{staged}/lib/libg.so", f"{staged}/assets"]
+
+    @property
+    def district_available(self):
+        with self._lifecycle:
+            return bool(self._workers) and all(w.district_version == 1 for w in self._workers)
 
     def _new_worker(self):
         worker = _Worker(self._command)
@@ -379,6 +398,7 @@ class ReplayPool:
                 replacement = self._new_worker()
                 with self._lifecycle:
                     self._workers.discard(worker)
+                    self.visual_samples = min((w.visual_samples for w in self._workers), default=MAX_FRAMES)
                 worker.close()
                 worker = replacement
             yield worker
@@ -386,15 +406,26 @@ class ReplayPool:
             self._idle.put(worker)
 
     def run(self, document, ticks=(), *, view=0, actor_ticks=(), actor_health=False, projectiles=False, spells=False,
-            defenses=False):
-        """Run one replay with independent building and actor sample ticks."""
+            defenses=False, actor_visuals=False):
+        """Run one replay with independent building and actor sample ticks.
+
+        actor_visuals adds actorVisualFrames at actor_ticks. Rows are
+        [id, team, level, elevation, angle, targetId, flags], unknown = -1.
+        Team 0 attacks, team 1 defends. Level is one-based. Flag bit 0 is
+        airborne. Targets can be friendly. live_step returns actorVisualFrame.
+        With actor_visuals enabled, actor ticks can use pool.visual_samples
+        when building ticks are omitted or identical.
+        """
         data = encode_document(document)
         ticks = tuple(ticks)
         actor_ticks = tuple(actor_ticks)
+        if actor_visuals and not actor_ticks:
+            raise ValueError("Actor visuals require actor ticks.")
+        limit = self.visual_samples if actor_visuals and (not ticks or ticks == actor_ticks) else MAX_FRAMES
         for series in (ticks, actor_ticks):
-            if (len(series) > MAX_FRAMES or any(type(tick) is not int or not 0 <= tick <= MAX_TICKS for tick in series)
+            if (len(series) > limit or any(type(tick) is not int or not 0 <= tick <= MAX_TICKS for tick in series)
                     or sorted(set(series)) != list(series)):
-                raise ValueError("Expected up to 512 ordered, unique frame ticks per collection.")
+                raise ValueError(f"Expected up to {limit} ordered, unique frame ticks per collection.")
         if type(view) is not int or not 0 <= view <= 3:
             raise ValueError("Invalid replay visualization fields.")
         with self._lease() as worker:
@@ -403,6 +434,10 @@ class ReplayPool:
                     raise SimulationError("The installed worker does not provide projectile observations.")
                 if actor_ticks and worker.actors_version != 1:
                     raise SimulationError("The installed worker does not provide actor observations.")
+                if actor_visuals and worker.actor_visuals_version != 1:
+                    raise SimulationError("The installed worker does not provide actor visuals.")
+                if actor_visuals and len(actor_ticks) > worker.visual_samples:
+                    raise SimulationError("The replacement worker does not support this many visual samples.")
                 if spells and worker.spells_version != 1:
                     raise SimulationError("The installed worker does not provide spell area observations.")
                 if defenses and worker.defenses_version != 1:
@@ -410,7 +445,8 @@ class ReplayPool:
                 operation = "DEFENSES" if defenses else "SPELLS" if spells else "SHOTS" if projectiles else "ACTORS"
                 capture = (int(projectiles), int(spells)) if defenses else (int(projectiles),) if spells else ()
                 header = " ".join(map(str, (operation, len(data), view, len(ticks), len(actor_ticks),
-                                            int(actor_health), *capture, *ticks, *actor_ticks)))
+                                            int(bool(actor_health)) | (int(bool(actor_visuals)) << 1),
+                                            *capture, *ticks, *actor_ticks)))
                 return worker.request(header, data)
             fields = ("VIEW", len(data), view) if view and ticks and worker.view_version == 1 else ("RUN", len(data))
             header = " ".join(map(str, (*fields, len(ticks), *ticks)))

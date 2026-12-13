@@ -9,7 +9,9 @@ from urllib.parse import parse_qs, urlsplit
 
 
 WEB = Path(__file__).with_name("web")
-STRINGS = json.loads((WEB / "strings.json").read_bytes())
+STRINGS_FILE = WEB / "strings.json"
+_strings_version = STRINGS_FILE.stat().st_mtime_ns
+STRINGS = json.loads(STRINGS_FILE.read_bytes())
 
 
 def language(value, default="en"):
@@ -63,20 +65,33 @@ class MessageError(ValueError):
         return tr(lang, self.key, **self.values)
 
 
-@lru_cache(maxsize=8)
 def index_page(lang, page="index.html", *, preview=False):
-    values = {key: escape(value) for key, value in messages(lang).items()}
+    # Scripts are served directly from disk. Read the matching markup and
+    # shared fragments on each navigation, even on a long-lived local server.
+    global STRINGS, _strings_version
+    version = STRINGS_FILE.stat().st_mtime_ns
+    if version != _strings_version:
+        STRINGS = json.loads(STRINGS_FILE.read_bytes())
+        messages.cache_clear()
+        _strings_version = version
+    labels = messages(lang)
+    values = {key: escape(value) for key, value in labels.items()}
     wordmark_main, wordmark_accent = values["app_title"].rsplit(" ", 1)
     values.update(lang=lang, preview_attribute=" data-preview" if preview else "",
                   wordmark_main=wordmark_main, wordmark_accent=wordmark_accent,
                   progress_initial=tr(lang, "percent", value=100), zoom_initial=tr(lang, "percent", value=100),
-                  locale_strings=json.dumps(messages(lang), ensure_ascii=False).replace("<", "\\u003c"))
+                  locale_strings=json.dumps(labels, ensure_ascii=False).replace("<", "\\u003c"))
     template = (WEB / page).read_text(encoding="utf-8")
     template = template.replace("{{settings}}", (WEB / "settings.html").read_text(encoding="utf-8").rstrip())
+    if "{{attack_modes}}" in template:
+        trial = page == "village-editor.html"
+        values.update(mode_prefix="local" if trial else "inference-mode",
+                      planned_pressed="false" if trial else "true", live_pressed="true" if trial else "false")
+        template = template.replace("{{attack_modes}}", (WEB / "attack-modes.html").read_text(encoding="utf-8").strip())
     if "{{replay_layers}}" in template:
         local = page == "village-editor.html"
         values["layer_lock"] = "" if local else " disabled"
-        values["actor_health_initial"] = " checked" if local else ""
+        values["actor_health_initial"] = " checked"
         template = template.replace("{{replay_layers}}", (WEB / "replay-layers.html").read_text(encoding="utf-8").strip())
     if "{{village_picker}}" in template:
         values["village_field"] = "village-type" if page == "index.html" else "type"
@@ -84,7 +99,6 @@ def index_page(lang, page="index.html", *, preview=False):
     if "{{display_options}}" in template:
         controls = (WEB / "display-options.html").read_text(encoding="utf-8")
         if page == "village-editor.html":
-            controls = controls.replace('id="show-deployment"', 'id="show-deployment" checked')
             controls = controls.replace("{{deployment_help}}", "{{local_deployment_help}}")
         template = template.replace("{{display_options}}", controls.rstrip())
     if "{{preparation}}" in template:

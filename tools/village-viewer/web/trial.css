@@ -1,7 +1,7 @@
 /* Keep both panes independent from the construction palette. */
 .editor:has(.testing) {
-  --left-pane: 264px;
-  --right-pane: clamp(288px,23vw,352px);
+  --left-pane: var(--sidebar-width);
+  --right-pane: var(--attack-width);
 }
 .editor:has(.testing) .topbar { --left-pane: inherit; }
 .editor:has(.testing #village-panel[hidden]) { --left-pane: 0px; }
@@ -12,22 +12,17 @@
 }
 #workspace.testing #stage { grid-area: map; min-height: 0; min-width: 0; }
 .testing #village-panel { grid-area: village; border-right: 1px solid var(--rule); overflow: auto; }
-.testing #trial { grid-area: attack; grid-template-columns: 100%; grid-template-rows: auto auto minmax(0,1fr) auto;
+.testing #trial { grid-area: attack; grid-template-columns: 100%; grid-template-rows: auto minmax(0,1fr) auto;
   display: grid; align-items: stretch; gap: 0; padding: 0; overflow: hidden; border: 0; border-left: 1px solid var(--rule); }
 .testing #trial > div { grid-column: auto; }
 .testing #trial small { display: block; }
-.testing .side-tab { display: grid; gap: 6px; justify-content: center; padding: 9px 0; background: var(--panel); font-size: 13px; }
-.testing .side-tab-left { border-radius: 0 7px 7px 0; }
-.testing .side-tab-right { border-radius: 7px 0 0 7px; top: max(86px,calc(50% - 112px)); }
-.testing .side-tab svg { width: 14px; height: 14px; }
-.testing #viewtools { right: 10px; }
 .trial-panel, .local-scroll { min-width: 0; scrollbar-color: #50525b transparent; scrollbar-width: thin; }
 .trial-panel { background: var(--panel); font-size: 14px; min-height: 0; }
 .testing #score { display: flex; gap: 10px; align-items: center; }
 .testing #trial-stars { width: 45px; flex-basis: 45px; }
 .testing #damage { width: 100%; accent-color: var(--accent); }
-.local-scroll { overflow: auto; }
-.testing #replay-options { --attack-gutter: 16px; border-top: 0; border-bottom: 1px solid var(--rule); }
+.local-scroll { overflow: auto; overscroll-behavior: contain; }
+.testing #replay-options { border-top: 0; border-bottom: 1px solid var(--rule); }
 .testing #replay-options .toggle { display: flex; cursor: pointer; min-height: 28px; color: #e5e9ef; }
 .testing #local-instant-field { margin: 0 16px 10px; }
 .testing #replay-options input[type=checkbox] { min-height: 0; width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
@@ -36,13 +31,20 @@
 .testing #local-seek { width: 100%; margin: 0; padding: 0; accent-color: var(--accent); }
 .testing #local-elapsed { font-variant-numeric: tabular-nums; }
 .trial-panel section { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--rule); }
-.trial-title, .trial-modes, #local-speed, .local-range, .trial-hall {
+.trial-title, .trial-modes, .local-range, .trial-hall {
   display: flex; align-items: center; gap: 8px; justify-content: space-between;
 }
 .trial-panel > .trial-title { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
 .testing .trial-title h2 { font-size: 22px; }
 .trial-title button { min-height: 29px; width: 30px; padding: 0; font-size: 19px; background: transparent; }
-.trial-panel h3, .trial-title label { font: 400 18px "Lilita One",sans-serif; margin: 0; }
+.trial-panel h3 { font: 400 18px "Lilita One",sans-serif; margin: 0; }
+#trial-details { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 12px; margin:0; font-size:13px; }
+#trial-details dt { color:var(--secondary); }
+#trial-details dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+#trial-inspect:has(+ #trial-details:not([hidden])) { color:var(--text); font-weight:700; }
+.local-scroll .inference-army { display: block; padding: 10px var(--attack-gutter) 14px; }
+.local-scroll #trial-army-info { padding-top: 10px; }
+.local-scroll #trial-army { font-size: 14px; padding: 6px 8px; }
 .trial-panel p, .trial-panel small, .testing #trial small { color: var(--secondary); line-height: 1.4; font-size: 13px; margin: 0; }
 .trial-panel label { display: grid; gap: 5px; font-weight: 600; }
 .trial-panel select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
@@ -50,21 +52,29 @@
 .trial-hall label { flex: 1; }
 .local-range input { flex: 1; padding: 0; min-height: 23px; }
 .local-range output { font-size: 13px; font-variant-numeric: tabular-nums; }
-.trial-modes button, #local-speed button { flex: 1; }
+.trial-modes button { flex: 1; }
 .testing .trial-modes { padding: 8px 14px; background: #21262c; border-bottom: 1px solid var(--rule); }
 .testing .trial-modes button { border-color: transparent; background: transparent; }
 .testing .trial-modes button[aria-pressed=true] { background: var(--selected); color: var(--accent); }
-.testing .local-bottom { border-top: 1px solid var(--rule); border-bottom: 0; padding: 12px 16px; gap: 7px; }
-.testing #local-edit-army { color: var(--accent); background: var(--selected); border: none; }
-.testing #local-speed { gap: 4px; }
-.testing #local-speed button { border-radius: 20px; min-height: 30px; padding: 4px 2px; }
-.testing #local-speed #local-custom { flex: 1.4; }
+.testing .local-bottom { border-top: 1px solid var(--rule); border-bottom: 0; padding: 12px var(--attack-gutter) 16px; gap: 7px; }
+.testing #local-start:disabled { color: var(--secondary); background: var(--control); border-color: var(--rule); opacity: .85; white-space: normal; }
 .testing #local-rate { display: flex; justify-content: space-between; align-items: center; }
 .testing #local-multiplier { min-height: 30px; padding: 4px 9px; width: 86px; }
 .testing #trial #local-rate-error { color: #ffbaaa; }
+.testing #troops { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.testing #troops button {
+  position: relative; min-height: 108px; flex-direction: column; white-space: normal; gap: 3px;
+  justify-content: flex-start; background: #23272e; border: 1px solid var(--rule); padding: 6px 3px;
+  font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; border-radius: 10px;
+}
+.testing #troops button[aria-pressed=true] { background: var(--selected); color: var(--accent); border-color: var(--accent); }
 .testing #troops button:hover { border-color: var(--accent); }
 .testing :is(#local-card,#local-powers) img:not([src]) { display:none; }
 .testing #local-card:not([data-initials=""])::before { content:attr(data-initials); }
+.testing #troops button[data-hero] { border-color: #a58148; }
+.testing #troops img { width: 46px; height: 46px; display: block; object-fit: contain; border-radius: 9px; }
+.testing #troops b { position: absolute; top: 3px; right: 3px; padding: 2px 3px; color: white; background: #12151add; border-radius: 5px; }
+.testing #troops small { color: var(--secondary); font-size: 11px; line-height: 1.15; font-weight: 400; }
 .testing #local-ability { color: #ffd785; border-color: #956f33; }
 .testing #advance { background: var(--control); color: var(--secondary); border-color: var(--rule); }
 .testing #local-schedule { display: grid; gap: 6px; }
@@ -74,14 +84,19 @@
 #trial-hud, #trial-toolbar { position: absolute; left: 50%; transform: translateX(-50%); }
 #trial-hud { top: 12px; width: min(96%,510px); text-align: center; }
 #trial-hud > .map-tools { justify-content: space-between; }
-#trial-hud > .map-tools > div:not(.village-picker) { display: grid; flex: 1; min-width: 0; text-align: left; }
+#trial-hud .trial-selectors { display: grid; flex: 1; min-width: 0; gap: 2px; }
+#trial-hud .trial-choice { display: flex; align-items: center; min-width: 0; gap: 2px; }
+#trial-hud #trial-catalogue, #trial-hud #trial-board { flex: 1; min-width: 0; }
+#trial-hud #trial-catalogue { justify-content: flex-start; padding-inline: 8px; background: var(--selected); }
+#trial-hud #trial-catalogue:hover { border-color: var(--accent); }
+#trial-catalogue svg { color: var(--accent); width: 16px; height: 16px; }
+#trial-catalogue svg:last-child { margin-left: auto; }
+#trial-hud #trial-boards :is(button,select) { min-height: 29px; height: 29px; font-size: 15px; }
+#trial-hud #trial-boards button { font-size: 21px; }
 @container (max-width: 690px) {
   #trial-hud { width: min(96%,360px); }
 }
-@container (min-width: 691px) {
-  #trial-hud #local-name[data-default] { display: none; }
-}
-#trial-hud #local-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 9px; font-size: 13px; color: var(--secondary); }
+#trial-hud #local-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 17px "Lilita One",sans-serif; }
 #trial-hud select { font: 17px "Lilita One",sans-serif; text-overflow: ellipsis; min-height: 28px; padding: 2px 6px; border: none; }
 #trial-hud button { font-size: 24px; height: 37px; min-width: 30px; padding: 2px; }
 #trial-hud #score { justify-content: center; font: 600 14px "Source Sans 3",sans-serif; margin: 5px 0; color: #f0f3f5; }
@@ -115,14 +130,13 @@
 }
 @media (max-width: 1040px) {
   .editor:has(.testing), .editor:has(.testing) .topbar { --left-pane: 0px; --right-pane: 0px; }
-  .testing .trial-panel { position: absolute; width: min(330px,calc(100% - 34px)); inset-block: 0; z-index: 6; }
+  .testing .trial-panel { position: absolute; width: var(--drawer-width); inset-block: 0; z-index: 6; }
   #workspace.testing #trial { right: 0; grid-area: auto; }
   #workspace.testing #village-panel { left: 0; grid-area: auto; }
   .testing #trial-backdrop { background: #080b10a8; border: none; z-index: 5; border-radius: 0; }
-  .testing .side-tab-left[aria-expanded=true] { left: min(330px,calc(100% - 34px)); z-index: 7; }
+  .testing .side-tab-left[aria-expanded=true] { left: var(--drawer-width); z-index: 7; }
+  .testing:has(.trial-panel:not([hidden])) .side-tab:not(.side-tab-left[aria-expanded=true]) { visibility: hidden; }
   #workspace.testing #stage { grid-column: 2; grid-row: 1; }
-  .testing #viewtools { top: 50%; right: 5px; }
-  .testing .side-tab-right { top: max(114px,calc(50% - 97px)); }
   #trial-hud { top: 6px; }
   #trial-toolbar { bottom: 6px; }
   #trial-toolbar button { padding: 6px; min-height: 32px; font-size: 12px; }
@@ -134,11 +148,8 @@
   #workspace.testing #trial { display: block; overflow-y: auto; }
   .testing .local-scroll { overflow: visible; }
   .testing #trial-hud .map-tools { padding-block: 1px; }
-  .testing #viewtools { top: 60%; }
-  .testing .side-tab-right { top: 95px; }
 }
 @media (max-height: 460px) {
   .testing #trial-hud .map-tools, .testing #damage, .testing #deployment-legend { display: none; }
-  .testing #viewtools { grid-template-columns: repeat(2,1fr); top: 65%; }
   #trial-toolbar button { min-height: 26px; padding: 2px 5px; }
 }

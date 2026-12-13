@@ -173,6 +173,8 @@ def local_stats(data):
                              "range": int(fields.get("AttackRange", 100)) / 100,
                              "speed": int(fields["Speed"]) / 100, "flying": fields.get("IsFlying") == "TRUE"}
             result[level].update(attack_stats(fields))
+            if fields.get("UnitsInCamp"):
+                result[level]["campSize"] = int(fields["UnitsInCamp"])
             result[level].update(space=int(fields.get("HousingSpace", 1)),
                                  triggers=fields.get("TriggersTraps") != "FALSE",
                                  jumps=fields.get("IsJumper") == "TRUE",

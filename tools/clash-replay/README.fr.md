@@ -22,7 +22,13 @@ Pour une VM Android x86-64 hors ligne, remplace `--resident-runtime` par
 `--android-serial emulator-5554`. Sous Windows, utilise `py -3` et des
 chemins Windows. Le premier lancement compile le pont et le worker dans
 `.tools/game-runtime/`, prépare les tables et vérifie le combat de référence.
-Les lancements suivants réutilisent le cache.
+Pour mettre à jour un moteur existant, arrête le serveur puis relance cette commande avec `--ndk`. Elle recompile le pont et le worker en conservant les tables locales. Sans `--ndk`, le lanceur réutilise le cache.
+
+## Maison des ouvriers et Capitale de clan
+
+Dans [native_trial.py](../village-viewer/native_trial.py), `simulate` prépare le terrain, les troupes et les ordres. [replay_document.c](replay_document.c) charge cet état dans le moteur. Le worker annonce `districtReplayVersion: 1` quand il prend en charge ces modes.
+
+Pour tester les 45 plans du catalogue après la préparation, définis `CLASH_TRIAL_RUNTIME` avec le chemin de l’archive système Android sous Linux ou `CLASH_TRIAL_SERIAL` avec le numéro de série de la VM Android hors ligne. Lance ensuite `python3 -B -m unittest discover -s tools/village-viewer -p test_native_trial.py`.
 
 ## Runtime local
 

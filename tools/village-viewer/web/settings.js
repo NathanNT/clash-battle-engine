@@ -2,7 +2,7 @@ import {api, language, locale, t} from "./i18n.js";
 import {installLandscapes, selectLandscape} from "./landscapes.js";
 
 const key = "playground.appearance.v1";
-const defaults = {theme:"dark", background:"auto", dim:20, grid:true, motion:false};
+const defaults = {theme:"dark", background:"auto", dim:20, grid:true, motion:false, numbers:false};
 const root = document.documentElement;
 const dialog = document.getElementById("app-settings");
 const form = document.getElementById("settings-form");
@@ -11,6 +11,26 @@ const error = document.getElementById("settings-error");
 const trigger = document.getElementById("open-settings");
 const grid = document.getElementById("show-grid");
 const percent = new Intl.NumberFormat(locale, {style:"percent"});
+
+// Keep independent choices for live play and scheduled playback, shared
+// across villages. Older saves contain only replay layers and live effects.
+const displayKey = "atelier-village-replay-display-v1";
+export function readDisplay() {
+  try { return JSON.parse(localStorage.getItem(displayKey)) ?? {}; } catch { return {}; }
+}
+export function saveDisplay(values) {
+  try { localStorage.setItem(displayKey, JSON.stringify({...readDisplay(), ...values})); } catch {}
+}
+const display = readDisplay();
+for (const id of ["show-traps","show-deployment","show-defense-debug","show-animations"]) {
+  const input = document.getElementById(id);
+  if (!input) continue;
+  const setting = id==="show-animations" ? "animations" : id;
+  if (typeof display[setting]==="boolean") input.checked = display[setting];
+  if (setting==="animations" && display.liveAnimations===false) input.checked = false;
+  input.addEventListener("change",()=>saveDisplay(setting==="animations"?
+    {animations:input.checked,liveAnimations:undefined}:{[setting]:input.checked}));
+}
 
 function readSettings() {
   let input;
@@ -24,7 +44,7 @@ function readSettings() {
     if ([...fields[name]].some(option => option.value === choice)) values[name] = choice;
   }
   if (Number.isInteger(input?.dim) && input.dim >= 0 && input.dim <= 90 && input.dim % 5 === 0) values.dim = input.dim;
-  for (const name of ["grid","motion"]) {
+  for (const name of ["grid","motion","numbers"]) {
     if (typeof input?.[name] === "boolean") values[name] = input[name];
   }
   return values;
@@ -57,6 +77,10 @@ function loadBackgrounds() {
 }
 
 function appearance(values) {
+  if (root.dataset.troopNumbers !== String(values.numbers)) {
+    root.dataset.troopNumbers = String(values.numbers);
+    document.dispatchEvent(new Event("playground-labels"));
+  }
   root.dataset.theme = values.theme;
   root.dataset.scene = values.background;
   root.dataset.motion = values.motion ? "reduced" : "normal";
@@ -76,7 +100,7 @@ function setGrid(enabled) {
 
 function selection() {
   return {theme:fields.theme.value, background:fields.background.value, dim:fields.dim.valueAsNumber,
-    grid:fields.grid.checked, motion:fields.motion.checked};
+    grid:fields.grid.checked, motion:fields.motion.checked, numbers:fields.numbers?.checked ?? saved.numbers};
 }
 
 function preview() {
@@ -91,7 +115,7 @@ function preview() {
 function fill(values, lang) {
   fields.language.value = lang;
   for (const name of ["theme","background","dim"]) fields[name].value = values[name];
-  for (const name of ["grid","motion"]) fields[name].checked = values[name];
+  for (const name of ["grid","motion","numbers"]) if (fields[name]) fields[name].checked = values[name];
   preview();
 }
 

@@ -17,7 +17,7 @@
   · <a href="docs/README.fr.md">Français</a>
 </p>
 
-Build a base in the **Clash Playground** [village editor](tools/village-viewer/README.md#build-and-test-a-village), test it with a live or planned attack, then watch the [animated replay](tools/village-viewer/README.md#battle-animations) to see where troops broke through. Home Village battles run on the native engine. [Builder Base](tools/village-viewer/README.md#builder-base) and [Clan Capital](tools/village-viewer/README.md#clan-capital) are still in development **(WIP)** and use simplified browser simulations.
+Build a base in the **Clash Playground** [village editor](tools/village-viewer/README.md#build-and-test-a-village), test it with a live or planned attack, then watch the [animated replay](tools/village-viewer/README.md#battle-animations) to see where troops broke through. All three modes use the native game engine with the updated 19.32.4 bridge. [Builder Base](tools/village-viewer/README.md#builder-base) and [Clan Capital](tools/village-viewer/README.md#clan-capital) support is experimental.
 
 ## Run locally
 
@@ -33,7 +33,7 @@ python3 tools/village-viewer/preview.py
 
 Follow the [full app setup](tools/village-viewer/README.md#start-the-full-application) for Linux or Windows. Once the local game database is ready, you can start the editors, Builder Base and Clan Capital with `python3 tools/village-viewer/serve.py`.
 
-For Home Village battles, follow the [engine quickstart](tools/clash-replay/README.md#first-combat). It uses the supported APK and Android NDK r30 to compile the bridge locally and verify a reference combat. Start the interface with the prepared runtime.
+To simulate a battle, follow the [engine quickstart](tools/clash-replay/README.md#first-combat). It uses the supported APK and Android NDK r30 to compile the bridge locally and verify a reference combat. Start the interface with the prepared runtime.
 
 ```sh
 # Linux x86-64 or WSL2 with Docker and a local Android userland archive
@@ -43,7 +43,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/android-api34
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Open [Clash Playground](http://127.0.0.1:8788/). The full application uses the same [15 villages](examples/villages/) offline. The demo uses optional local artwork. Game assets and extracted tables stay on your machine.
+Open [Clash Playground](http://127.0.0.1:8788/). The offline gallery includes [15 Home Villages](examples/villages/), 15 Builder Bases and 30 Capital Peak layouts. The last two collections were reconstructed from public images. Traps and levels may differ from the original bases. The demo uses optional local artwork. Game assets and extracted tables stay on your machine.
 
 ## Simulation and replays
 

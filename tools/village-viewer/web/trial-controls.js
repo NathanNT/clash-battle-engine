@@ -1,9 +1,13 @@
-import {api, language, t} from "./i18n.js";
+import {api, language, locale, t} from "./i18n.js";
+import {handleDrawerKey} from "./mode-nav.js";
 import {Trial, replayTrial, localItems, exampleArmy, trialArmy} from "./village-trial.js";
+import {NativeTrial} from "./native-trial.js";
 import {itemAt} from "./village-model.js";
 import {preview} from "./village-art.js";
 import {label} from "./village-labels.js";
 import {markerLabel} from "./village-depth.js";
+import {troopNumber} from "./battle-actors.js";
+import {readDisplay,saveDisplay} from "./settings.js";
 
 const $=id=>document.getElementById(id);
 const compact=matchMedia("(max-width: 1040px)");
@@ -20,18 +24,29 @@ async function get(path) {
 }
 
 export async function loadTrialData(kind) {
-  const [data,library,clips]=await Promise.all([get("/api/army-catalogue"),get("/api/army-library/"+kind),
-    get("/api/trial-clips").catch(()=>({}))]);
+  const [data,library,clips,{engine}]=await Promise.all([get("/api/army-catalogue"),get("/api/army-library/"+kind),
+    get("/api/trial-clips").catch(()=>({})),get("/api/trial-engine")]);
+  if(engine!=="libg" && engine!=="preview") throw Error(t("trial_upgrade"));
   const items=localItems(data,kind,language);
   const armies=new Map([["",exampleArmy(items,kind)]]);
   for(const entry of library) armies.set(entry.id,trialArmy(items,entry.document));
-  return {armies,library,items,clips};
+  return {armies,library,items,clips,engine};
+}
+
+async function requestNative(body,signal) {
+  const response=await api("/api/trial",{method:"POST",headers:{"Content-Type":"application/json"},
+    signal,body:JSON.stringify(body)});
+  if(!response.ok) throw Error(t("native_failure"));
+  return response.json();
 }
 
 // The editable village is never used as the health or progression store.
 export function openTrial({source,palette,initial,names,terrainFor,data,requested,install,draw,exit,notify}) {
   const project=structuredClone(source);
   const builder=project.kind==="builder";
+  const native=data.engine==="libg";
+  const limit=native && builder?2400:3600;
+  $("local-delay").max=String(limit/20-1);
   const {armies,library,items}=data;
   const selectedArmy=$("trial-army");
   const boardSelect=$("trial-board");
@@ -39,6 +54,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   let mode="live", phase="prepare", speed=1, selected=-1, troop, orders=[], cursor=0;
   let previousState="", fraction=0;
   let recorded=[], review=null, reviewFrame=null, watching=false;
+  let milestones=[],lastScore,historyKey;
   const army=()=>armies.get(armyId);
   const current=()=>project.boards[index];
   const inactive=()=>phase==="prepare";
@@ -50,15 +66,19 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     for(const [id,toggle] of panels) {
       if(id===side || compact.matches && open) {
         const expanded=id===side && open;
+        const returnFocus=!open && !$(id).hidden &&
+          ($(id).contains(document.activeElement) || document.activeElement===$("trial-backdrop"));
         show(id,expanded);
         $(toggle).setAttribute("aria-expanded",String(expanded));
-        if(id==="village-panel") {
-          $(toggle).title=t(expanded?"collapse_village":"expand_village");
-          $(toggle).setAttribute("aria-label",$(toggle).title);
-        }
+        $(toggle).title=id==="village-panel"
+          ?t(expanded?"collapse_village":"expand_village")
+          :t(expanded?"collapse_inference":"expand_inference");
+        $(toggle).setAttribute("aria-label",$(toggle).title);
+        if(returnFocus) $(toggle).focus({preventScroll:true});
       }
     }
     show("trial-backdrop",compact.matches && panels.some(([id])=>!$(id).hidden));
+    if(open && compact.matches) $(side==="trial"?"close-attack":"toggle-village").focus({preventScroll:true});
   }
   function closeDrawer() {
     if(!compact.matches) return;
@@ -73,15 +93,16 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     show(toggle,true);
     $(toggle).onclick=()=>panel(id,$(id).hidden);
   }
-  function escape(event) {
-    if(event.defaultPrevented) return;
-    if(event.key==="Escape" && !$("trial-backdrop").hidden && !document.querySelector("dialog[open]")) closeDrawer();
+  function drawerKey(event) {
+    if($("trial-backdrop").hidden) return;
+    const open=panels.find(([id])=>!$(id).hidden);
+    if(open) handleDrawerKey(event,$(open[0]),$(open[1]));
   }
 
   $("close-attack").onclick=()=>panel("trial",false);
   $("trial-backdrop").onclick=closeDrawer;
   compact.addEventListener("change",arrange);
-  document.addEventListener("keydown",escape);
+  document.addEventListener("keydown",drawerKey);
   $("workspace").classList.add("testing");
   arrange();
   show("trial-hud",true);
@@ -95,8 +116,10 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   blocked.textContent=t("blocked");
   legend.append(available,blocked);
   $("trial-hud").append(legend);
-  $("local-name").textContent=project.name;
-  $("local-name").toggleAttribute("data-default",project.name===t("ve_"+project.kind));
+  $("local-name").textContent=project.name===t("ve_"+project.kind)?t("editor_catalogue"):project.name;
+  $("trial-catalogue").setAttribute("aria-label",t("ve_catalogue_plans")+" · "+project.name);
+  $("trial-boards").hidden=names.length<2;
+  boardSelect.setAttribute("aria-label",t(builder?"ve_stage_select":"ve_district"));
   boardSelect.replaceChildren(...names.map((name,i)=>new Option(name,String(i))));
   selectedArmy.replaceChildren(new Option(t("local_default"),""),...library.map(row=>new Option(row.name,row.id)));
   selectedArmy.value=armyId;
@@ -136,10 +159,21 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
       $("local-mode").disabled=!editable();
     }
     show("trial-item-label",!!p);
+    show("trial-details",!!p);
     if(!p) { $("trial-inspect").textContent=t("select_building"); return; }
-    const hp=palette[p.key].hp[p.level-1];
-    $("trial-inspect").textContent=[label(p.key,language),hp?hp+" "+t("ve_hp"):"","("+p.x+", "+p.y+")"].filter(Boolean).join(" · ");
+    const d=palette[p.key];
+    $("trial-inspect").textContent=label(p.key,language);
+    $("trial-tile").textContent="("+p.x+", "+p.y+")";
+    $("trial-size").textContent=t("tile_size",{width:d.w,height:d.h});
+    for(const id of ["trial-hp","trial-hp-label"]) show(id,d.group!=="trap");
+    inspectionHealth(reviewFrame??battle);
     populateLevels($("trial-item-level"),p);
+  }
+  function inspectionHealth(frame) {
+    if(selected<0 || frame.targets[selected]?.group==="trap") return;
+    const hp=frame.hp[selected],max=frame.max[selected];
+    const value=hp.toLocaleString(locale)+" / "+max.toLocaleString(locale);
+    if($("trial-hp").textContent!==value) $("trial-hp").textContent=value;
   }
   function progress(group) {
     const list=current().items.filter(p=>{
@@ -166,6 +200,14 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     inspector();
   }
   function createBattle() {
+    battle?.dispose?.();
+    if(native) return new NativeTrial(project,palette,index,base,terrainFor(current()),army(),requestNative,
+      ()=>{previousState="";render();draw();},error=>{
+        console.error(error);
+        phase="paused";
+        notify(t("native_failure"));
+        render();
+      },()=>{notify(t("trial_rejected"));chooseNext();});
     return new Trial(project,palette,index,base,terrainFor(current()),army());
   }
   function linkArmy() {
@@ -173,6 +215,8 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     url.searchParams.set("lang",language);
     url.searchParams.set("village",project.kind);
     url.searchParams.set("board",String(index));
+    const planId=new URL(location.href).searchParams.get("plan");
+    if(planId) url.searchParams.set("plan",planId);
     if(armyId) url.searchParams.set("id",armyId);
     $("local-edit-army").href=$("mode-army").href=url.href;
     const here=new URL(location.href);
@@ -191,8 +235,25 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     boardSelect.value=String(index);
     $("trial-prev").disabled=index===0;
     $("trial-next").disabled=index===names.length-1;
-    $("trial-stage").textContent=builder?t("ve_stage",{n:index+1}):t("ve_wave_no",{n:battle.wave});
+    const stage=names.length>1?t("ve_stage",{n:index+1}):names[0];
+    $("trial-stage").textContent=(builder?stage:t("ve_wave_no",{n:battle.wave}))+
+      " · "+(native?"libg":t("trial_preview"));
     linkArmy();
+    const camps=$("trial-reinforcements");
+    camps.replaceChildren();
+    if(native && builder && base && index===1) {
+      const troops=Object.values(army()).filter(card=>!card.hero);
+      for(const [i,key] of (base.reinforcements??[]).entries()) {
+        const label=document.createElement("label"), pick=document.createElement("select");
+        label.textContent=t("trial_reinforcement",{n:i+1});
+        for(const card of troops) pick.add(new Option(card.name+" ×"+(card.members[0].campSize??1),card.type));
+        pick.value=key;
+        pick.onchange=()=>{base.reinforcements[i]=pick.value;reset();};
+        label.append(pick);
+        camps.append(label);
+      }
+    }
+    camps.hidden=!camps.childElementCount;
     plan();
   }
   function cards() {
@@ -237,6 +298,8 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     phase="prepare";cursor=0;
     if(!keepOrders) orders=[];
     battle=createBattle();
+    milestones=[];historyKey=null;
+    lastScore={stars:battle.stars,percent:battle.percent};
     if(orders.length) battle.previewOrders(orders,orders.at(-1).at);
     troop=Object.keys(battle.reserve).find(id=>battle.reserve[id]>0);
     $("local-delay").value=(orders.at(-1)?.at??0)/20;
@@ -255,17 +318,41 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   };
   const layers={"show-deployment":"showDeployment","show-traps":"showTraps","show-animations":"animated","show-defense-debug":"debug"};
   const checks=Array.from($("replay-layers").querySelectorAll("input"));
+  const option=input=>input.id==="replay-effects"?"effects":input.value;
+  function restoreLayers() {
+    const saved=readDisplay(),live=mode==="live";
+    const enabled=live?saved.liveLayers:saved.layers;
+    for(const input of checks) {
+      const key=option(input);
+      input.parentElement.hidden=live && key==="deployments";
+      if(key==="effects" && (!live || !Array.isArray(enabled)))
+        input.checked=(live?saved.liveEffects:saved.effects)!==false;
+      else input.checked=Array.isArray(enabled)?enabled.includes(key):input.defaultChecked;
+    }
+    $("local-instant").checked=saved.instant===true;
+  }
+  restoreLayers();
+  for(const id of ["advance","local-end"]) $(id).textContent=t(builder?"live_finish":"ve_finish");
+  function changeLayers() {
+    const enabled=checks.filter(input=>input.checked && !input.parentElement.hidden).map(option);
+    saveDisplay(mode==="live"?{liveLayers:enabled,liveEffects:enabled.includes("effects")}:
+      {layers:enabled.filter(key=>key!=="effects"),effects:enabled.includes("effects")});
+    applyDisplay();draw();
+  }
+  $("local-instant").onchange=()=>saveDisplay({instant:$("local-instant").checked});
   function applyDisplay() {
-    const flags=Object.fromEntries(checks.map(input=>[input.id==="replay-effects"?"effects":input.value,input.checked]));
-    $("replay-layer-count").textContent=checks.filter(i=>i.checked).length+" / "+checks.length;
+    $("replay-options").querySelector("summary span").textContent=t(mode==="live" && !review?"live_display":"replay_display");
+    const visible=checks.filter(input=>!input.parentElement.hidden);
+    const flags=Object.fromEntries(visible.map(input=>[option(input),input.checked]));
+    $("replay-layer-count").value=t("replay_layers_count",{count:visible.filter(i=>i.checked).length,total:visible.length});
     pressed($("local-health"),flags.health && flags["actor-health"]);
     for(const frame of [battle,reviewFrame]) if(frame) {
-      frame.layers=flags;
+      frame.layers={...flags,deployments:mode==="planned" && flags.deployments};
       frame.showHealth=flags.health;
       for(const [id,key] of Object.entries(layers)) frame[key]=$(id).checked;
     }
   }
-  for(const input of checks) input.onchange=()=>{ applyDisplay(); draw(); };
+  for(const input of checks) input.onchange=changeLayers;
   for(const [id,key] of Object.entries(layers)) {
     $(id).onchange=()=>{
       applyDisplay();
@@ -278,7 +365,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   $("local-health").onclick=()=>{
     const next=$("local-health").getAttribute("aria-pressed")!=="true";
     $("replay-layer-health").checked=$("replay-layer-actor-health").checked=next;
-    applyDisplay();draw();
+    changeLayers();
   };
   $("local-config").onchange=()=>{ selected=Number($("local-config").value); inspector(); draw(); };
   $("local-mode").onchange=()=>{
@@ -317,6 +404,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   function setMode(next) {
     if(mode===next || !resetAllowed()) return;
     mode=next;
+    restoreLayers();
     reset();
   }
   $("local-planned").onclick=()=>setMode("planned");
@@ -344,14 +432,17 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     if(!battle.reserve[troop]) troop=Object.keys(battle.reserve).find(key=>battle.reserve[key]);
   }
   function tap({x,y}) {
+    if(phase==="stopping") return;
     if(mode==="planned" && inactive()) previewTime();
     const i=itemAt(current().items,palette,x,y);
-    const inspectTrap=battle.showTraps && (battle.debug || !troop) && inactive();
-    const inspect=i>=0 && (battle.targets[i].group==="trap" ? inspectTrap : !battle.canDeploy(x,y));
-    if(inspect && battle.hp[i] && !army()[troop]?.spell) {
+    const frame=reviewFrame??battle;
+    const observing=phase==="paused" || phase==="finished";
+    const inspectTrap=battle.showTraps && (observing || (battle.debug || !troop) && inactive());
+    const inspect=i>=0 && (frame.targets[i].group==="trap" ? inspectTrap : observing || !frame.canDeploy(x,y));
+    if(inspect && frame.hp[i] && (observing || !army()[troop]?.spell)) {
       selected=i;
       inspector();draw();
-      if(compact.matches && inactive()) panel("village-panel",true);
+      if(compact.matches && (observing || inactive())) panel("village-panel",true);
       return;
     }
     if(!troop || phase==="finished" || phase==="paused" || mode==="planned" && !inactive()) return;
@@ -372,23 +463,26 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
       recorded.push({type:troop,x,y,at:battle.tick});
       phase="running";
     }
-    selected=-1;
+    if(selected>=0) {selected=-1;inspector();}
     chooseNext();plan();render();draw();
   }
   function finish() {
+    battle.dispose?.();
     const log=mode==="planned"?orders:recorded;
     if(log.length && battle.tick>0) {
-      review=replayTrial(createBattle,log,mode==="planned",battle.tick);
+      review=native?battle.replay():replayTrial(createBattle,log,mode==="planned",battle.tick);
       $("local-seek").max=battle.tick;
       $("local-seek").value=battle.tick;
-      $("local-elapsed").textContent=formatTime(time(battle.tick));
+      $("local-elapsed").textContent=formatTime(Math.floor(battle.tick/20));
       $("local-watch").textContent=t("ve_recording");
       show("local-replay",true);
     }
-    phase="finished";battle.finished=true;battle.shots=[];render();draw();
+    phase="finished";battle.finished=true;battle.shots=[];applyDisplay();render();draw();
   }
   function score(frame) {
-    $("trial-clock").textContent=formatTime(time(3600-frame.tick));
+    inspectionHealth(frame);
+    renderHistory(frame);
+    $("trial-clock").textContent=formatTime(time(limit-frame.tick));
     $("trial-percent").textContent=t("percent",{value:frame.percent});
     $("trial-stars").style.setProperty("--rating-fill",100*frame.stars/3+"%");
     $("trial-star-count").textContent=t("stars")+" "+frame.stars+"/3";
@@ -396,6 +490,10 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     if(frame.showDeployment) available.textContent=t("deployable")+" · "+frame.zone.count;
     for(const button of $("troops").children)
       button.querySelector("b").textContent="×"+frame.reserve[button.dataset.unit];
+  }
+  function resultText() {
+    if(builder) return t(battle.won?"ve_victory":"live_finished");
+    return t(battle.won?"ve_district_done":"ve_end");
   }
   function seek(tick) {
     if(!review) return;
@@ -412,9 +510,9 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     install(frame,index);
     score(frame);
     $("local-seek").value=frame.tick;
-    $("local-elapsed").textContent=formatTime(time(frame.tick));
+    $("local-elapsed").textContent=formatTime(Math.floor(frame.tick/20));
     $("local-watch").textContent=t(watching?"live_pause":end?"ve_recording":"live_resume");
-    $("trial-status").textContent=t(end?(battle.won?(builder?"ve_victory":"ve_district_done"):"ve_end"):"ve_recording");
+    $("trial-status").textContent=end?resultText():t("ve_recording");
     draw();
   }
   $("local-seek").oninput=()=>{ watching=false; seek($("local-seek").valueAsNumber); };
@@ -423,19 +521,41 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     seek(reviewFrame?.tick??0);
     if(watching) closeDrawer();
   };
-  function advance() {
-    if(phase!=="finished") { finish();return; }
-    if(builder && battle.won && !index) { base=battle;index=1;reset(); }
+  async function advance() {
+    if(phase!=="finished") {
+      if(native) {
+        if(phase==="stopping") return;
+        phase="stopping";
+        const currentBattle=battle;
+        if(!await currentBattle.stopAtCurrentTick() || currentBattle!==battle) return;
+      }
+      finish();
+      return;
+    }
+    if(builder && battle.won && !index && names.length>1) {
+      base=battle;index=1;
+      if(native) {
+        const units=Object.values(army()).filter(card=>!card.hero);
+        const count=current().items.filter(item=>item.key==="Reinforcement Camp").length;
+        base.reinforcements=units.length?Array.from({length:count},(_,i)=>units[i%units.length].type):[];
+      }
+      reset();
+    }
     else if(!builder && !battle.won) { base=battle;reset(); }
     else if(!builder && index+1<names.length) move(index+1);
     else { base=null;index=initial;reset(); }
     closeDrawer();
   }
   function launch() {
+    if(phase==="stopping") return;
     if(phase==="finished") { advance();return; }
     if(inactive() && mode==="planned") {
       if(!orders.some(o=>!army()[o.type].spell)) { notify(t("local_start_order"),true);return; }
       battle=createBattle();cursor=0;
+      if(native) {
+        battle.log=orders.slice();
+        battle.load(0);
+      }
       installBattle();
     }
     phase=phase==="running"?"paused":"running";
@@ -494,7 +614,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
         button.append(img,document.createElement("span"));
         button.onclick=()=>{
           if(phase==="running" && mode==="live" && battle.activateUnit(u.id)) {
-            recorded.push({power:"unit",id:u.id,at:battle.tick});
+            recorded.push({power:"unit",id:u.id,card:u.type,at:battle.tick});
             if(battle.finished) finish();
             render();draw();
           }
@@ -505,15 +625,50 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
       const seconds=time(Math.max(0,u.readyAt-battle.tick));
       const status=!Number.isFinite(seconds)?t("local_used"):seconds?seconds+" s":mode==="planned"?t("local_auto"):"";
       button.disabled=!live || seconds>0;
-      button.lastElementChild.textContent=t("local_power_"+id)+" · #"+u.id+(status?" · "+status:"");
-      button.title=army()[u.type].name+" · #"+u.id;
+      const suffix=native || document.documentElement.dataset.troopNumbers!=="true"?"":" · #"+troopNumber(u.id);
+      button.lastElementChild.textContent=t("local_power_"+id)+suffix+(status?" · "+status:"");
+      button.title=army()[u.type].name+suffix;
     }
   }
+  function renderHistory(frame) {
+    if(mode!=="live") {show("live-history",false);return;}
+    const log=native?battle.log:recorded;
+    if(frame===battle && frame.tick>0) {
+      for(let n=lastScore.stars+1;n<=frame.stars;n++)
+        milestones.push({at:frame.tick,title:t("live_event_star",{value:n})});
+      for(const value of [25,50,75,100]) if(lastScore.percent<value && value<=frame.percent)
+        milestones.push({at:frame.tick,title:t("live_event_damage_milestone",{value})});
+      lastScore={stars:frame.stars,percent:frame.percent};
+    }
+    const latest=[...log,...milestones].reverse().filter(o=>o.at<=frame.tick).sort((a,b)=>b.at-a.at).slice(0,6);
+    const hero=log.find(o=>army()[o.type]?.hero)?.type;
+    const rows=latest.map(o=>{
+      const name=army()[o.type??o.card??hero]?.name;
+      const caption=o.title??(o.power?t("hero_ability_event",{troop:name}):name);
+      const status=o.title?"":battle.denied?.has(o)?"rejected":!native||battle.accepted.has(o)?"applied":"queued";
+      return [formatTime(Math.floor(o.at/20))+" · "+caption,status];
+    });
+    const key=JSON.stringify(rows);
+    if(key===historyKey) return;
+    historyKey=key;
+    show("live-history",rows.length);
+    $("live-events").replaceChildren(...rows.map(([caption,status])=>{
+      const row=document.createElement("li"),name=document.createElement("span"),detail=document.createElement("small");
+      name.textContent=caption;
+      detail.dataset.status=status;
+      if(status) detail.textContent=t("live_event_"+status);
+      row.append(name,detail);
+      return row;
+    }));
+  }
   function render() {
-    const remaining=time(3600-battle.tick), power=time(Math.max(0,battle.readyAt-battle.tick));
-    const powers=battle.units.filter(u=>u.active);
+    if(selected>=0) inspectionHealth(reviewFrame??battle);
+    const remaining=time(limit-battle.tick), power=time(Math.max(0,battle.readyAt-battle.tick));
+    let powers=battle.units.filter(u=>u.active);
+    if(native) powers=powers.filter(u=>!powers.some(v=>v.type===u.type &&
+      (v.readyAt<u.readyAt || v.readyAt===u.readyAt && v.id<u.id)));
     const count=battle.showDeployment?battle.zone.count:null;
-    const key=[phase,mode,remaining,cursor,power,battle.heroCharge,battle.percent,battle.stars,troop,battle.hero?.hp>0,count,
+    const key=[phase,mode,recorded.length,document.documentElement.dataset.troopNumbers,remaining,cursor,power,battle.heroCharge,battle.percent,battle.stars,troop,battle.hero?.hp>0,count,
       ...powers.map(u=>u.id+"-"+time(Math.max(0,u.readyAt-battle.tick))+"-"+u.alt),...Object.values(battle.reserve)].join(",");
     if(key===previousState) return;
     previousState=key;
@@ -523,9 +678,10 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     const done=phase==="finished", planned=mode==="planned";
     pressed($("local-planned"),planned); pressed($("local-live"),!planned);
     selectedArmy.disabled=!inactive() || !!(builder && base);
+    for(const pick of $("trial-reinforcements").querySelectorAll("select")) pick.disabled=!inactive() || !!orders.length;
     $("local-live").disabled=$("local-planned").disabled=done;
     score(reviewFrame??battle);
-    const status=done?t(battle.won?(builder?"ve_victory":"ve_district_done"):"ve_end"):
+    const status=battle.failed?t("native_failure"):done?resultText():
       phase==="paused"?t("live_paused"):planned&&!inactive()?t("local_queued",{count:orders.length-cursor}):
       !troop?t("local_spent"):"";
     $("trial-status").textContent=status;
@@ -546,7 +702,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
       $("local-ability").textContent=t(planned?"local_auto":hero.flying?"local_power_air":"local_power_ground")+" · "+
         (power?power+" s":t("local_charge",{n:battle.heroCharge}));
     }
-    const next=builder&&battle.won&&!index?"ve_next_stage":!builder&&!battle.won?"ve_wave":
+    const next=builder&&battle.won&&!index&&names.length>1?"ve_next_stage":!builder&&!battle.won?"ve_wave":
       !builder&&index+1<names.length?"local_next_district":"ve_restart";
     const startText=done?t(next):playing()?t(phase==="running"?"live_pause":"live_resume"):
       t(planned?"run_inference":"local_launch");
@@ -574,6 +730,14 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   }
   function step() {
     if(phase!=="running") return;
+    if(native) {
+      if(mode==="planned") {
+        while(cursor<orders.length && orders[cursor].at<=battle.tick) battle.take(orders[cursor++]);
+      }
+      if(!(mode==="planned"?battle.stepPlanned():battle.step())) return false;
+      if(battle.finished) finish();
+      return true;
+    }
     if(mode==="planned") {
       while(cursor<orders.length && orders[cursor].at<=battle.tick) {
         const order=orders[cursor++];
@@ -584,6 +748,7 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     if(battle.finished || mode==="planned" && cursor===orders.length && !battle.units.length && !battle.pending.length) finish();
   }
   reset();
+  document.addEventListener("playground-labels",render);
   const timer=setInterval(()=>{
     if(watching && reviewFrame) {
       fraction+=speed;
@@ -603,23 +768,29 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
     }
     if(mode==="planned" && $("local-instant").checked) {
       const until=performance.now()+12;
-      do { step(); } while(phase==="running" && performance.now()<until);
+      do { if(step()===false) break; } while(phase==="running" && performance.now()<until);
     } else {
       fraction+=speed;
-      while(fraction>=1 && phase==="running") { step(); fraction--; }
+      while(fraction>=1 && phase==="running") {
+        if(step()===false) { fraction=0; break; }
+        fraction--;
+      }
     }
     render();draw();
   },50);
   return {
     tap,
+    resetAllowed,
     get selected(){return selected;},
     close(){
+      battle?.dispose?.();
       clearInterval(timer);
+      document.removeEventListener("playground-labels",render);
       legend.remove();
       $("orders").hidden=true;
       $("deployment-info").setAttribute("aria-expanded","false");
       compact.removeEventListener("change",arrange);
-      document.removeEventListener("keydown",escape);
+      document.removeEventListener("keydown",drawerKey);
       $("workspace").classList.remove("testing");
       for(const id of ["trial-hud","trial-toolbar","trial-quick","village-panel","trial","toggle-village","toggle-inference","trial-backdrop"]) show(id,false);
     }

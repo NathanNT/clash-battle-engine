@@ -124,6 +124,46 @@ export function drawByDepth(ground, scenery, drawGround, drawScenery) {
   before.get(undefined)?.forEach(drawGround);
 }
 
+// Native characters have a battle-local serial starting at 501000000.
+// Preview units are already numbered from one. Neither depends on draw order.
+export function troopNumber(id) {
+  return id >= 501000000 && id < 502000000 ? id - 501000000 + 1 : id;
+}
+
+export function troopLabel(ctx, actor, x, top, unit, font, health, numbers) {
+  const { id, team, hero, level, hp, max } = actor;
+  const bar = health && max > 0 && hp >= 0;
+  const enemy = team === 1;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (numbers && Number.isInteger(id)) {
+    const text = "#" + troopNumber(id);
+    const y = top - (bar ? 9 : 3) * unit;
+    ctx.font = "700 " + 11 * unit + "px " + font;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3 * unit;
+    ctx.strokeStyle = "#19191c";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = enemy ? "#ffa498" : "#fff3b3";
+    ctx.fillText(text, x, y);
+  }
+  if (!bar) return;
+  const width = (hero ? 28 : 20) * unit;
+  const fraction = Math.min(1, hp / max);
+  const left = x - width / 2;
+  ctx.fillStyle = "#19191c";
+  ctx.fillRect(left - unit, top - unit, width + 2 * unit, 5 * unit);
+  ctx.fillStyle = enemy ? "#fa6962" : fraction < .3 ? "#ffb254" : "#93e962";
+  ctx.fillRect(left, top, width * fraction, 3 * unit);
+  if (hero && level > 0) {
+    ctx.fillStyle = "#19191c";
+    ctx.fillRect(left - 20 * unit, top - 4 * unit, 20 * unit, 11 * unit);
+    ctx.fillStyle = enemy ? "#ffa498" : "#ffe290";
+    ctx.font = "700 " + 9 * unit + "px " + font;
+    ctx.fillText(String(level), left - 10 * unit, top + 2 * unit);
+  }
+}
+
 export function actorLayer(tracks, style, settings) {
   const { ctx, scale, plan, project, tick, zones, catalogue, sprite, paint, font } = settings;
   const unit = 1 / scale;
@@ -230,12 +270,14 @@ export function actorLayer(tracks, style, settings) {
     }
   }
 
-  function label({ hero, team, point, base, size, height: bodyHeight, labelY, hp, max, level, power }) {
+  function label(actor) {
+    const { point, base, size, height: bodyHeight, labelY, power } = actor;
+    const numbers = settings.numbers && style.positions;
     const top = style.positions ? (labelY ?? base - (bodyHeight ?? size)) - 5 * unit : point.y - 6 * unit;
     if (power && style.positions && power.icons?.length) {
       ctx.save();
       ctx.globalAlpha *= Math.min(1, (1 - power.progress) * 4);
-      const y = top - unit * (16 + 8 * power.progress);
+      const y = top - unit * (16 + (numbers ? 11 : 0) + 8 * power.progress);
       power.icons.forEach((url, i) => {
         const icon = sprite(url);
         if (!icon) return;
@@ -252,24 +294,7 @@ export function actorLayer(tracks, style, settings) {
       });
       ctx.restore();
     }
-    if (!style.health || !(max > 0 && hp >= 0)) return;
-    const width = hero ? 28 * unit : Math.min(size, 20 * unit);
-    const height = 3 * unit;
-    const fraction = Math.min(1, hp / max);
-    const left = point.x - width / 2;
-    ctx.fillStyle = "#19191c";
-    ctx.fillRect(left - unit, top - unit, width + 2 * unit, height + 2 * unit);
-    ctx.fillStyle = team === 1 ? "#fa6962" : fraction < .3 ? "#ffb254" : "#93e962";
-    ctx.fillRect(left, top, width * fraction, height);
-    if (hero && level > 0) {
-      ctx.fillStyle = "#19191c";
-      ctx.fillRect(left - 20 * unit, top - 4 * unit, 20 * unit, 11 * unit);
-      ctx.fillStyle = team === 1 ? "#ffa498" : "#ffe290";
-      ctx.font = "700 " + 9 * unit + "px " + font;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(level), left - 10 * unit, top + 2 * unit);
-    }
+    troopLabel(ctx, actor, point.x, top, unit, font, style.health, numbers);
   }
 
   return {
@@ -283,7 +308,7 @@ export function actorLayer(tracks, style, settings) {
       }
     },
     labels() {
-      if (!style.health && !settings.clips) return;
+      if (!style.health && !settings.clips && !settings.numbers) return;
       ctx.save();
       for (const actor of ground) label(actor);
       for (const actor of air) label(actor);

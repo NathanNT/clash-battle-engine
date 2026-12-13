@@ -38,6 +38,23 @@ typedef struct {
     ClashActor *actors;
 } ClashActorFrame;
 
+/* Optional observations parallel to the actor rows, owned and released by
+ * the corresponding ClashActorFrame. Unknown values are -1. Target can
+ * be friendly (healing/repair), and does not imply a hit. */
+typedef struct {
+    int32_t team;      /* 0 attacking, 1 defending */
+    int32_t level;     /* one-based */
+    int32_t target_id;
+    int32_t flags;     /* bit 0: airborne */
+} ClashActorVisual;
+
+/* Optional per-thread observer for rows filtered during a visual sample.
+ * Register only around a synchronous call and clear it before returning.
+ * A missing row on its own does not indicate zero health. */
+enum { CLASH_ZERO_HEALTH = 1, CLASH_RECALLED = 2 };
+typedef void (*ClashExitObserver)(int32_t tick, int32_t id, int32_t reason);
+void clash_watch_actor_exits(ClashExitObserver observer);
+
 typedef struct {
     int32_t source_id;
     int32_t target_id;
@@ -133,6 +150,7 @@ typedef struct {
 } ClashDeployment;
 
 enum { CLASH_LIVE_MAX_COMMANDS = 400, CLASH_LIVE_MAX_BYTES = 128 * 1024 };
+enum { CLASH_MAX_FRAMES = 512, CLASH_VISUAL_SAMPLES = 1536 };
 
 typedef struct {
     int32_t count;
@@ -170,6 +188,12 @@ int clash_run_capture(const char *document, int32_t length, ClashFrame *frames, 
 int clash_run_observed(const char *document, int32_t length, ClashFrame *frames, int32_t count,
                        ClashActorFrame *actors, int32_t actor_count, int include_health, ClashResult *result,
                        ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses);
+/* visuals is NULL or a caller-owned table of actor_count output pointers.
+ * Beyond CLASH_MAX_FRAMES, visuals must be enabled and building ticks
+ * either omitted or identical. The extended limit is CLASH_VISUAL_SAMPLES. */
+int clash_run_visual(const char *document, int32_t length, ClashFrame *frames, int32_t count,
+                     ClashActorFrame *actors, int32_t actor_count, int include_health, ClashResult *result,
+                     ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses, ClashActorVisual **visuals);
 int clash_load(const char *document, int32_t length, ClashSession **session);
 int clash_reset(ClashSession *session);
 int clash_state(ClashSession *session, ClashFrame *frame, ClashResult *result);
@@ -189,6 +213,11 @@ int clash_live_capture(ClashSession *session, int32_t target_tick, const char *c
 int clash_live_observed(ClashSession *session, int32_t target_tick, const char *commands, int32_t length,
                         ClashFrame *frame, ClashActorFrame *actors, int include_actor_health, ClashResult *result,
                         ClashCommandReceipts *receipts, ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses);
+/* visuals supplies one output pointer, or NULL to omit. */
+int clash_live_visual(ClashSession *session, int32_t target_tick, const char *commands, int32_t length,
+                      ClashFrame *frame, ClashActorFrame *actors, int include_actor_health, ClashResult *result,
+                      ClashCommandReceipts *receipts, ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses,
+                      ClashActorVisual **visuals);
 int32_t clash_recalled_groups(ClashSession *session, ClashRecallGroup *groups, int32_t capacity);
 void clash_release_frames(ClashFrame *frames, int32_t count);
 void clash_release_actor_frames(ClashActorFrame *frames, int32_t count);

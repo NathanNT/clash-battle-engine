@@ -2,7 +2,7 @@
 
 [EN](README.md) · [FR](README.fr.md)
 
-Inspect layouts, design villages and test attacks in your browser. The full application supports Home Village, Builder Base (WIP) and Clan Capital (WIP).
+Inspect layouts, design villages and test attacks in your browser. The full application supports Home Village, Builder Base and Clan Capital.
 
 ## Explore the villages
 
@@ -80,7 +80,11 @@ The launcher can also reuse an existing Bionic installation or the previous `roo
 3. Choose **Save** to keep the layout in this browser under **Play → My villages**. Use **Export JSON** to take it to another device.
 4. In **Army editor**, select the same village type and build your army. Return to the layout and choose **Test**.
 
-Home Village battles use the native engine. Builder Base and Clan Capital are **works in progress (WIP)**. Their browser simulations simplify targeting, terrain, abilities and damage, so scores are estimates. With the database prepared, run `python3 tools/village-viewer/serve.py` to use the editors and browser trials without starting the native worker.
+Click the layout name to browse 15 Home Villages, 15 Builder Bases (BH3–10) and 30 Capital Peak layouts (three per level, 1–10). Use the separate stage or district controls to move within a layout. **My villages** only lists your own saves.
+
+The updated 19.32.4 bridge runs all three modes with `libg.so`. Follow the [engine quickstart](../clash-replay/README.md#first-combat) to upgrade an existing installation. Starting `python3 tools/village-viewer/serve.py` with a prepared database and no worker provides a simplified browser preview of the two experimental modes.
+
+The share-link resolver cannot yet recover the full state of a district or a Builder Base. The [45 layouts](web/public-plans.json) were reconstructed from public images and include their source URLs. Check levels, traps, orientations and previous damage before comparing a simulation with a real attack.
 
 ### Builder Base
 
@@ -145,6 +149,9 @@ the language of messages and catalog labels.
 | --- | --- |
 | `GET /api/layouts` | Read the indexed layouts. |
 | `GET /api/village-catalogue` | Read the editor palettes and district terrain. |
+| `GET /api/layout-preview?layout=…` | Read thumbnail placements for a Home Village in the active catalog. |
+| `GET /api/trial-engine` | Check for native support (`libg`), browser preview or an outdated worker. |
+| `POST /api/trial` | Simulate a Builder Base or Clan Capital attack with a compatible native worker. |
 | `GET /api/landscapes` | List optional local scenery and interface artwork. |
 | `POST /api/scene` | Generate a scene and get its `layoutRevision`. |
 | `GET /api/army-catalogue` | List army entities, levels and compatibility data. |

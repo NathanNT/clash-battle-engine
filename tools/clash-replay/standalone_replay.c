@@ -1,15 +1,18 @@
+#ifndef CLASH_WINDOWS
 #include <dlfcn.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-#if !defined(__x86_64__) || !defined(__ANDROID__)
+#if !defined(__x86_64__) || (!defined(__ANDROID__) && !defined(CLASH_WINDOWS))
 #error This replay binding targets Android x86-64.
 #endif
 
 // Use the same document, command and simulation code as the in-client adapter.
 #define COC_CLIENT_BUILD 190032005
+#define CLASH_DISTRICT_REPLAY 1
 #include "replay_document.c"
 
 static const unsigned char *engine;
@@ -43,7 +46,7 @@ static const char *native_chars(const struct NativeString *string) {
 static void *read_field(const GameObject *object, const GameString *key, int32_t flag, size_t offset) {
     struct NativeString name;
     memcpy(&name, key, sizeof(name));
-    void *(*lookup)(const GameObject *, const char *, size_t, int32_t) = (void *)(engine + offset);
+    void *(COC_ABI *lookup)(const GameObject *, const char *, size_t, int32_t) = (void *)(engine + offset);
     return lookup(object, native_chars(&name), (size_t)name.length, flag);
 }
 
@@ -64,11 +67,15 @@ static void *read_boolean(const GameObject *object, const GameString *key, int32
 }
 
 static void load_avatar_json(void *avatar, const GameObject *node) {
-    void (*read_json)(void *, const GameObject *) = vtable(avatar)[0xd8 / sizeof(void *)];
+    void (COC_ABI *read_json)(void *, const GameObject *) = vtable(avatar)[0xd8 / sizeof(void *)];
     read_json(avatar, node);
 }
 
 static int32_t read_clock(int32_t clock_id, GameTime *output) {
+#ifdef CLASH_WINDOWS
+    *output = (GameTime){0};
+    clock_id = CLOCK_MONOTONIC;
+#endif
     struct timespec timestamp;
     int status = clock_gettime(clock_id, &timestamp);
     if (status == 0) {
@@ -100,17 +107,17 @@ static char *read_local_file(const char *path, int32_t *length) {
 }
 
 static int initialize_tables(const char *asset_root) {
-    void *(*allocate)(size_t) = (void *)(engine + 0x1920b20);
-    void (*construct_root)(void *) = (void *)(engine + 0xfefd70);
-    void (*publish_root)(void *) = (void *)(engine + 0x1284d80);
-    struct TableDescriptors *(*describe_tables)(void) = (void *)(engine + 0xfc7580);
-    void (*parse_csv)(void *, const char *, int32_t, const struct NativeString *) = (void *)(engine + 0x1282100);
-    void (*register_table)(void *, int32_t) = (void *)(engine + 0xf957e0);
-    const void *(*lookup_table)(int32_t) = (void *)(engine + 0xf95850);
-    const void *(*upgrade_task_groups)(void) = (void *)(engine + 0xf96290);
-    void (*link_table)(int32_t, int32_t) = (void *)(engine + 0xf95a30);
-    void (*finalize_table)(int32_t, int32_t) = (void *)(engine + 0xf95a50);
-    void (*finish_registry)(int32_t) = (void *)(engine + 0xf95a70);
+    void *(COC_ABI *allocate)(size_t) = (void *)(engine + 0x1920b20);
+    void (COC_ABI *construct_root)(void *) = (void *)(engine + 0xfefd70);
+    void (COC_ABI *publish_root)(void *) = (void *)(engine + 0x1284d80);
+    struct TableDescriptors *(COC_ABI *describe_tables)(void) = (void *)(engine + 0xfc7580);
+    void (COC_ABI *parse_csv)(void *, const char *, int32_t, const struct NativeString *) = (void *)(engine + 0x1282100);
+    void (COC_ABI *register_table)(void *, int32_t) = (void *)(engine + 0xf957e0);
+    const void *(COC_ABI *lookup_table)(int32_t) = (void *)(engine + 0xf95850);
+    const void *(COC_ABI *upgrade_task_groups)(void) = (void *)(engine + 0xf96290);
+    void (COC_ABI *link_table)(int32_t, int32_t) = (void *)(engine + 0xf95a30);
+    void (COC_ABI *finalize_table)(int32_t, int32_t) = (void *)(engine + 0xf95a50);
+    void (COC_ABI *finish_registry)(int32_t) = (void *)(engine + 0xf95a70);
 
     void *root = allocate(0x10);
     construct_root(root);
@@ -200,6 +207,8 @@ static GameReplayApi replay_api(void) {
         .load_avatar = load_avatar_json,
         .create_command = (void *)(engine + 0xf08f90),
         .resolve_data_row = (void *)(engine + 0xf95910),
+        .construct_district_packet = (void *)(engine + 0x1113860),
+        .init_district = (void *)(engine + 0x1109850),
         .get_boolean = read_boolean,
         .set_direct_attack = (void *)(engine + 0x10de250),
         .construct_context = (void *)(engine + 0x115b920),
@@ -212,13 +221,41 @@ static GameReplayApi replay_api(void) {
     return api;
 }
 
+// The battle seed setter at 0x128cf40 latches time(NULL) on its first call and
+// stores seed + 1 instead of seed when that call comes 16 s or more after a
+// static initializer recorded time(NULL) at library load. A worker idle for 16 s
+// before its first battle would replay every later battle with shifted seeds.
+enum { SEED_CLOCK_LOADED = 0x1ab8700, SEED_CLOCK_LATCH = 0x1ab8708 };
+
 static int matches_engine(void) {
     return memcmp(engine + 0x1432580, "\xb8\xff\xff\xff\xff\x48\x89\x07\x48\xc7\x47\x08", 12) == 0
         && memcmp(engine + 0x128c440, "\x48\x85\xff\x74\x62\x83\x7f\x04\x00\x74\x5c\x41", 12) == 0
-        && memcmp(engine + 0x12899f1, "\x83\xf8\x02\x74\x02\x31\xdb", 7) == 0;
+        && memcmp(engine + 0x12899f1, "\x83\xf8\x02\x74\x02\x31\xdb", 7) == 0
+        // mov rax, [latch]; test; jne; call time; mov [latch], rax; sub rax, [loaded]; cmp rax, 16; sbb ebx, -1
+        && memcmp(engine + 0x128cf4f, "\x48\x8b\x05\xb2\xb7\x82\x00\x48\x85\xc0\x75\x0e\x31\xff\xe8\xee\x3b\x69\x00"
+                                      "\x48\x89\x05\x9f\xb7\x82\x00\x48\x2b\x05\x90\xb7\x82\x00\x48\x83\xf8\x10"
+                                      "\x83\xdb\xff", 40) == 0;
+}
+
+static int pin_seed_clock(void) {
+    const int64_t *loaded = (const int64_t *)(engine + SEED_CLOCK_LOADED);
+    int64_t *latch = (int64_t *)(engine + SEED_CLOCK_LATCH);
+    if (*loaded <= 0) {
+        return 0;
+    }
+    // Latch as if the first seed came at load time: every worker keeps the unshifted seed.
+    *latch = *loaded;
+    return 1;
 }
 
 static void *load_engine(const char *path) {
+#ifdef CLASH_WINDOWS
+    extern unsigned char combat_image[];
+    extern int windows_combat_init(void);
+    engine = combat_image;
+    if (strcmp(path, "19.32.4") || !matches_engine() || !windows_combat_init()) return NULL;
+    return combat_image;
+#else
     void *library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!library) {
         fprintf(stderr, "dlopen failed: %s\n", dlerror());
@@ -235,10 +272,13 @@ static void *load_engine(const char *path) {
     fprintf(stderr, "Unexpected x86-64 replay library for %s.\n", path);
     dlclose(library);
     return NULL;
+#endif
 }
 
 enum { SIM_NOT_READY = 20, SIM_INVALID_STEP, SIM_INVALID_DEPLOYMENT, SIM_BUSY, SIM_OUT_OF_MEMORY };
 enum { PLACE_HERO = 0x1e33, CAST_SPELL = 0x1d47, HERO_ABILITY = 0x1b94, SIEGE_RELEASE = 0x1eaf };
+// The Clan Castle card: one command places the castle at (x, y) and its troops walk out (data 16000000).
+enum { CASTLE_PORTAL = 0x1ea0, CASTLE_PORTAL_DATA = 16000000 };
 
 struct ClashSession {
     GameObject *scenario;
@@ -250,14 +290,21 @@ static GameReplayApi runtime;
 static int initialized;
 static ClashSession *active_session;
 
+#ifdef CLASH_FAST_TICKS
+#include "fast_ticks.h"
+#endif
+
 int clash_initialize(const char *library, const char *assets) {
     if (initialized) {
         return SIM_BUSY;
     }
     initialized = -1;
-    if (!load_engine(library) || initialize_tables(assets) != EXIT_SUCCESS) {
+    if (!load_engine(library) || !pin_seed_clock() || initialize_tables(assets) != EXIT_SUCCESS) {
         return SIM_NOT_READY;
     }
+#if defined(CLASH_FAST_TICKS) && !defined(CLASH_WINDOWS)
+    if (!install_fast_ticks()) return SIM_NOT_READY;
+#endif
     runtime = replay_api();
     initialized = 1;
     return REPLAY_DOCUMENT_OK;
@@ -292,17 +339,30 @@ int clash_run_capture(const char *document, int32_t length, ClashFrame *frames, 
 int clash_run_observed(const char *document, int32_t length, ClashFrame *frames, int32_t count,
                        ClashActorFrame *actors, int32_t actor_count, int include_health, ClashResult *result,
                        ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses) {
+    return clash_run_visual(document, length, frames, count, actors, actor_count, include_health,
+                            result, projectiles, defenses, NULL);
+}
+
+int clash_run_visual(const char *document, int32_t length, ClashFrame *frames, int32_t count,
+                     ClashActorFrame *actors, int32_t actor_count, int include_health, ClashResult *result,
+                     ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses, ClashActorVisual **visuals) {
     if (initialized != 1 || active_session || !result) {
         return SIM_NOT_READY;
     }
-    if (count < 0 || count > 512 || (count > 0 && !frames) ||
-        actor_count < 0 || actor_count > 512 || (actor_count > 0 && !actors)) {
+    if (count < 0 || count > CLASH_VISUAL_SAMPLES || (count > 0 && !frames) ||
+        actor_count < 0 || actor_count > CLASH_VISUAL_SAMPLES || (actor_count > 0 && !actors)) {
         return REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+    }
+    if (count > CLASH_MAX_FRAMES || actor_count > CLASH_MAX_FRAMES) {
+        if (!visuals || (count && count != actor_count)) return REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+        for (int32_t i = 0; i < count; i++) {
+            if (frames[i].tick != actors[i].tick) return REPLAY_DOCUMENT_INVALID_SNAPSHOT_TICK;
+        }
     }
     ReplayResult native = {0};
     ReplayCapture capture = {.buildings = frames, .building_count = count, .actors = actors,
                              .actor_count = actor_count, .actor_health = include_health, .projectiles = projectiles,
-                             .defenses = defenses};
+                             .defenses = defenses, .actor_visuals = visuals};
     int status = run_replay_capture(&runtime, document, length, &native, capture);
     copy_result(&native, result, 0);
     return status;
@@ -399,7 +459,7 @@ int clash_load(const char *document, int32_t length, ClashSession **out) {
 }
 
 static int observe_session(ClashSession *session, ClashFrame *frame, ClashActorFrame *actors,
-                           int include_actor_health, ClashResult *result) {
+                           int include_actor_health, ClashResult *result, ClashActorVisual **visuals) {
     if (!session || active_session != session || !session->context.world || !result) {
         return SIM_NOT_READY;
     }
@@ -414,20 +474,20 @@ static int observe_session(ClashSession *session, ClashFrame *frame, ClashActorF
     }
     if (actors) {
         *actors = (ClashActorFrame){.tick = result->tick, .count = -1};
-        snapshot_actors(&runtime, session->context.world, actors, include_actor_health, 1);
+        snapshot_actors(&runtime, session->context.world, actors, include_actor_health, 1, visuals);
     }
     return (frame && frame->count < 0) || (actors && actors->count < 0)
         ? REPLAY_DOCUMENT_STEP_FAILED : REPLAY_DOCUMENT_OK;
 }
 
 int clash_state(ClashSession *session, ClashFrame *frame, ClashResult *result) {
-    return frame ? observe_session(session, frame, NULL, 0, result) : SIM_NOT_READY;
+    return frame ? observe_session(session, frame, NULL, 0, result, NULL) : SIM_NOT_READY;
 }
 
 static int enqueue_command(ClashSession *session, void **command) {
     void *queue = read_pointer(session->context.storage, 0x20);
     int32_t size = read_integer(queue, 0xc);
-    void (*enqueue)(void *, void **) = (void *)(engine + 0xf0c9f0);
+    void (COC_ABI *enqueue)(void *, void **) = (void *)(engine + 0xf0c9f0);
     enqueue(queue, command);
     if (read_integer(queue, 0xc) != size + 1) {
         return SIM_INVALID_DEPLOYMENT;
@@ -453,7 +513,7 @@ static int queue_deployment(ClashSession *session, const ClashDeployment *action
     if (!entry) {
         return SIM_INVALID_DEPLOYMENT;
     }
-    void (*read_command)(void **, GameObject *) = (void *)(engine + 0xf0d470);
+    void (COC_ABI *read_command)(void **, GameObject *) = (void *)(engine + 0xf0d470);
     void *command = NULL;
     read_command(&command, entry);
     delete_object(entry);
@@ -516,12 +576,8 @@ static int32_t live_field(const GameObject *object, const char *name) {
 
 static const CommandVector *recall_group_slots(ClashSession *session, int donated) {
     void *world = session->context.world;
-    int32_t side = read_integer(world, 0x490);
-    if (side < 0 || side > 1) {
-        return NULL;
-    }
-    void *manager = read_pointer(world, 0x68 + 8 * (size_t)side);
-    const CommandVector *(*get_slots)(void *, int) = (void *)(engine + 0x1039fc0);
+    void *manager = active_objects(world);
+    const CommandVector *(COC_ABI *get_slots)(void *, int) = (void *)(engine + 0x1039fc0);
     return manager ? get_slots(manager, donated) : NULL;
 }
 
@@ -560,7 +616,7 @@ int32_t clash_recalled_groups(ClashSession *session, ClashRecallGroup *groups, i
 }
 
 static int valid_live_command(GameObject *entry, int32_t current_tick) {
-    if (!entry || ((int32_t (*)(void *))vtable(entry)[2])(entry) != 2) {
+    if (!entry || ((int32_t (COC_ABI *)(void *))vtable(entry)[2])(entry) != 2) {
         return 0;
     }
     int32_t type = live_field(entry, "ct");
@@ -577,6 +633,7 @@ static int valid_live_command(GameObject *entry, int32_t current_tick) {
         case PLACE_ATTACKER: case SIEGE_RELEASE: group = 4; break;
         case CAST_SPELL: group = 26; break;
         case PLACE_HERO: case HERO_ABILITY: group = 28; break;
+        case CASTLE_PORTAL: group = 16; break;
         default: return 0;
     }
     GameObject *base = type == SIEGE_RELEASE ? payload : get_object(&runtime.json, payload, "base");
@@ -755,7 +812,7 @@ static int advance_with_receipt(ClashSession *session, int32_t tick, const LiveC
     }
     ClashActorFrame before_actors = {.count = -1};
     if (read_actors) {
-        snapshot_actors(&runtime, session->context.world, &before_actors, siege_release, 0);
+        snapshot_actors(&runtime, session->context.world, &before_actors, siege_release, 0, NULL);
     }
     int status = advance_session(session, tick, tick + 1, 1, projectiles);
     if (status == REPLAY_DOCUMENT_OK) {
@@ -774,7 +831,7 @@ static int advance_with_receipt(ClashSession *session, int32_t tick, const LiveC
             }
         } else if (read_actors) {
             ClashActorFrame after_actors = {.count = -1};
-            snapshot_actors(&runtime, session->context.world, &after_actors, siege_release, 0);
+            snapshot_actors(&runtime, session->context.world, &after_actors, siege_release, 0, NULL);
             *applied = siege_release ? siege_opened(command, &before_actors, &after_actors)
                                      : hero_spawned(command, &before_actors, &after_actors);
             clash_release_actor_frames(&after_actors, 1);
@@ -801,6 +858,14 @@ int clash_live_capture(ClashSession *session, int32_t target_tick, const char *c
 int clash_live_observed(ClashSession *session, int32_t target_tick, const char *commands, int32_t length,
                         ClashFrame *frame, ClashActorFrame *actors, int include_actor_health, ClashResult *result,
                         ClashCommandReceipts *receipts, ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses) {
+    return clash_live_visual(session, target_tick, commands, length, frame, actors, include_actor_health, result,
+                             receipts, projectiles, defenses, NULL);
+}
+
+int clash_live_visual(ClashSession *session, int32_t target_tick, const char *commands, int32_t length,
+                      ClashFrame *frame, ClashActorFrame *actors, int include_actor_health, ClashResult *result,
+                      ClashCommandReceipts *receipts, ClashProjectileCapture *projectiles, ClashDefenseCapture *defenses,
+                      ClashActorVisual **visuals) {
     if (!session || active_session != session || !session->context.world || !result) {
         return SIM_NOT_READY;
     }
@@ -835,7 +900,7 @@ int clash_live_observed(ClashSession *session, int32_t target_tick, const char *
         capture_defenses(&runtime, context->world, defenses, read_integer(context->world, 0x60));
     }
     return status == REPLAY_DOCUMENT_OK
-        ? observe_session(session, frame, actors, include_actor_health, result) : status;
+        ? observe_session(session, frame, actors, include_actor_health, result, visuals) : status;
 }
 
 void clash_release_frames(ClashFrame *frames, int32_t count) {

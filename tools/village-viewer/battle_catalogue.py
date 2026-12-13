@@ -127,6 +127,36 @@ def _projectile(row):
     return out
 
 
+def trial_projectiles(kind, decoded=DECODED):
+    """Use each village's own projectile registry, including disabled rows."""
+    capital = kind == "capital"
+    prefix = "capital_" if capital else ""
+    base = 78_000_000 if capital else 6_000_000
+    names, hints = {}, {}
+    for i, group in enumerate(_groups(decoded, prefix + "projectiles")):
+        name = group[0]["Name"]
+        names[name] = base + i
+        hint = hints[base + i] = _projectile(group[0])
+        if hint["family"] == "unknown":
+            for word, style in (("Blast Bow", "bolt"), ("Rocket", "missile"), ("Air Bomb", "mortar"),
+                                ("Reflector", "magic"), ("Capital Hall", "mortar"), ("LogTrap", "log")):
+                if word in name:
+                    hint["family"] = style
+                    break
+    for group in _groups(decoded, prefix + "buildings"):
+        name = group[0]["Name"]
+        if not capital and not name.startswith("BB "):
+            continue
+        for row in group:
+            for key in ("Projectile", "AltProjectile"):
+                for shot in (row.get(key) or "").split(";"):
+                    if shot in names:
+                        owners = hints[names[shot]].setdefault("buildings", [])
+                        if name.removeprefix("BB ") not in owners:
+                            owners.append(name.removeprefix("BB "))
+    return hints
+
+
 def _spell(row):
     out = {}
     immune = [key for source, key in IMMUNITIES.items() if row.get(source) == "TRUE"]

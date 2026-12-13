@@ -1,6 +1,6 @@
-import {locale,t} from "./i18n.js";
-import {SIZE, SAVE_PREFIX as savePrefix, readProject} from "./village-model.js";
-import {preview, paintBoard} from "./village-art.js";
+import {api,locale,t} from "./i18n.js";
+import {boardSize, SAVE_PREFIX as savePrefix, readProject} from "./village-model.js";
+import {preview, paintBoard, visibleSize} from "./village-art.js";
 import {districtTerrain} from "./village-terrain.js";
 
 const $=id=>document.getElementById(id);
@@ -38,37 +38,46 @@ const visiblePreviews=new IntersectionObserver(entries=>{
     previews.get(entry.target)?.();
   }
 });
-function previewSave(art,project,boardIndex,catalogue) {
+function previewSave(art,project,boardIndex,catalogue,visible=false) {
   const {kind,boards}=project;
   const active=Number.isInteger(boardIndex) && boards[boardIndex] ? boardIndex : 0;
-  const items=boards[active].items, palette=catalogue.modes[kind], size=SIZE[kind];
+  const items=boards[active].items, palette=catalogue.modes[kind], size=boardSize(project);
   if(items.length===1 && !boards[active].terrain) {
     preview(art,palette[items[0].key],items[0].level);
     return;
   }
-  art.width=240;
-  art.height=196;
+  art.width=480;
+  art.height=392;
   let pending=false;
   function redraw() {
     if(pending) return;
     pending=true;
     requestAnimationFrame(()=>{
       pending=false;
-      if(!art.isConnected || !$("saves").open) return;
+      if(!art.isConnected || !art.closest("dialog[open]")) return;
       const c=art.getContext("2d");
       c.resetTransform();
       c.clearRect(0,0,art.width,art.height);
-      c.translate(120,98);
-      c.scale(115/size,115/size);
-      paintBoard(c,{size,kind,index:active,palette,items,terrain:boards[active].terrain ? districtTerrain(catalogue,boards[active].id) : null,top:false,grid:false,redraw});
+      c.translate(240,196);
+      const zoom=230/visibleSize(size,kind);
+      c.scale(zoom,zoom);
+      const {id,terrain,obstacles}=boards[active];
+      paintBoard(c,{size,kind,index:active,palette,items,
+        terrain:terrain ? districtTerrain(catalogue,id,obstacles) : null,top:false,grid:false,redraw});
     });
   }
-  previews.set(art,redraw);
-  visiblePreviews.observe(art);
+  if(visible) redraw();
+  else {
+    previews.set(art,redraw);
+    visiblePreviews.observe(art);
+  }
 }
 export function setupLibrary({openProject, onDelete, reportError, getCatalogue, newProject, importFile}) {
+  const list=$("saves-list");
+  let request=0;
   $("saves").onclose=()=>{
     if($("saves").open) return;
+    request++;
     visiblePreviews.disconnect();
     $("saves-list").replaceChildren();
   };
@@ -81,12 +90,13 @@ export function setupLibrary({openProject, onDelete, reportError, getCatalogue, 
   };
   $("find-saved").oninput=filterSaves;
   $("create-from-library").onclick=()=>{ $("saves").close(); newProject(); };
-  return async function library() {
+  async function library() {
+    const token=++request;
     let catalogue;
     try { catalogue=await getCatalogue(); }
     catch { reportError("error"); return; }
+    if(token!==request) return;
     visiblePreviews.disconnect();
-    const list=$("saves-list");
     list.replaceChildren();
     const entries=[];
     try {
@@ -137,5 +147,226 @@ export function setupLibrary({openProject, onDelete, reportError, getCatalogue, 
     if(!$("saves").open || $("find-saved").hidden) $("find-saved").value="";
     filterSaves();
     if(!$("saves").open) $("saves").showModal();
+  }
+  return library;
+}
+
+// Kept separate from saved projects. Browsing never writes to localStorage.
+let publicPlans;
+export async function plansFor(kind) {
+  if(!publicPlans) {
+    publicPlans=api("/public-plans.json").then(response=>{
+      if(!response.ok) throw Error("plans");
+      return response.json();
+    }).then(entries=>entries.map(({project,source,level,number})=>{
+      const hall=text(project.kind==="builder"?"builder_plan":"peak_plan",{level});
+      const name=hall+" · "+text("plan_number",{n:number});
+      return {id:level+"-"+number,level,source,project:{...project,name}};
+    })).catch(error=>{ publicPlans=null; throw error; });
+  }
+  return (await publicPlans).filter(entry=>entry.project.kind===kind).sort((a,b)=>b.level-a.level);
+}
+
+export function layoutStats({ rating, votes, viewsDisplay } = {}) {
+  const views = locale === "fr-FR" ? viewsDisplay?.replace(".", ",").replace(/K$/, " k") : viewsDisplay;
+  return {
+    rating: rating?.toLocaleString(locale, { maximumFractionDigits: 2 }),
+    votes: votes === undefined ? "" : t(votes === 1 ? "layout_one_vote" : "layout_votes", { count: votes.toLocaleString(locale) }),
+    views: views ? t("layout_views", { count: views }) : "",
+  };
+}
+
+function layoutSortValue({ source = {} }, field) {
+  if (field !== "views") return source[field] ?? -1;
+  const views = /^(\d+(?:\.\d+)?)\s*([KM])?$/i.exec(source.viewsDisplay?.trim() ?? "");
+  if (!views) return -1;
+  const unit = { K: 1_000, M: 1_000_000 }[views[2]?.toUpperCase()] ?? 1;
+  return Math.round(Number(views[1]) * unit);
+}
+
+// Keep the cards in exactly the same order as the previous / next controls.
+export function orderedHomePlans(entries,th,field) {
+  const collator=new Intl.Collator(locale,{numeric:true});
+  const plans=entries.filter(row=>row.th===th).sort((a,b)=>collator.compare(a.name,b.name));
+  const groups=new Map();
+  for(const plan of plans) {
+    if(!groups.has(plan.category)) groups.set(plan.category,[]);
+    groups.get(plan.category).push(plan);
+  }
+  return [...groups.values()].flatMap(group=>field
+    ? group.sort((a,b)=>layoutSortValue(b,field)-layoutSortValue(a,field)) : group);
+}
+
+// A single Home level can have hundreds of plans. Keep only the visible
+// canvases and cancel any pending placement reads when scrolling past them.
+function homeThumbnails(list,catalogue) {
+  const active=new Map();
+  const artCatalogue={modes:{home:{...catalogue.modes.home,...catalogue.previewOnly}}};
+  async function load(picture,id,signal) {
+    try {
+      const response=await api("/api/layout-preview?layout="+encodeURIComponent(id),{signal});
+      if(!response.ok) throw Error("layout-preview");
+      const items=await response.json();
+      if(signal.aborted) return;
+      const art=el("canvas");
+      picture.prepend(art);
+      previewSave(art,{kind:"home",boards:[{id:"home",items}]},0,artCatalogue,true);
+    } catch {
+      if(signal.aborted) return;
+      const error=el("span",text("preview_failure"));
+      error.className="preview-error";
+      picture.prepend(error);
+    }
+  }
+  const observer=new IntersectionObserver(changes=>{
+    for(const {target:picture,isIntersecting} of changes) {
+      if(isIntersecting && !active.has(picture)) {
+        const controller=new AbortController();
+        active.set(picture,controller);
+        load(picture,picture.parentElement.dataset.layout,controller.signal);
+      } else if(!isIntersecting && active.has(picture)) {
+        active.get(picture).abort();
+        active.delete(picture);
+        picture.querySelector("canvas,.preview-error")?.remove();
+      }
+    }
+  },{root:list,rootMargin:"100px 0px"});
+  return {
+    observe:picture=>observer.observe(picture),
+    disconnect() {
+      observer.disconnect();
+      for(const controller of active.values()) controller.abort();
+      active.clear();
+    },
+  };
+}
+
+export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,openPlan,resume}) {
+  const dialog=$("plan-catalogue"), list=$("catalogue-list"), levels=$("plan-level");
+  const search=$("find-plan");
+  const tabs=[...$("catalogue-kinds").querySelectorAll("[data-collection]")];
+  const lastLevel={};
+  let homeCache;
+  let thumbnails;
+  let request=0;
+  let current;
+  function clearList() {
+    visiblePreviews.disconnect();
+    thumbnails?.disconnect();
+    thumbnails=null;
+    list.replaceChildren();
+  }
+  async function homePlans() {
+    const rows=getHomePlans?.();
+    if(rows?.length) return rows;
+    if(homeCache) return homeCache;
+    const response=await api("/api/layouts");
+    if(!response.ok) throw Error("layouts");
+    homeCache=await response.json();
+    return homeCache;
+  }
+  function select(action) {
+    if(action()!==false) dialog.close();
+  }
+  function filterPlans() {
+    const terms=normalized(search.value.trim()).split(/\s+/);
+    let count=0;
+    for(const row of list.children) {
+      row.hidden=!!search.value && !terms.every(term=>row.dataset.search.includes(term));
+      if(!row.hidden) count++;
+    }
+    $("no-plans").hidden=!search.value || count>0;
+    $("plan-count").textContent=count===1?text("one_plan"):text("plan_count",{count});
+    list.scrollTop=0;
+  }
+  search.oninput=filterPlans;
+  function render(kind,entries,catalogue) {
+    const home=kind==="home";
+    clearList();
+    lastLevel[kind]=levels.value;
+    const sort=homeSort?.();
+    if(home) thumbnails=homeThumbnails(list,catalogue);
+    const plans=home ? orderedHomePlans(entries,Number(levels.value),sort)
+      : entries.filter(p=>!levels.value || p.level===Number(levels.value));
+    for(const entry of plans) {
+      const row=el("button"), picture=el("span");
+      picture.className="plan-art";
+      row.append(picture);
+      if(kind===current.kind && current.id===entry.id) row.setAttribute("aria-current","true");
+      if(home) {
+        row.className="home-plan";
+        row.dataset.layout=entry.id;
+        row.dataset.votes=entry.source?.votes??0;
+        row.dataset.search=normalized([entry.name,entry.category,entry.tags].filter(Boolean).join(" "));
+        const stats=layoutStats(entry.source);
+        const rating=stats.rating && "★ "+stats.rating;
+        const badge=[rating,sort && sort!=="rating" && stats[sort]].filter(Boolean).join(" · ");
+        if(badge) picture.append(el("small",badge));
+        row.title=[entry.name,entry.tags,rating,stats.votes,stats.views].filter(Boolean).join(" · ");
+        row.append(el("strong",entry.name),el("small",entry.tags||entry.category));
+        row.onclick=()=>select(()=>openHome(entry));
+        thumbnails.observe(picture);
+      } else {
+        const doc=readProject(entry.project,catalogue);
+        row.className="public-plan";
+        const art=el("canvas");
+        picture.append(art);
+        if(doc.boards.length===2) picture.append(el("small",text("plan_stage_count")));
+        row.append(el("strong",doc.name),el("small",new URL(entry.source).hostname));
+        row.onclick=()=>select(()=>openPlan(entry,entries));
+        previewSave(art,doc,0,catalogue);
+      }
+      list.append(row);
+    }
+    filterPlans();
+    list.querySelector('[aria-current="true"]:not([hidden])')?.scrollIntoView({block:"start"});
+  }
+  async function show(kind) {
+    const token=++request, home=kind==="home";
+    for(const tab of tabs) tab.setAttribute("aria-pressed",String(tab.dataset.collection===kind));
+    clearList();
+    list.dataset.kind=kind;
+    search.hidden=!home;
+    search.disabled=true;
+    search.value="";
+    $("no-plans").hidden=true;
+    $("catalogue-note").hidden=home;
+    $("catalogue-return").hidden=!resume || home || current.kind!==kind || !current.id;
+    levels.disabled=true;
+    levels.replaceChildren();
+    $("plan-count").textContent=text("plan_loading");
+    if(!dialog.open) dialog.showModal();
+    try {
+      const [entries,catalogue]=await Promise.all([home?homePlans():plansFor(kind),getCatalogue()]);
+      if(token!==request || !dialog.open) return;
+      const values=[...new Set(entries.map(p=>home?p.th:p.level))].sort((a,b)=>b-a);
+      if(!home) levels.add(new Option(text("all_levels"),""));
+      for(const level of values) levels.add(new Option(home?t("town_hall_short",{level}):level,level));
+      const selected=kind===current.kind && current.id && entries.find(p=>p.id===current.id);
+      const preferred=home ? selected?.th ?? Number(lastLevel.home??18) : lastLevel[kind];
+      if(values.includes(Number(preferred))) levels.value=String(preferred);
+      if(!home && selected && levels.value && Number(levels.value)!==selected.level) levels.value=String(selected.level);
+      levels.disabled=values.length<2;
+      search.disabled=false;
+      levels.onchange=()=>render(kind,entries,catalogue);
+      render(kind,entries,catalogue);
+    } catch {
+      if(token!==request || !dialog.open) return;
+      clearList();
+      $("plan-count").textContent=text("plan_failure");
+    }
+  }
+  for(const tab of tabs) tab.onclick=()=>show(tab.dataset.collection);
+  $("catalogue-close").onclick=()=>dialog.close();
+  $("catalogue-return").onclick=()=>select(resume);
+  dialog.onclose=()=>{
+    if(dialog.open) return;
+    request++;
+    levels.onchange=null;
+    clearList();
+  };
+  return (kind,id)=>{
+    current={kind,id};
+    return show(kind);
   };
 }

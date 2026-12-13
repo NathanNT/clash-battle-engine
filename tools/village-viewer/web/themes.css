@@ -48,7 +48,7 @@
   border-color:var(--rule);
 }
 :root[data-theme=dark] .editor .search:not(:focus-within) { background:var(--stage); }
-:root[data-theme=dark] :is(.testing #troops button,.composition-units .unit-card):not(:hover,[aria-pressed=true]) { background:var(--stage); }
+:root[data-theme=dark] .testing #troops button:not(:hover,[aria-pressed=true]) { background:var(--stage); }
 :root[data-theme=dark] #open-settings { box-shadow:var(--shadow); background:var(--raised); border-color:var(--edge); }
 
 /* Both lighter palettes share text and control contrast. The illustrated map
@@ -79,9 +79,9 @@
   & ::selection { color:white; background:var(--accent); }
   & :is(.controls,.trial-panel,#tools,.army-draft,.army-catalogue,.editor dialog,#saves,.village-source) { color:var(--ink); }
   & :is(h1,h2,h3,.workshop-wordmark) { color:var(--heading); }
-  & .inference-panel :is(.attack-army-heading label,.deployment-title h3) { color:var(--heading); }
+  & :is(.inference-panel,.trial-panel) :is(.attack-army-heading label,.deployment-title h3) { color:var(--heading); }
   & .workshop-accent { color:var(--accent); }
-  & :is(.mode-nav,.trial-modes,.inference-modes) { background:var(--control); border-color:var(--rule); }
+  & :is(.mode-nav,.trial-modes) { background:var(--control); border-color:var(--rule); }
   & :is(.mode-nav .mode-tab,.mode-nav .village-source :is(button,a),.side-tab):hover { color:var(--ink); background:var(--hover); }
   & :is(.layout-picker,.map-tools,.trial-status,#village-choices,.side-tab) {
     background:var(--panel); color:var(--ink); border-color:var(--rule); box-shadow:var(--shadow); text-shadow:none;
@@ -123,7 +123,7 @@
   & #palette button:not([aria-pressed=true]) { background:var(--control); border-color:var(--rule); }
   & .army-items .unit-portrait { background:var(--portrait); }
   & .army-portrait-icon { color:var(--secondary); }
-  & :is(.testing #troops button,.composition-units .unit-card):not([aria-pressed=true]) { background:var(--control); }
+  & .testing #troops button:not([aria-pressed=true]) { background:var(--control); }
   & :is(#palette button,.testing #troops button,.unit-card):not(:disabled):hover { border-color:var(--accent); }
   & .unit-loadout-item { color:#784494; }
   & .editor #new-types input[type=radio] { accent-color:var(--accent); }
@@ -199,7 +199,7 @@
   & :is(.unit-card,#palette button,.testing #troops button)[aria-pressed=true] {
     border-color:var(--accent); box-shadow:inset 0 0 0 2px #90b834;
   }
-  & :is(.side-tab,.unit-details strong,.composition-units .unit-count,.testing #troops button) {
+  & :is(.side-tab,.army-items .unit-details strong,.testing #troops button) {
     font-family:"Lilita One",sans-serif; font-weight:400;
   }
   & :is(.army-items .unit-meta,.testing #troops small) { font-family:"Source Sans 3",sans-serif; }

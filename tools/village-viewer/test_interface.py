@@ -4,6 +4,9 @@ import json
 import re
 import unittest
 from html.parser import HTMLParser
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from localization import STRINGS, WEB, index_page
 
@@ -25,6 +28,25 @@ class Controls(HTMLParser):
 
 
 class InterfaceTest(unittest.TestCase):
+    def test_navigation_reloads_markup_fragments_and_translations(self):
+        import localization
+
+        with TemporaryDirectory() as temp, patch.object(localization, "WEB", Path(temp)), \
+                patch.object(localization, "STRINGS_FILE", Path(temp) / "strings.json"), \
+                patch.object(localization, "_strings_version", -1), patch.object(localization, "STRINGS"):
+            self.addCleanup(localization.messages.cache_clear)
+            page = Path(temp) / "index.html"
+            fragment = Path(temp) / "settings.html"
+            page.write_text("{{settings}}", encoding="utf-8")
+            fragment.write_text("old", encoding="utf-8")
+            translations = dict(STRINGS)
+            translations["new_control"] = ["Compteur", "Counter"]
+            localization.STRINGS_FILE.write_text(json.dumps(translations), encoding="utf-8")
+            self.assertEqual(index_page("fr"), b"old")
+            page.write_text("<main>{{settings}}</main>", encoding="utf-8")
+            fragment.write_text('<output id="live-layer-count">{{new_control}}</output>', encoding="utf-8")
+            self.assertEqual(index_page("fr"), b'<main><output id="live-layer-count">Compteur</output></main>')
+
     def test_landscapes_are_optional_and_use_registered_sprite_urls(self):
         from serve import landscape_assets
 
@@ -123,15 +145,32 @@ class InterfaceTest(unittest.TestCase):
                          "trial-army", "local-live", "local-planned", "local-ability",
                          "trial-buildings", "trial-walls", "trial-level"}.issubset(controls.ids))
 
+    def test_attack_modes_share_icons_and_keep_their_initial_selection(self):
+        for page, prefix, active in (("index.html", "inference-mode", "planned"),
+                                     ("village-editor.html", "local", "live")):
+            for lang in ("fr", "en"):
+                with self.subTest(page=page, lang=lang):
+                    source = index_page(lang, page).decode()
+                    modes = source.split('class="inference-modes"', 1)[1].split("</div>", 1)[0]
+                    self.assertEqual(re.findall(r'data-mode="(\w+)"', modes), ["planned", "live"])
+                    self.assertEqual(re.findall(r'aria-pressed="(\w+)"', modes),
+                                     [str(mode == active).lower() for mode in ("planned", "live")])
+                    self.assertEqual(Controls(modes).ids, [prefix + "-planned", prefix + "-live"])
+                    self.assertIn("#attack-plan", modes)
+                    self.assertIn("#attack-live", modes)
+
     def test_shared_display_controls(self):
         layers = {"replay-layer-" + name for name in ("destruction", "health", "actors", "actor-health",
                                                        "projectiles", "deployments", "spells", "defenses")}
         for page in ("index.html", "village-editor.html"):
             controls = Controls(index_page("fr", page).decode())
             self.assertTrue((layers | {"replay-effects", "replay-options"}).issubset(controls.ids))
-            self.assertTrue({"show-deployment", "show-traps", "show-animations", "show-defense-debug",
-                             "defense-debug-count"}.issubset(controls.ids))
-        self.assertTrue({"local-powers", "local-mode", "local-config"}.issubset(controls.ids))
+            self.assertTrue({"show-deployment", "show-traps", "show-animations", "show-defense-debug", "show-troop-numbers",
+                             "defense-debug-count", "local-health", "live-history", "live-events"}.issubset(controls.ids))
+            if page == "index.html":
+                self.assertTrue({"live-" + name for name in ("layer-destruction", "health", "actors", "actor-health",
+                                  "projectiles", "spells", "defenses", "effects")}.issubset(controls.ids))
+        self.assertTrue({"local-powers", "local-mode", "local-config", "trial-hp", "trial-tile", "trial-size"}.issubset(controls.ids))
         self.assertTrue({"local-seek", "local-watch", "local-elapsed"}.issubset(controls.ids))
 
     def test_creation_actions_belong_to_editors(self):
@@ -148,7 +187,66 @@ class InterfaceTest(unittest.TestCase):
         self.assertTrue({"progress", "wall-progress", "supercharge-field"}.issubset(controls.ids))
         picker = source.split('<nav class="layout-picker-row', 1)[1].split('</nav>', 1)[0]
         self.assertTrue({"view-title", "layout-tags", "layout-rating", "layout-select"}.issubset(Controls(picker).ids))
+        self.assertRegex(picker, r'<button [^>]*id="layout-select"[^>]*aria-haspopup="dialog"[^>]*aria-controls="plan-catalogue"')
+        self.assertNotRegex(picker, r'<select [^>]*id="layout-select"')
         self.assertIn('class="side-tab side-tab-right" id="toggle-inference"', source)
+
+    def test_home_previews_only_read_local_layouts_and_preserve_positions(self):
+        from serve import Layouts, RUNTIME_ALIASES_19, village_editor
+
+        aliases = json.loads(RUNTIME_ALIASES_19.read_bytes())
+        provenance = {key: aliases[key] for key in ("apk_sha256", "content_version")}
+        objects = [
+            {"x": 3, "y": 43, "data": {"name": "Town Hall"}},
+            {"x": 46, "y": 3, "level": 1, "data": {"name": "Wall"}},
+            {"x": 8, "y": 7, "data": {"table": "runtime_unmapped", "global_id": 94000000}},
+        ]
+        record = {"provenance": provenance, "village": {"layout": {"objects": objects}}}
+        palette = {"Town Hall": {"w": 4, "h": 4, "hp": [1] * 18},
+                   "Wall": {"w": 1, "h": 1, "hp": [1, 2]},
+                   "EmptyHeroFlag": {"w": 1, "h": 1, "hp": [1]}}
+        catalog = {"modes": {"home": palette}, "previewOnly": {}}
+        with TemporaryDirectory() as temp, patch.object(village_editor, "catalogue", return_value=(catalog, {})), \
+                patch.object(village_editor, "_preview_levels", return_value={"Town Hall": 18, "Wall": 2}):
+            layouts = Layouts(Path(temp))
+            for key in ("../th18-test", "th18-../test", "th18-test.json", "th18-missing", None):
+                self.assertIsNone(layouts.preview_for(key))
+            path = Path(temp) / "th18-test.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            self.assertEqual(json.loads(layouts.preview_for(path.stem)), [
+                {"key": "Town Hall", "x": 0, "y": 40, "level": 18},
+                {"key": "Wall", "x": 43, "y": 0, "level": 1},
+                {"key": "EmptyHeroFlag", "x": 5, "y": 4, "level": 1},
+            ])
+            provenance["apk_sha256"] = "other-build"
+            path = Path(temp) / "th18-other.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaises(KeyError):
+                layouts.preview_for(path.stem)
+            objects[0]["y"] += 1
+            path = Path(temp) / "th18-outside.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Outside Home board"):
+                layouts.preview_for(path.stem)
+
+    def test_public_catalogue_is_separate_from_saved_villages(self):
+        for page in ("index.html", "village-editor.html"):
+            for lang in ("fr", "en"):
+                with self.subTest(page=page, lang=lang):
+                    source = index_page(lang, page).decode()
+                    catalogue = source.split('<dialog id="plan-catalogue"', 1)[1].split("</dialog>", 1)[0]
+                    saved = source.split('<dialog id="saves"', 1)[1].split("</dialog>", 1)[0]
+                    self.assertEqual(re.findall(r'data-collection="(\w+)"', catalogue),
+                                     ["home", "builder", "capital"])
+                    self.assertTrue({"plan-level", "find-plan", "plan-count", "catalogue-list"} <= set(Controls(catalogue).ids))
+                    self.assertNotIn("data-collection", saved)
+                    self.assertIn("saves-list", Controls(saved).ids)
+
+    def test_plan_navigation_and_board_navigation_have_distinct_controls(self):
+        page = index_page("fr", "village-editor.html").decode()
+        controls = set(Controls(page).ids)
+        self.assertTrue({"plan-prev", "trial-catalogue", "plan-next", "editor-catalogue"} <= controls)
+        self.assertTrue({"trial-prev", "trial-board", "trial-next", "board-select"} <= controls)
 
     def test_mode_navigation(self):
         for page, selected in (("index.html", "play"), ("village-editor.html", "villages"), ("army-editor.html", "army")):

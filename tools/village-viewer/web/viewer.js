@@ -1,9 +1,9 @@
 import { api, locale, t } from "./i18n.js";
 import {label as buildingLabel} from "./village-labels.js";
-import {setupVillagePicker} from "./mode-nav.js";
+import {handleDrawerKey, setupVillagePicker} from "./mode-nav.js";
 import {message} from "./preparation.js";
 import {groundStyle, positionLandscape} from "./landscapes.js";
-import {setupLibrary, showSource} from "./village-library.js";
+import {setupLibrary, setupCatalogue, showSource, layoutStats, orderedHomePlans} from "./village-library.js";
 import { FORMAT as EDITOR_FORMAT, projectFromScene, readProject, TRANSFER, SAVE_PREFIX, saveProject, exportProject } from "./village-model.js";
 import { defenseOrigin, defenseValue, inspectDefense, setDefenseScene } from "./defense-profile.js";
 import { placementBounds, isometricOrder, wallPoses, paintBase, makeLawnGrain, makeLawnTiles, markerColors, markerLabel } from "./village-depth.js";
@@ -53,6 +53,8 @@ let layoutSortIndex = -1;
 let chargeLevel = 0;
 let preferredProgressionRange = {};
 let catalogue = [];
+let levelPlans = [];
+let planIndex = -1;
 let uploaded = null;
 let lastCataloguePlan = null;
 let scene = null;
@@ -62,6 +64,13 @@ let replayInput = null;
 let configurablePlacements = [];
 const replayHealth = new Map();
 const damagedPlacements = new Set();
+let showBuildingHealth = true, showDestroyed = true;
+export function setBuildingVisibility(health, destruction) {
+  if (showDestroyed !== destruction) invalidateWorld();
+  else if (showBuildingHealth !== health) renderSoon();
+  showBuildingHealth = health;
+  showDestroyed = destruction;
+}
 const replayDestroyed = new Set();
 let replaySpent = new Set();
 let replayDefenseSprites = new Map();
@@ -438,6 +447,7 @@ const rubble = [
 const brokenTimber = new Path2D("M-31-13L-29-17 20 9 17 10 17 14ZM-23 13L-26 8 6-10 4-6 8-5Z");
 
 function drawFootprint(item, destroyed) {
+  if (destroyed && !showDestroyed) return;
   const width = item.width ?? 1, height = item.height ?? 1;
   if (!destroyed || viewMode === "plan") {
     polygon(quad(item.x, item.y, width, height));
@@ -778,7 +788,7 @@ function drawDefenseDebug() {
 
 function drawReplay() {
   const scale = camera.scale;
-  for (const id of damagedPlacements) {
+  if (showBuildingHealth) for (const id of damagedPlacements) {
     if (replayDestroyed.has(id)) continue;
     const item = placements.get(id);
     if (!item) continue;
@@ -1323,6 +1333,7 @@ function draw() {
     const actors = replayActors && (replayActors.rows.length || (animated && clips.deaths.size)) &&
       actorLayer(replayActors.tracks, replayActors, {
       ctx, scale, plan: viewMode === "plan", project, tick: visualTick, zones: activeSpellZones.actors,
+      numbers: document.documentElement.dataset.troopNumbers === "true",
       catalogue: battleArt, sprite: spriteImage, paint: paintReplaySprite, font: canvasFont, clips: animated ? clips : null,
       victoryMs: celebration?.elapsed,
     });
@@ -1514,24 +1525,7 @@ function inspect(item) {
 }
 
 function currentLayout() {
-  return uploaded ?? catalogue.find(item => item.id === byId("layout-select").value);
-}
-
-function layoutStats({ rating, votes, viewsDisplay } = {}) {
-  const views = locale === "fr-FR" ? viewsDisplay?.replace(".", ",").replace(/K$/, " k") : viewsDisplay;
-  return {
-    rating: rating?.toLocaleString(locale, { maximumFractionDigits: 2 }),
-    votes: votes === undefined ? "" : t(votes === 1 ? "layout_one_vote" : "layout_votes", { count: votes.toLocaleString(locale) }),
-    views: views ? t("layout_views", { count: views }) : "",
-  };
-}
-
-function layoutSortValue({ source = {} }, field) {
-  if (field !== "views") return source[field] ?? -1;
-  const views = /^(\d+(?:\.\d+)?)\s*([KM])?$/i.exec(source.viewsDisplay?.trim() ?? "");
-  if (!views) return -1;
-  const unit = { K: 1_000, M: 1_000_000 }[views[2]?.toUpperCase()] ?? 1;
-  return Math.round(Number(views[1]) * unit);
+  return uploaded ?? levelPlans[planIndex];
 }
 
 function updateLayoutDetails(layout) {
@@ -1730,33 +1724,9 @@ async function loadScene(recenter = false) {
 
 function populatePlans(preferred) {
   const th = Number(byId("catalog-th").value);
-  const plans = catalogue.filter(row => row.th === th).sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }));
-  const sort = layoutSorts[layoutSortIndex];
-  const groups = new Map();
-  for (const plan of plans) {
-    if (!groups.has(plan.category)) groups.set(plan.category, []);
-    const sortValue = sort ? layoutSortValue(plan, sort.field) : 0;
-    groups.get(plan.category).push({ plan, sortValue });
-  }
-  const categories = [...groups].map(([category, entries]) => {
-    const group = document.createElement("optgroup");
-    group.label = category;
-    if (sort) entries.sort((a, b) => b.sortValue - a.sortValue);
-    for (const { plan } of entries) {
-      const stats = layoutStats(plan.source);
-      if (stats.rating) stats.rating += " ★";
-      const metric = stats[sort?.field ?? "rating"];
-      const option = new Option([plan.name, plan.tags, metric].filter(Boolean).join(" · "), plan.id);
-      option.title = [plan.name, stats.rating, stats.votes, stats.views].filter(Boolean).join(" · ");
-      group.append(option);
-    }
-    return group;
-  });
-  const select = byId("layout-select");
-  select.replaceChildren(...categories);
-  if (preferred && plans.some(plan => plan.id === preferred)) select.value = preferred;
-  select.disabled = plans.length === 0;
-  layoutSortButton.disabled = select.disabled;
+  levelPlans = orderedHomePlans(catalogue, th, layoutSorts[layoutSortIndex]?.field);
+  planIndex = levelPlans.length ? Math.max(0, levelPlans.findIndex(plan => plan.id === preferred)) : -1;
+  layoutSortButton.disabled = !levelPlans.length;
   updateLayoutArrows();
 }
 
@@ -1766,7 +1736,7 @@ function populateLevels(levels, preferred) {
   if (choices.includes(preferred)) byId("catalog-th").value = preferred;
 }
 
-async function loadCatalogue() {
+async function loadCatalogue(preferredId) {
   const previous = currentLayout() ?? lastCataloguePlan;
   const refresh = byId("refresh");
   refresh.disabled = true;
@@ -1776,8 +1746,9 @@ async function loadCatalogue() {
     if (!response.ok) throw new Error(t("catalogue_unavailable"));
     catalogue = await response.json();
     if (uploaded) return;
-    populateLevels(catalogue.map(row => row.th), previous?.th ?? 18);
-    populatePlans(previous?.id);
+    const preferred=catalogue.find(row=>row.id===preferredId)??previous;
+    populateLevels(catalogue.map(row => row.th), preferred?.th ?? 18);
+    populatePlans(preferred?.id);
     if (currentLayout()) loadScene(true);
     else message(t("import_prompt"));
   } catch (error) {
@@ -1793,9 +1764,7 @@ async function importFile(file) {
     if (file.size > 16 * 1024 * 1024) throw new Error(t("file_too_large"));
     const document = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
     if (document.format === EDITOR_FORMAT) {
-      const response = await api("/api/village-catalogue");
-      if (!response.ok) throw Error(t("ve_error"));
-      const villageCatalogue = await response.json();
+      const villageCatalogue = await getVillageCatalogue();
       let project;
       try { project = readProject(document, villageCatalogue); }
       catch { throw Error(t("ve_invalid")); }
@@ -1810,8 +1779,6 @@ async function importFile(file) {
     uploaded = { id: "local-file", document, name: file.name, th, origin:"imported" };
     populateLevels(Array.from({ length: 19 }, (_, i) => i + 1), th);
     byId("file-label").textContent = file.name;
-    byId("layout-select").replaceChildren(new Option(file.name, "local-file"), new Option(t("back_to_catalogue"), "catalog"));
-    byId("layout-select").disabled = false;
     layoutSortButton.disabled = true;
     byId("layout-tags").hidden = true;
     const generation = document.generation;
@@ -1973,36 +1940,35 @@ layoutSortButton.addEventListener("click", () => {
   layoutSortButton.querySelector("path").setAttribute("d", icon);
   layoutSortButton.setAttribute("aria-label", label);
   layoutSortButton.title = label;
-  populatePlans(byId("layout-select").value);
+  populatePlans(currentLayout()?.id);
 });
 function updateLayoutArrows() {
-  const select = byId("layout-select");
-  byId("previous-plan").disabled = !!uploaded || select.selectedIndex <= 0;
-  byId("next-plan").disabled = !!uploaded || select.selectedIndex < 0 || select.selectedIndex >= select.options.length - 1;
+  byId("previous-plan").disabled = !!uploaded || planIndex <= 0;
+  byId("next-plan").disabled = !!uploaded || planIndex < 0 || planIndex >= levelPlans.length - 1;
 }
 for (const [id, step] of [["previous-plan", -1], ["next-plan", 1]]) {
   byId(id).addEventListener("click", () => {
-    const select = byId("layout-select");
-    select.selectedIndex += step;
-    select.dispatchEvent(new Event("change", { bubbles:true }));
+    planIndex += step;
+    updateLayoutArrows();
+    loadScene(true);
   });
 }
-function returnToCatalogue() {
-  if (!uploaded && !scene?.recorded) {
-    const plans = byId("layout-select");
-    plans.focus();
-    if (navigator.userActivation?.isActive && !plans.disabled) plans.showPicker?.();
-    return;
-  }
-  uploaded = null;
-  byId("file-label").textContent = t("import_layout");
-  loadCatalogue();
-}
-byId("catalogue").onclick=returnToCatalogue;
-byId("layout-select").addEventListener("change", () => {
-  if (byId("layout-select").value === "catalog") return returnToCatalogue();
-  loadScene(true);
+const browseCatalogue=setupCatalogue({
+  getCatalogue:getVillageCatalogue,
+  getHomePlans:()=>catalogue,
+  homeSort:()=>layoutSorts[layoutSortIndex]?.field,
+  openHome(entry) {
+    uploaded=null;
+    byId("file-label").textContent=t("import_layout");
+    if(!catalogue.length) { loadCatalogue(entry.id); return; }
+    populateLevels(catalogue.map(row=>row.th),entry.th);
+    populatePlans(entry.id);
+    loadScene(true);
+  },
+  openPlan(entry) { visitPublicPlan(entry.project.kind,entry.id); },
 });
+byId("layout-select").onclick=byId("catalogue").onclick=()=>
+  browseCatalogue("home",uploaded?null:currentLayout()?.id);
 byId("file-input").addEventListener("change", event => { importFile(event.target.files[0]); event.target.value = ""; });
 const sidePanels = ["village", "inference"].map(name => ({ name, button: byId(`toggle-${name}`), panel: byId(`${name}-panel`) }));
 const panelBackdrop = byId("dismiss-panel");
@@ -2045,22 +2011,11 @@ byId("close-inference").addEventListener("click", () => byId("toggle-inference")
 panelBackdrop.addEventListener("click", () => sidePanels.find(side => !side.panel.hidden)?.button.click());
 adaptPanels();
 document.addEventListener("keydown", event => {
-  if (!compactPanels.matches || document.querySelector("dialog[open]")) return;
+  if (!compactPanels.matches) return;
   const open = sidePanels.find(side => !side.panel.hidden);
-  if (!open) return;
-  if (event.key === "Escape") open.button.click();
-  if (event.key !== "Tab") return;
-  const controls = [...open.panel.querySelectorAll("button, a[href], input, select, summary, [tabindex]")]
-    .filter(el => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length);
-  if(open.name==="village") controls.unshift(open.button);
-  const first = controls[0], last = controls.at(-1);
-  if (!controls.includes(document.activeElement) ||
-      document.activeElement === (event.shiftKey ? first : last)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first)?.focus();
-  }
+  if (open) handleDrawerKey(event,open.panel,open.button);
 });
-byId("refresh").addEventListener("click", loadCatalogue);
+byId("refresh").addEventListener("click", ()=>loadCatalogue());
 byId("view-iso").addEventListener("click", () => setView("iso"));
 byId("view-plan").addEventListener("click", () => setView("plan"));
 for (const [select, bound] of [[progressionFrom, "from"], [progressionTo, "to"]]) {
@@ -2093,6 +2048,8 @@ document.addEventListener("playground-surface", () => {
   invalidateWorld();
 });
 byId("show-defense-debug").addEventListener("change", updateDefenseDebug);
+byId("deployment-legend").hidden = !byId("show-deployment").checked;
+document.addEventListener("playground-labels", renderSoon);
 document.addEventListener("village-defense-changed", () => {
   updateDefenseVisuals();
   updateDefenseDebug();
@@ -2158,12 +2115,18 @@ function visitEditor(kind, project) {
   }
   location.assign("/village-editor?" + query);
 }
+function visitPublicPlan(kind,id) {
+  location.assign("/village-editor?"+new URLSearchParams({lang:pageLanguage,type:kind,play:"1",plan:id}));
+}
 const previewOnly = document.documentElement.hasAttribute("data-preview");
 if (!previewOnly) setupVillagePicker();
 byId("village-type").addEventListener("change", event => {
   const kind = event.target.value;
   event.target.value = "home";
-  if (kind !== "home") location.assign("/village-editor?" + new URLSearchParams({lang:pageLanguage,type:kind,play:"1"}));
+  if(kind!=="home") {
+    if(!uploaded && !scene?.recorded) visitPublicPlan(kind,"latest");
+    else location.assign("/village-editor?"+new URLSearchParams({lang:pageLanguage,type:kind,play:"1"}));
+  }
 });
 function setFileActions(enabled) {
   for (const id of ["save", "export", "edit-layout"]) byId(id).disabled = !enabled;
@@ -2185,10 +2148,13 @@ setFileActions(false);
 function newVillage() {
   location.assign("/village-editor?" + new URLSearchParams({lang:pageLanguage, dialog:"new"}));
 }
-async function getVillageCatalogue() {
-  const response = await api("/api/village-catalogue");
-  if (!response.ok) throw Error(t("ve_error"));
-  return response.json();
+let villageCatalogue;
+function getVillageCatalogue() {
+  villageCatalogue ??= api("/api/village-catalogue").then(response=>{
+    if (!response.ok) throw Error(t("ve_error"));
+    return response.json();
+  }).catch(error=>{ villageCatalogue=null; throw error; });
+  return villageCatalogue;
 }
 byId("library").onclick=setupLibrary({
   getCatalogue:getVillageCatalogue,
@@ -2235,8 +2201,6 @@ function openEditorHome(project, origin="draft", savedId=null, fromEditor=false)
   uploaded = {id:"local-file", document:project, name:project.name, th, origin, savedId, fromEditor};
   byId("file-label").textContent=t("import_layout");
   populateLevels([th], th);
-  byId("layout-select").replaceChildren(new Option(project.name, "local-file"), new Option(t("back_to_catalogue"), "catalog"));
-  byId("layout-select").disabled = false;
   layoutSortButton.disabled = true;
   byId("layout-tags").hidden = true;
   loadScene(true);
@@ -2244,10 +2208,16 @@ function openEditorHome(project, origin="draft", savedId=null, fromEditor=false)
 async function startVillage() {
   if (previewOnly) return loadCatalogue();
   const query = new URLSearchParams(location.search);
-  if (query.get("dialog") === "library") {
+  const requested=query.get("layout");
+  if(requested) {
+    query.delete("layout");
+    history.replaceState(null,"","/?"+query);
+  }
+  const dialog=query.get("dialog");
+  if (dialog === "library" || dialog === "catalogue") {
     query.delete("dialog");
     history.replaceState(null, "", "/?" + query);
-    byId("library").click();
+    if(dialog==="library") byId(dialog).click();
   }
   const savedId = query.get("saved");
   const fromEditor = query.get("village") === "editor";
@@ -2258,9 +2228,11 @@ async function startVillage() {
         : JSON.parse(localStorage.getItem(SAVE_PREFIX + savedId))?.doc;
       const clean = readProject(project, await getVillageCatalogue());
       openEditorHome(clean, savedId ? "library" : "draft", savedId, fromEditor);
+      if(dialog==="catalogue") byId(dialog).click();
       return;
     } catch { fileNotice(t("ve_invalid"), true); }
   }
-  loadCatalogue();
+  await loadCatalogue(requested);
+  if(dialog==="catalogue") byId(dialog).click();
 }
 startVillage();

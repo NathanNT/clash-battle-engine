@@ -26,7 +26,7 @@
 #tools { padding: 16px; background: var(--panel); border-right: 1px solid var(--rule); min-height: 0; display: flex; flex-direction: column; gap: 14px; }
 .editor .panel-head { justify-content: space-between; }
 .editor h1, .editor h2 { font: 400 21px "Lilita One",sans-serif; margin: 0; }
-.panel-head div button, #viewtools button, #boards button, #toolbar button, #inspector button {
+.panel-head div button, #workspace:not(.testing) #viewtools button, #boards button, #toolbar button, #inspector button {
   min-width: 34px; padding: 6px; background: transparent; border-color: transparent;
 }
 .editor .search { display: flex; align-items: center; gap: 9px; color: var(--muted); background: #232529; border: 1px solid var(--rule); padding: 0 10px; border-radius: 8px; }
@@ -67,6 +67,11 @@
 }
 #overview { border-left-color: var(--rule); }
 .stage-actions { display: flex; align-items: center; gap: 7px; }
+#editor-catalogue svg { color: var(--accent); }
+@media (max-width: 1390px) {
+  #editor-catalogue span { display: none; }
+  .stage-actions #editor-catalogue { padding-inline: 8px; }
+}
 .stage-actions button { padding: 8px 11px; }
 .stage-actions #new { color: #ffda99; background: #392f22; border-color: #7e6043; }
 #play { padding: 9px 16px; }
@@ -80,6 +85,7 @@
 #toast.error { color: #ffb59d; }
 #inspector { gap: 6px; padding-left: 12px; max-width: 98%; }
 #inspector div { min-width: 0; margin-right: 10px; }
+#item-mode { max-width: min(32vw, 155px); }
 #inspector strong, #inspector small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #inspector small { color: var(--secondary); }
 #inspector label { flex: none; display: flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 13px; }
@@ -174,7 +180,7 @@
   #workspace { grid-template-columns: 100%; grid-template-rows: minmax(0,1fr) clamp(164px,29dvh,230px); }
   #workspace #stage { grid-row: 1; grid-column: 1; }
   #stagebar { inset: 5px 8px auto; }
-  #stagebar .identity { max-width: 70%; }
+  #stagebar .identity { max-width: calc(100% - 166px); }
   .stage-actions #play { padding-inline: 12px; }
   .stage-actions #play svg { display: none; }
   #stagebar #village-trigger { height: 36px; }
@@ -182,7 +188,7 @@
   #name { font-size: 18px; min-height: 24px; }
   #summary { font-size: 11px; }
   #boards { top: 44px; padding: 2px; }
-  #boards button, #boards select, #viewtools button { min-height: 29px; min-width: 28px; padding: 3px; font-size: 13px; }
+  #boards button, #boards select, #workspace:not(.testing) #viewtools button { min-height: 29px; min-width: 28px; padding: 3px; font-size: 13px; }
   #tools { grid-row: 2; grid-column: 1; padding: 7px; border: none; border-top: 1px solid var(--rule); gap: 5px; }
   #tools { display: grid; grid-template-columns: 1fr auto; grid-template-rows: 30px 28px 1fr; }
   #tools .panel-head { grid-row: 1; grid-column: 2; }
