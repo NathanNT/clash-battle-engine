@@ -80,11 +80,11 @@ The launcher can also reuse an existing Bionic installation or the previous `roo
 3. Choose **Save** to keep the layout in this browser under **Play → My villages**. Use **Export JSON** to take it to another device.
 4. In **Army editor**, select the same village type and build your army. Return to the layout and choose **Test**.
 
-Click the layout name to browse 15 Home Villages, 15 Builder Bases (BH3–10) and 30 Capital Peak layouts (three per level, 1–10). Use the separate stage or district controls to move within a layout. **My villages** only lists your own saves.
+Click the layout name to browse 15 Home Villages, 15 Builder Bases (BH3–10) and 30 Clan Capital layouts. The first nine Capital cards show one layout per district. Filter by district and level to browse five Capital Peaks (levels 6–10) and 25 layouts across the other eight districts. Use the stage controls to switch between the two boards of a Builder Base. **My villages** only lists your own saves.
 
 The updated 19.32.4 bridge runs all three modes with `libg.so`. Follow the [engine quickstart](../clash-replay/README.md#first-combat) to upgrade an existing installation. Starting `python3 tools/village-viewer/serve.py` with a prepared database and no worker provides a simplified browser preview of the two experimental modes.
 
-The share-link resolver cannot yet recover the full state of a district or a Builder Base. The [45 layouts](web/public-plans.json) were reconstructed from public images and include their source URLs. Check levels, traps, orientations and previous damage before comparing a simulation with a real attack.
+The share-link resolver cannot yet recover the full state of a district or a Builder Base. The [45 layouts](web/public-plans.json) were reconstructed from public images and include their source URLs. Check terrain, levels, traps, walls, orientations and previous damage before comparing a simulation with a real attack.
 
 ### Builder Base
 

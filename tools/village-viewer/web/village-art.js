@@ -12,6 +12,10 @@ const Y = .75;
 export function visibleSize(size,kind,top=false) {
   return kind==="builder" && !top ? Math.max(size,34) : size;
 }
+// In thumbnails, include the surrounding lawn without changing the playable grid.
+export function previewSize(size,kind) {
+  return size+(kind==="capital"?8:6);
+}
 export function project(x, y, size, top) {
   return top ? [2*x - size, 2*y - size] : [x-y, (x+y-size)*Y];
 }
@@ -66,7 +70,7 @@ function drawDeployment(c,mask,size) {
   c.lineWidth=.30;c.strokeStyle="#532722b0";c.stroke(border);
   c.lineWidth=.14;c.strokeStyle="#ffab80";c.stroke(border);
 }
-function ground(c, size, theme, top, grid, trial, terrain, redraw, surface) {
+function ground(c, size, theme, top, grid, trial, terrain, redraw, surface, thumbnail) {
   const corners = [[0,0],[size,0],[size,size],[0,size]].map(([i,j])=>{
     const [x,y]=project(i,j,size,top);
     return {x,y};
@@ -74,15 +78,22 @@ function ground(c, size, theme, top, grid, trial, terrain, redraw, surface) {
   const units=24;
   c.save();
   if (!top) {
-    const side=visibleSize(size,theme==="outpost"?"builder":theme);
+    const side=thumbnail?previewSize(size,theme):visibleSize(size,theme==="outpost"?"builder":theme);
     const outer=side===size?corners:corners.map(p=>({x:p.x*side/size,y:p.y*side/size}));
     paintBase(c,outer,Y,surface?.stone);
     if(side!==size) {
       c.beginPath();
       for(const p of outer) c.lineTo(p.x,p.y);
       c.closePath();
-      c.fillStyle=theme==="outpost"?"#344962":"#26534a";
+      if(thumbnail) {
+        const colors=surface?.rim ?? (theme==="capital"?["#839f50","#7e994c"]:undefined);
+        const key="rim:"+colors;
+        if(!groundPatterns.has(key)) groundPatterns.set(key,makeLawnTiles(c,true,2*units,{x:units,y:units*Y},colors));
+        c.scale(1/units,1/units);
+        c.fillStyle=groundPatterns.get(key);
+      } else c.fillStyle=theme==="outpost"?"#344962":"#26534a";
       c.fill();
+      if(thumbnail) c.scale(units,units);
     }
   }
   c.scale(1/units,1/units);
@@ -598,8 +609,8 @@ function combatEffects(c,trial,actors,size,top,scale,visualTick) {
   c.restore();
 }
 
-export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,ghost,valid,trial,redraw,terrain,scale=12,numbers=false}) {
-  ground(c,size,kind==="builder" && index===1 ? "outpost" : kind,top,grid,trial,terrain,redraw,groundStyle(kind,index));
+export function paintBoard(c,{size,kind,index,top,grid,palette,items,selected,ghost,valid,trial,redraw,terrain,scale=12,numbers=false,thumbnail=false}) {
+  ground(c,size,kind==="builder" && index===1 ? "outpost" : kind,top,grid,trial,terrain,redraw,groundStyle(kind,index),thumbnail);
   const animated=trial?.animated && !top;
   const layers=trial?.layers??{};
   const visualTick=trial?trial.tick+(trial.outro??0):0;

@@ -41,7 +41,7 @@ async function requestNative(body,signal) {
 }
 
 // The editable village is never used as the health or progression store.
-export function openTrial({source,palette,initial,names,terrainFor,data,requested,install,draw,exit,notify}) {
+export function openTrial({source,palette,initial,names,districtDetail,terrainFor,data,requested,install,draw,exit,notify}) {
   const project=structuredClone(source);
   const builder=project.kind==="builder";
   const native=data.engine==="libg";
@@ -117,7 +117,13 @@ export function openTrial({source,palette,initial,names,terrainFor,data,requeste
   legend.append(available,blocked);
   $("trial-hud").append(legend);
   $("local-name").textContent=project.name===t("ve_"+project.kind)?t("editor_catalogue"):project.name;
+  if(districtDetail) {
+    const detail=document.createElement("small");
+    detail.textContent=districtDetail;
+    $("local-name").replaceChildren(names[0],detail);
+  }
   $("trial-catalogue").setAttribute("aria-label",t("ve_catalogue_plans")+" · "+project.name);
+  $("trial-catalogue").title=project.name;
   $("trial-boards").hidden=names.length<2;
   boardSelect.setAttribute("aria-label",t(builder?"ve_stage_select":"ve_district"));
   boardSelect.replaceChildren(...names.map((name,i)=>new Option(name,String(i))));

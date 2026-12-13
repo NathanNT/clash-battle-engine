@@ -667,6 +667,7 @@ async function play(requested="", startBoard) {
       $("stagebar").hidden=$("dock").hidden=$("tools").hidden=true;
       const initial=Number.isInteger(startBoard) && doc.boards[startBoard] ? startBoard : doc.kind==="builder"?0:index;
       controls=openTrial({source:doc,palette,initial,names:doc.boards.map((_,i)=>boardName(i)),
+        districtDetail:activePlan?.district ? activePlan.detail : null,
         terrainFor,data,requested,draw:drawSoon,exit:stopTrial,notify:toast,
         install(next,i) {
           const first=!trial;
@@ -815,9 +816,14 @@ function actions() {
 
 async function start() {
   try {
-    const response=await api("/api/village-catalogue");
+    const [response,plans]=await Promise.all([api("/api/village-catalogue"),plansFor("capital").catch(()=>[])]);
     if(!response.ok) throw Error();
     catalogue=await response.json();
+    catalogue.districtObstacles={};
+    for(const {project} of plans) {
+      const [district]=project.boards;
+      catalogue.districtObstacles[district.id]??=district.obstacles;
+    }
     refreshVillagePicker=setupVillagePicker(catalogue);
     resize();
     new ResizeObserver(resize).observe(canvas);

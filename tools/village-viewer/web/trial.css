@@ -97,6 +97,8 @@
   #trial-hud { width: min(96%,360px); }
 }
 #trial-hud #local-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 17px "Lilita One",sans-serif; }
+#trial-hud #local-name:has(small) { text-align: left; font-size: 16px; line-height: 18px; }
+#trial-hud #local-name small { display: block; font: 600 12px/14px "Source Sans 3",sans-serif; color: var(--secondary); }
 #trial-hud select { font: 17px "Lilita One",sans-serif; text-overflow: ellipsis; min-height: 28px; padding: 2px 6px; border: none; }
 #trial-hud button { font-size: 24px; height: 37px; min-width: 30px; padding: 2px; }
 #trial-hud #score { justify-content: center; font: 600 14px "Source Sans 3",sans-serif; margin: 5px 0; color: #f0f3f5; }

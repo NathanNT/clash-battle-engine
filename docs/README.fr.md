@@ -43,7 +43,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/android-a
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). La galerie hors ligne comprend [15 villages principaux](../examples/villages/), 15 plans de la Maison des ouvriers et 30 plans du Sommet de la capitale. Les deux dernières séries ont été reconstituées à partir d’images publiques. Les pièges et les niveaux peuvent différer du village réel. La vidéo utilise des graphismes locaux facultatifs. Les ressources et les tables extraites du jeu restent sur ta machine.
+Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). La galerie hors ligne comprend [15 villages principaux](../examples/villages/), 15 plans de la Maison des ouvriers et 30 plans de la capitale de clan répartis entre les neuf districts. Tu peux filtrer les plans par district et par niveau. Les deux dernières séries ont été reconstituées à partir d’images publiques. Le terrain, les pièges, les remparts et les niveaux des bâtiments sont estimés. La vidéo utilise des graphismes locaux facultatifs. Les ressources et les tables extraites du jeu restent sur ta machine.
 
 ## Simulation et rejeux
 

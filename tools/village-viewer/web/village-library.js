@@ -1,6 +1,7 @@
-import {api,locale,t} from "./i18n.js";
+import {api,language,locale,t} from "./i18n.js";
+import {label} from "./village-labels.js";
 import {boardSize, SAVE_PREFIX as savePrefix, readProject} from "./village-model.js";
-import {preview, paintBoard, visibleSize} from "./village-art.js";
+import {preview, paintBoard, previewSize} from "./village-art.js";
 import {districtTerrain} from "./village-terrain.js";
 
 const $=id=>document.getElementById(id);
@@ -59,10 +60,10 @@ function previewSave(art,project,boardIndex,catalogue,visible=false) {
       c.resetTransform();
       c.clearRect(0,0,art.width,art.height);
       c.translate(240,196);
-      const zoom=230/visibleSize(size,kind);
+      const zoom=228/previewSize(size,kind);
       c.scale(zoom,zoom);
       const {id,terrain,obstacles}=boards[active];
-      paintBoard(c,{size,kind,index:active,palette,items,
+      paintBoard(c,{size,kind,index:active,palette,items,thumbnail:true,
         terrain:terrain ? districtTerrain(catalogue,id,obstacles) : null,top:false,grid:false,redraw});
     });
   }
@@ -159,12 +160,23 @@ export async function plansFor(kind) {
       if(!response.ok) throw Error("plans");
       return response.json();
     }).then(entries=>entries.map(({project,source,level,number})=>{
-      const hall=text(project.kind==="builder"?"builder_plan":"peak_plan",{level});
+      const district=project.kind==="capital" ? project.boards[0].id : null;
+      const hall=district ? text("district_plan",{level,name:label(district,language)}) : text("builder_plan",{level});
       const name=hall+" · "+text("plan_number",{n:number});
-      return {id:level+"-"+number,level,source,project:{...project,name}};
+      const prefix=district && district!=="CapitalPeakDistrict" ? district.replace(/District$/,"").toLowerCase()+"-" : "";
+      const detail=t("level")+" "+level+" · "+text("plan_number",{n:number});
+      return {id:prefix+level+"-"+number,level,detail,district,source,project:{...project,name}};
     })).catch(error=>{ publicPlans=null; throw error; });
   }
-  return (await publicPlans).filter(entry=>entry.project.kind===kind).sort((a,b)=>b.level-a.level);
+  const rows=(await publicPlans).filter(entry=>entry.project.kind===kind).sort((a,b)=>b.level-a.level);
+  if(kind!=="capital") return rows;
+  // Lead with one layout per district. Keep Peak's existing deep links intact.
+  const featured=new Map(), rest=[];
+  for(const row of rows) {
+    if(featured.has(row.district)) rest.push(row);
+    else featured.set(row.district,row);
+  }
+  return [...featured.values(),...rest];
 }
 
 export function layoutStats({ rating, votes, viewsDisplay } = {}) {
@@ -244,6 +256,8 @@ function homeThumbnails(list,catalogue) {
 export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,openPlan,resume}) {
   const dialog=$("plan-catalogue"), list=$("catalogue-list"), levels=$("plan-level");
   const search=$("find-plan");
+  const districts=$("plan-district");
+  let lastDistrict="";
   const tabs=[...$("catalogue-kinds").querySelectorAll("[data-collection]")];
   const lastLevel={};
   let homeCache;
@@ -312,7 +326,11 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
         const art=el("canvas");
         picture.append(art);
         if(doc.boards.length===2) picture.append(el("small",text("plan_stage_count")));
-        row.append(el("strong",doc.name),el("small",new URL(entry.source).hostname));
+        const host=new URL(entry.source).hostname;
+        if(entry.district) {
+          row.title=doc.name+" · "+host;
+          row.append(el("strong",label(entry.district,language)),el("small",entry.detail));
+        } else row.append(el("strong",doc.name),el("small",host));
         row.onclick=()=>select(()=>openPlan(entry,entries));
         previewSave(art,doc,0,catalogue);
       }
@@ -322,15 +340,20 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
     list.querySelector('[aria-current="true"]:not([hidden])')?.scrollIntoView({block:"start"});
   }
   async function show(kind) {
-    const token=++request, home=kind==="home";
+    const token=++request, home=kind==="home", capital=kind==="capital";
     for(const tab of tabs) tab.setAttribute("aria-pressed",String(tab.dataset.collection===kind));
     clearList();
     list.dataset.kind=kind;
     search.hidden=!home;
     search.disabled=true;
     search.value="";
+    districts.hidden=!capital;
+    districts.disabled=true;
+    districts.replaceChildren();
+    districts.onchange=null;
     $("no-plans").hidden=true;
     $("catalogue-note").hidden=home;
+    $("catalogue-note").textContent=text(capital?"district_help":"plan_help");
     $("catalogue-return").hidden=!resume || home || current.kind!==kind || !current.id;
     levels.disabled=true;
     levels.replaceChildren();
@@ -339,17 +362,32 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
     try {
       const [entries,catalogue]=await Promise.all([home?homePlans():plansFor(kind),getCatalogue()]);
       if(token!==request || !dialog.open) return;
-      const values=[...new Set(entries.map(p=>home?p.th:p.level))].sort((a,b)=>b-a);
-      if(!home) levels.add(new Option(text("all_levels"),""));
-      for(const level of values) levels.add(new Option(home?t("town_hall_short",{level}):level,level));
       const selected=kind===current.kind && current.id && entries.find(p=>p.id===current.id);
-      const preferred=home ? selected?.th ?? Number(lastLevel.home??18) : lastLevel[kind];
-      if(values.includes(Number(preferred))) levels.value=String(preferred);
-      if(!home && selected && levels.value && Number(levels.value)!==selected.level) levels.value=String(selected.level);
-      levels.disabled=values.length<2;
+      if(capital) {
+        districts.add(new Option(text("all_districts"),""));
+        for(const id of catalogue.districts) if(entries.some(p=>p.district===id))
+          districts.add(new Option(label(id,language),id));
+        districts.value=lastDistrict && selected ? selected.district : lastDistrict;
+        districts.disabled=false;
+        districts.onchange=()=>{
+          lastDistrict=districts.value;
+          populate("");
+        };
+      }
+      function populate(preferred) {
+        const rows=capital && districts.value ? entries.filter(p=>p.district===districts.value) : entries;
+        const values=[...new Set(rows.map(p=>home?p.th:p.level))].sort((a,b)=>b-a);
+        levels.replaceChildren();
+        if(!home && values.length>1) levels.add(new Option(text("all_levels"),""));
+        for(const level of values) levels.add(new Option(home?t("town_hall_short",{level}):level,level));
+        if(values.includes(Number(preferred))) levels.value=String(preferred);
+        levels.disabled=values.length<2;
+        levels.onchange=()=>render(kind,rows,catalogue);
+        render(kind,rows,catalogue);
+      }
       search.disabled=false;
-      levels.onchange=()=>render(kind,entries,catalogue);
-      render(kind,entries,catalogue);
+      const preferred=selected && lastLevel[kind] ? selected.level : lastLevel[kind];
+      populate(home ? selected?.th ?? Number(lastLevel.home??18) : preferred);
     } catch {
       if(token!==request || !dialog.open) return;
       clearList();
@@ -363,6 +401,7 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
     if(dialog.open) return;
     request++;
     levels.onchange=null;
+    districts.onchange=null;
     clearList();
   };
   return (kind,id)=>{

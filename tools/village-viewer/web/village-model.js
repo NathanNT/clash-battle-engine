@@ -68,7 +68,9 @@ export function readProject(value, catalogue) {
   if(value.extended!==undefined && (kind!=="builder" || value.extended!==true)) throw Error("format");
   if(value.single!==undefined && (kind==="home" || value.single!==true)) throw Error("format");
   const allIds = boardIds(catalogue, kind);
-  const ids = value.single ? allIds.slice(0,1) : allIds;
+  const district = value.single && kind==="capital" ? allIds.indexOf(boards[0]?.id) : 0;
+  if(district<0) throw Error("board");
+  const ids = value.single ? [allIds[district]] : allIds;
   if (boards.length !== ids.length) throw Error("boards");
   const palette = catalogue.modes[kind], size = boardSize(value);
   const clean = ids.map((id, i) => {
@@ -82,7 +84,7 @@ export function readProject(value, catalogue) {
     let compatible = !!terrain;
     let halls = 0;
     for (const {key, x, y, level, mode} of source.items) {
-      if (typeof key !== "string" || !allowed(palette, kind, i, key) ||
+      if (typeof key !== "string" || !allowed(palette, kind, i+district, key) ||
           ![level, x, y].every(Number.isInteger) || level < 1 || level > palette[key].hp.length ||
           !fits(items, palette, size, {key, x, y})) throw Error("placement");
       if (terrain && !terrain.canBuild(x,y,palette[key].w,palette[key].h)) {
@@ -126,7 +128,11 @@ export function createProject(catalogue, kind, name, sample = false, {level, cam
   }
   const boards = boardIds(catalogue, kind).map((id, index) => {
     const items = [];
-    const terrain = kind === "capital" ? districtTerrain(catalogue,id) : null;
+    // New projects inherit the measured terrain. Older files without an
+    // obstacle list keep their original template and placement rules.
+    const obstacles=kind==="capital" ? catalogue.districtObstacles?.[id] : undefined;
+    const terrain = kind === "capital" ? districtTerrain(catalogue,id,obstacles) : null;
+    const board = obstacles ? {id,items,obstacles} : {id,items};
     const c = size / 2;
     function put(key, dx, dy) {
       if (!allowed(palette, kind, index, key)) return;
@@ -136,13 +142,23 @@ export function createProject(catalogue, kind, name, sample = false, {level, cam
       if (fits(items, palette, size, p, -1, terrain)) items.push(p);
     }
     put(hall(kind, index), 0, 0);
+    if(!items.length && terrain) {
+      // A lake may occupy the centre of the district.
+      for(let radius=1;radius<size && !items.length;radius++) {
+        for(let dx=-radius;dx<=radius && !items.length;dx++) {
+          const dy=radius-Math.abs(dx);
+          put(hall(kind,index),dx,dy);
+          if(!items.length && dy) put(hall(kind,index),dx,-dy);
+        }
+      }
+    }
     if(index===0 && level!==undefined) items[0].level=level;
     if(camps==="both" || camps===(index===0 ? "army" : "reinforcement")) {
       const camp=index===0 ? "Army Camp" : "Reinforcement Camp";
       put(camp,0,4);
       if(!items.some(p=>p.key===camp)) throw Error("camp");
     }
-    if (!sample) return {id, items};
+    if (!sample) return board;
     const small = kind === "builder";
     const military = Object.keys(palette).filter(k => palette[k].group === "defense");
     const groups = kind === "capital"
@@ -172,7 +188,7 @@ export function createProject(catalogue, kind, name, sample = false, {level, cam
         put("Wall", edge+.5, k+.5);
       }
     }
-    return {id, items};
+    return board;
   });
   return readProject({format:FORMAT, version:1, kind, name, boards}, catalogue);
 }

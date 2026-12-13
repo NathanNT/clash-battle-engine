@@ -61,6 +61,9 @@ class NativeTrials(unittest.TestCase):
                 with self.subTest(name=doc["name"], board=board["id"]):
                     req = self.scenario(doc["kind"])
                     req.update(board=board, extended=doc.get("extended"), until=30)
+                    if doc["kind"] == "capital":
+                        x, y, w, h = self.catalogue["deployAreas"][board["id"]]
+                        req["orders"][0].update(x=min(49, x+w//2), y=min(49, y+h//2))
                     replay = self.simulate(req)
                     self.assertEqual(replay["engine"], "libg")
                     self.assertEqual(replay["rejected"], [])

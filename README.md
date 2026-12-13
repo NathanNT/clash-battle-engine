@@ -43,7 +43,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/android-api34
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Open [Clash Playground](http://127.0.0.1:8788/). The offline gallery includes [15 Home Villages](examples/villages/), 15 Builder Bases and 30 Capital Peak layouts. The last two collections were reconstructed from public images. Traps and levels may differ from the original bases. The demo uses optional local artwork. Game assets and extracted tables stay on your machine.
+Open [Clash Playground](http://127.0.0.1:8788/). The offline gallery includes [15 Home Villages](examples/villages/), 15 Builder Bases and 30 Clan Capital layouts across all nine districts. Filter by district and level to find a base. Builder Base and Clan Capital layouts were reconstructed from public images. Terrain, traps, walls and building levels are estimates. The demo uses optional local artwork. Game assets and extracted tables stay on your machine.
 
 ## Simulation and replays
 

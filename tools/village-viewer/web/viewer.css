@@ -1041,6 +1041,7 @@ body > .view-message { position: fixed; }
 }
 #plan-filters label { margin: 0; font-size: 14px; font-weight: 600; }
 #plan-filters select { min-width: 112px; width: auto; }
+#plan-filters #plan-district { max-width: 100%; }
 #plan-filters input { flex: 1; min-width: 0; max-width: 310px; }
 #plan-filters input::placeholder { color: var(--secondary); font-weight: 400; }
 #plan-count { margin-left: auto; color: var(--secondary); font-size: 14px; white-space: nowrap; }
@@ -1079,6 +1080,8 @@ body > .view-message { position: fixed; }
   #plan-catalogue[open] { gap: 9px; }
   #plan-filters:has(#find-plan:not([hidden])) label { position: absolute; clip-path: inset(50%); }
   #plan-filters select { min-width: 86px; }
+  #plan-filters:has(#plan-district:not([hidden])) { flex-wrap: wrap; gap: 6px; }
+  #plan-filters #plan-district { flex: 1 0 100%; }
   #plan-catalogue #find-plan { font-size: 14px; padding-inline: 7px; }
   #plan-catalogue h2 { font-size: 22px; }
   #plan-catalogue #catalogue-kinds button { padding: 5px 3px; font-size: 13px; min-height: 48px; }

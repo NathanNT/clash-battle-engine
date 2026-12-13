@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {createProject, readProject, fits, itemAt, allowed, stroke, boardIds, boardSize, hall, SIZE} from "./web/village-model.js";
 import {project, unproject, sheetPlacement, scenery, mortarFrame, atlasPlacement, visibleSize} from "./web/village-art.js";
 import {Trial,trialArmy} from "./web/village-trial.js";
+import {NativeTrial} from "./web/native-trial.js";
 import {districtTerrain} from "./web/village-terrain.js";
 import {placementBounds} from "./web/village-depth.js";
 
@@ -57,30 +58,86 @@ test("only extended builder projects can contain placements in the outer strip",
   assert.throws(()=>readProject({...build("capital"),extended:true},catalogue),/format/);
 });
 
-test("the library covers every available level with 15 Builder and 30 Peak plans",()=>{
+test("single districts validate the hall by district identity, including on reimport",()=>{
+  const doc=build("capital");
+  const single={...doc,single:true,boards:[doc.boards[1]]};
+  assert.deepEqual(readProject(single,catalogue),single);
+  for(const id of ["CapitalPeakDistrict","unlisted"]) {
+    assert.throws(()=>readProject({...single,boards:[{...single.boards[0],id}]},catalogue));
+  }
+});
+
+test("the catalogue contains 15 Builder Bases and 30 Capital layouts across all nine districts",()=>{
   const entries=JSON.parse(readFileSync(new URL("./web/public-plans.json",import.meta.url),"utf8"));
-  const sources=new Set(), layouts=new Set();
-  assert.equal(entries.length,45);
-  const builderCounts={3:1,4:1,5:2,6:3,7:2,8:2,9:2,10:2};
-  for(const [kind,first] of [["builder",3],["capital",1]]) {
-    for(let level=first;level<=10;level++) {
-      const plans=entries.filter(e=>e.project.kind===kind && e.level===level);
-      const count=kind==="builder"?builderCounts[level]:3;
-      assert.deepEqual(plans.map(e=>e.number),[1,2,3].slice(0,count));
-      for(const {project,source} of plans) {
-        assert.equal(new URL(source).protocol,"https:");
-        sources.add(source);
-        const paired=kind==="builder" && level>=6;
-        assert.equal(!!project.single,!paired);
-        assert.deepEqual(project.boards.map(b=>b.id),paired?["builder","outpost"]:
-          [kind==="builder"?"builder":"CapitalPeakDistrict"]);
-        assert.equal(project.boards[0].items.find(p=>p.key===hall(kind,0)).level,level);
-        layouts.add(JSON.stringify(project.boards.map(b=>b.items.map(p=>[p.key,p.x,p.y]).sort())));
-      }
+  const sources=new Set(), layouts=new Set(), ids=new Set();
+  const builder=entries.filter(e=>e.project.kind==="builder");
+  const capital=entries.filter(e=>e.project.kind==="capital");
+  assert.equal(builder.length,15);
+  assert.equal(capital.length,30);
+  assert.equal(entries.length,builder.length+capital.length);
+  for(const {project,source,level,number} of entries) {
+    assert.equal(new URL(source).protocol,"https:");
+    sources.add(source);
+    layouts.add(JSON.stringify(project.boards.map(b=>b.items.map(p=>[p.key,p.x,p.y]).sort())));
+    const [board]=project.boards;
+    ids.add([board.id,level,number].join("/"));
+    const paired=project.kind==="builder" && level>=6;
+    assert.equal(!!project.single,!paired);
+    assert.equal(project.boards.length,paired?2:1);
+    const district=project.kind==="capital" && board.id!=="CapitalPeakDistrict";
+    const halls=board.items.filter(p=>p.key===(district?"District Hall":hall(project.kind,0)));
+    assert.deepEqual(halls.map(p=>p.level),[level]);
+    if(district) {
+      assert.ok(board.obstacles.some(p=>p.type>=62 && p.type<=69));
+      assert.ok(board.obstacles.some(p=>p.type>=4 && p.type<=11));
+      assert.ok(board.obstacles.some(p=>p.type===1 || p.type===42));
+    } else if(project.kind==="builder") {
+      assert.deepEqual(project.boards.map(b=>b.id),paired?["builder","outpost"]:["builder"]);
     }
   }
   assert.equal(sources.size,entries.length);
   assert.equal(layouts.size,entries.length);
+  assert.equal(ids.size,entries.length);
+  for(const [level,count] of Object.entries({3:1,4:1,5:2,6:3,7:2,8:2,9:2,10:2})) {
+    assert.deepEqual(builder.filter(e=>e.level===Number(level)).map(e=>e.number),[1,2,3].slice(0,count));
+  }
+  const {districts}=districtCatalogue();
+  assert.deepEqual(new Set(capital.map(e=>e.project.boards[0].id)),new Set(districts));
+  for(const id of districts) {
+    const plans=capital.filter(e=>e.project.boards[0].id===id);
+    const levels=[...new Set(plans.map(p=>p.level))].sort((a,b)=>a-b);
+    assert.ok(levels.length>=2,id);
+    if(id==="CapitalPeakDistrict") {
+      assert.deepEqual(levels,[6,7,8,9,10]);
+      for(const level of levels) assert.deepEqual(plans.filter(p=>p.level===level).map(p=>p.number),[1]);
+    } else assert.equal(levels.length,plans.length,id);
+  }
+});
+
+test("a shot launched at a window boundary has the same direction live and in replay",async()=>{
+  const frame=t=>[t,[],[],[],[]];
+  const sample=(tick,x,y)=>[tick,[[502000000,78000032,x,y]],[]];
+  const launch=sample(750,15090,7761);
+  let release;
+  const pending=new Promise(resolve=>{ release=resolve; });
+  async function request({from,until}) {
+    if(from) await pending;
+    const samples=from?[launch,sample(752,15253,7815)]:[launch];
+    return {engine:"libg",frames:[frame(from),frame(until)],actors:{},rejected:[],
+      score:{finalized:false},fire:{first:from?750:0,samples,hints:{}}};
+  }
+  const trial=new NativeTrial(build("capital"),modes.capital,0,null,null,{},request,()=>{},assert.fail);
+  await trial.load(0);
+  trial.display(239);
+  const next=trial.load(240);
+  assert.equal(trial.step(),false);
+  assert.equal(trial.tick,239);
+  release();
+  await next;
+  assert.ok(trial.step());
+  assert.equal(trial.tick,240);
+  assert.deepEqual(trial.flight.shots[0].slice(4),[163,54]);
+  assert.deepEqual(trial.replay()(240).flight.shots,trial.flight.shots);
 });
 
 test("editor anchors preserve scale and distinguish the visible border from placement cells",()=>{
@@ -199,6 +256,25 @@ function districtCatalogue() {
   };
   return {modes,districts:Object.keys(deployAreas),terrainArt,deployAreas};
 }
+
+test("new districts inherit the measured terrain, keep an accessible hall and survive export",()=>{
+  const cat=districtCatalogue();
+  const plans=JSON.parse(readFileSync(new URL("./web/public-plans.json",import.meta.url),"utf8"));
+  cat.districtObstacles=Object.fromEntries(plans.filter(p=>p.project.kind==="capital").map(({project})=>{
+    const [board]=project.boards;
+    return [board.id,board.obstacles];
+  }));
+  const doc=createProject(cat,"capital","Districts");
+  assert.deepEqual(readProject(JSON.parse(JSON.stringify(doc)),cat),doc);
+  for(const [index,board] of doc.boards.entries()) {
+    assert.deepEqual(board.obstacles,cat.districtObstacles[board.id]);
+    const terrain=districtTerrain(cat,board.id,board.obstacles);
+    const [x,y]=terrain.deploy;
+    const trial=new Trial(doc,modes.capital,index,null,terrain);
+    assert.ok(trial.deploy("guard",x,y));
+    assert.ok(trial.districtRoutes().next[y*50+x]>=0,board.id);
+  }
+});
 
 test("every walkable district tile has a route to the hall, including each deployment area",()=>{
   const cat=districtCatalogue(), doc=createProject(cat,"capital","Districts");

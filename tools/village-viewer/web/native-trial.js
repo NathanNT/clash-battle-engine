@@ -268,6 +268,9 @@ export class NativeTrial extends Trial {
       this.load(this.tick);
       return false;
     }
+    // A shot launched on the last sample needs the next window to determine
+    // its direction. Keep playback and seeking on the same trajectory.
+    if(this.firing && this.pendingCall && this.tick+1===this.computed) return false;
     this.display(this.tick+1);
     const allSent=this.log.length && !this.log.some(o=>o.at>this.tick);
     if(this.tick>=this.limit || allSent && this.terminal?.finalized &&
