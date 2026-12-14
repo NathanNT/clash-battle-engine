@@ -22,14 +22,20 @@ export function districtTerrain(catalogue, id, obstacles) {
   function each(x,y,w,h,visit) {
     for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) visit(j*size+i);
   }
-  each(...deploy, i => reserved[i]=1);
+  const deploymentCell=2, shore=new Set();
+  each(...deploy, i => reserved[i]=deploymentCell);
   function put(type,x,y) {
     const art = catalogue.terrainArt[type];
     if(!art || ![type,x,y].every(Number.isInteger)) throw Error("terrain");
     const {w,h,passable,buildable} = art;
     if (x<0 || y<0 || x+w>size || y+h>size) throw Error("District bounds: "+id);
     each(x,y,w,h,i=>{
-      if (reserved[i]) throw Error("District overlap: "+id+" "+x+","+y);
+      // Some photographed lakes extend into the inner edge of the
+      // deployment strip. The outer lane must remain entirely clear.
+      if (reserved[i]===deploymentCell && obstacles && deploy[2]>=2 && x===deploy[0] && x>0 &&
+          art.water && !passable && !buildable && w===1 && h===1) {
+        shore.add(i);
+      } else if (reserved[i]) throw Error("District overlap: "+id+" "+x+","+y);
       reserved[i]=Number(!buildable);
       blocked[i]=Number(!passable);
     });
@@ -81,6 +87,13 @@ export function districtTerrain(catalogue, id, obstacles) {
   const rocks = (...groups)=>groups.forEach(([type,x,y])=>put(type,x,y));
   if(obstacles) {
     for(const entry of obstacles) put(entry?.type,entry?.x,entry?.y);
+    if(shore.size) {
+      const water=new Set(objects.filter(o=>o.water && !o.passable).map(o=>o.y*size+o.x));
+      for(const i of shore) {
+        if(!water.has(i-1) || !(shore.has(i-size) || shore.has(i+size)))
+          throw Error("District overlap: "+id+" disconnected shore");
+      }
+    }
   } else switch (id) {
     case "CapitalPeakDistrict":
       water([[44,0,2,50],[46,0,3,7],[46,7,2,2],[42,13,2,5],[40,15,2,3],

@@ -5,7 +5,7 @@ import {createProject, readProject, fits, itemAt, allowed, stroke, boardIds, boa
 import {project, unproject, sheetPlacement, scenery, mortarFrame, atlasPlacement, visibleSize} from "./web/village-art.js";
 import {Trial,trialArmy} from "./web/village-trial.js";
 import {NativeTrial} from "./web/native-trial.js";
-import {districtTerrain} from "./web/village-terrain.js";
+import {districtTerrain,districtZone} from "./web/village-terrain.js";
 import {placementBounds} from "./web/village-depth.js";
 
 test("the cart mortar selects a fixed screen bearing from the isometric target",()=>{
@@ -89,7 +89,13 @@ test("the catalogue contains 15 Builder Bases and 30 Capital layouts across all 
     assert.deepEqual(halls.map(p=>p.level),[level]);
     if(district) {
       assert.ok(board.obstacles.some(p=>p.type>=62 && p.type<=69));
-      assert.ok(board.obstacles.some(p=>p.type>=4 && p.type<=11));
+      // The photographed Barbarian Camps have dry crossings between pools.
+      const bridges=board.obstacles.filter(p=>p.type>=4 && p.type<=11);
+      assert.equal(bridges.length>0,board.id!=="BarbarianCampDistrict",project.name);
+      if(board.id==="BarbarianCampDistrict" && level===3) {
+        for(const y of [29,34,35,36])
+          assert.ok(board.items.some(p=>p.key==="Wall" && p.x===35 && p.y===y));
+      }
       assert.ok(board.obstacles.some(p=>p.type===1 || p.type===42));
     } else if(project.kind==="builder") {
       assert.deepEqual(project.boards.map(b=>b.id),paired?["builder","outpost"]:["builder"]);
@@ -273,6 +279,22 @@ function districtCatalogue() {
   };
   return {modes,districts:Object.keys(deployAreas),terrainArt,deployAreas};
 }
+
+test("photographed shores leave an open deployment lane and cannot hide overlaps",()=>{
+  const cat=districtCatalogue(), id="DragonCliffDistrict";
+  const lake=[22,23,24].flatMap(y=>[{type:14,x:48,y},{type:1,x:47,y}]);
+  const terrain=districtTerrain(cat,id,lake);
+  const zone=districtZone({size:50,terrain,items:[],effects:[]});
+  for(const y of [22,23,24]) {
+    assert.equal(zone.reachable[y*50+48],0);
+    assert.equal(zone.reachable[y*50+49],1);
+    assert.equal(terrain.canBuild(48,y,1,1),false);
+  }
+  for(const bad of [lake.slice(0,2),lake.slice(0,-1),[...lake,lake[0]],
+                    [...lake,{type:1,x:49,y:22}],[{type:5,x:48,y:22}],[{type:62,x:48,y:22}]]) {
+    assert.throws(()=>districtTerrain(cat,id,bad),/overlap/);
+  }
+});
 
 test("new districts inherit the measured terrain, keep an accessible hall and survive export",()=>{
   const cat=districtCatalogue();
