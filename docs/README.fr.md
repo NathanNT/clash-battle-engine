@@ -58,14 +58,17 @@ L’[exemple de rejeu](catalog-replay.md) part d’un layout du catalogue, lance
 
 | Projet | Rôle |
 | --- | --- |
-| Clash Layout DB | Notre catalogue compte environ 5 000 plans de villages, classés par HDV et par type de base. Les 15 villages du Playground en sont issus. |
-| Clash Layout Resolver | Convertit un lien de partage en plan structuré. Il peut aussi exporter le village adverse tel que le jeu le charge pour une attaque multijoueur, avec les positions et les niveaux réels des bâtiments. |
-| Scripts de stratégie | Nous développons des scripts d’attaque pour environ 80 compositions d’armée. Chaque stratégie choisit où déployer les troupes et quand lancer les sorts. Retrouve l’attaque HDV 17 du script RC Walk Root Riders en [vue isométrique](images/clash-playground-attack.gif) ou en [vue de haut](images/clash-playground-top-down.png). |
+| Clash Layout DB | Notre catalogue compte environ 5 000 plans, classés par HDV et par type de base. Les [15 plans du village principal](../examples/villages/) fournis avec Clash Playground en sont issus. |
+| Clash Layout Resolver | Cet outil interne utilise une session de jeu authentifiée pour récupérer des plans à partir de liens de partage. Le résolveur connecté fonctionne séparément du simulateur. Seuls les [outils de traitement hors ligne des plans enregistrés](../tools/share-link-resolver/) figurent dans ce dépôt. |
+| Visual Layout Resolver | La vision par ordinateur permet de reconstituer des villages à partir de captures d’écran sans se connecter au jeu. C’est ainsi que nous avons obtenu les [15 plans de la Maison des ouvriers et les 30 plans de la capitale de clan](../tools/village-viewer/web/public-plans.json). |
+| Scripts de stratégie | Nos scripts s’exécutent uniquement dans des simulations hors ligne. Nous développons des stratégies pour environ 80 compositions d’armée afin de tester où déployer les troupes et quand lancer les sorts. Retrouve l’attaque RC Walk Root Riders à l’HDV 17 en [vue isométrique](images/clash-playground-attack.gif) ou en [vue de haut](images/clash-playground-top-down.png). |
 | Clash of Clans | Notre projet de recherche documente les mécaniques de combat, les formats de fichiers et les ressources du jeu. Les données de référence sont conservées par version du client. |
-| Clash RL | Un modèle d’apprentissage par renforcement joue sur le moteur et utilise les résultats des combats pour apprendre à choisir ses actions. Sa publication est prévue. |
+| Clash RL | Nous entraînons un modèle d’apprentissage par renforcement sur des combats simulés pour explorer le coaching assisté par IA. Sa publication est prévue. |
 
 Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle unité ou défense demandait de réimplémenter et de vérifier ses règles, et des écarts de timing pouvaient changer l’issue du combat. Le moteur C++, son visualiseur et sa capture sont disponibles dans la [branche archive](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 
 </details>
 
-Le code original est sous [licence MIT](../LICENSE). Clash Playground, la vidéo et les captures sont du contenu de fans non officiel. [Politique de contenu de fans de Supercell](https://supercell.com/en/fan-content-policy/fr/)
+Ce contenu n’est pas officiel et n’a pas reçu le soutien de Supercell. Pour en savoir plus, consulte le [règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/).
+
+[Avertissement complet](DISCLAIMER.fr.md) · [Licence MIT du code original](../LICENSE)

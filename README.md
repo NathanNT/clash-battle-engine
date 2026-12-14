@@ -58,14 +58,17 @@ This checkout contains the bridge sources and worker executable. The full runtim
 
 | Project | Role |
 | --- | --- |
-| Clash Layout DB | Our catalog holds about 5,000 village layouts, organized by Town Hall level and base type. The 15 villages in Clash Playground come from this collection. |
-| Clash Layout Resolver | Converts a share link into a structured layout. It can also export the opponent’s village as the game loads it for a multiplayer attack, including the actual building positions and levels. |
-| Attack strategy scripts | We’re developing attack scripts for about 80 army compositions. Each strategy chooses where to deploy troops and when to cast spells. See the RC Walk Root Riders script in action at Town Hall 17 in [isometric view](docs/images/clash-playground-attack.gif) or [top-down view](docs/images/clash-playground-top-down.png). |
+| Clash Layout DB | Our catalog holds about 5,000 layouts, organized by Town Hall level and base type. It supplied the [15 Home Village layouts](examples/villages/) bundled with Clash Playground. |
+| Clash Layout Resolver | This internal tool uses a signed-in game session to retrieve layouts from share links. The connected resolver is separate from the simulator. This repository includes only the [offline tools for processing saved layouts](tools/share-link-resolver/). |
+| Visual Layout Resolver | We use computer vision to reconstruct villages from screenshots without connecting to the game. This is how we built the [15 Builder Base and 30 Clan Capital layouts](tools/village-viewer/web/public-plans.json). |
+| Attack strategy scripts | Our scripts run only in offline simulations. We’re developing strategies for about 80 army compositions to test troop placement and spell timing. Watch RC Walk Root Riders at Town Hall 17 in [isometric view](docs/images/clash-playground-attack.gif) or [top-down view](docs/images/clash-playground-top-down.png). |
 | Clash of Clans | Our research project documents combat mechanics, file formats and game assets. We keep reference data for each client version we study. |
-| Clash RL | A reinforcement learning model plays attacks on the engine and uses battle outcomes to learn which actions to take. We plan to release the model. |
+| Clash RL | We train a reinforcement learning model on simulated battles to explore AI-assisted coaching. We plan to release the model. |
 
 We started with a deterministic C++ simulator. Each new unit or defense added rules to reimplement and validate, and small timing differences could change the result of an attack. The C++ engine, viewer and screenshot are available in the [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 
 </details>
 
-The original code is [MIT licensed](LICENSE). Clash Playground, the video and the screenshots are unofficial fan content. [Supercell Fan Content Policy](https://supercell.com/en/fan-content-policy/)
+This material is unofficial and is not endorsed by Supercell. For more information, see [Supercell’s Fan Content Policy](https://supercell.com/en/fan-content-policy/).
+
+[Full disclaimer](DISCLAIMER.md) · [MIT license for original code](LICENSE)
