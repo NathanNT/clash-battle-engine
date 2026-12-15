@@ -55,6 +55,8 @@ class PublicPreviewTests(unittest.TestCase):
             with self.subTest(layout=row["id"]):
                 scene = self.fetch("/api/scene", {"layout": row["id"]})
                 self.assertEqual(scene["generation"]["target_town_hall_level"], row["th"])
+                halls = [item["level"] for item in scene["objects"] if item["buildingClass"] == "Town Hall"]
+                self.assertEqual(halls, [row["th"]])
                 self.assertTrue(scene["objects"])
                 self.assertTrue(all(item["sprite"] is None for item in scene["objects"]))
 

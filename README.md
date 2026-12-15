@@ -23,17 +23,21 @@ Build a base in the **Clash Playground** [village editor](tools/village-viewer/R
 
 ### Offline preview
 
-Use the [preview](tools/village-viewer/README.md#explore-the-villages) to explore the 15 bundled Home Village layouts from Town Hall 7 through 19. It only requires Python 3.11 or later.
+From the repository root, run the preview with Python 3.11 or later. On Windows, replace `python3` with `py -3`.
 
 ```sh
 python3 tools/village-viewer/preview.py
 ```
 
+With the server running, open [TH17 War #132 in isometric view](http://127.0.0.1:8788/?layout=th17-76f4e8ad7e7993e8) or [TH19 Defense #10 in top-down view](http://127.0.0.1:8788/?layout=th19-2f03efe41b696c5f&view=plan). Click a building to inspect it. Bookmark the page to return to the same village and view.
+
+The [preview](tools/village-viewer/README.md#explore-the-villages) uses geometric markers for 15 Home Villages from TH7 to TH19. The [full demo](docs/media/clash-playground-v1-demo.gif) shows combat with optional local artwork.
+
 ### Editors and battles
 
-Follow the [full app setup](tools/village-viewer/README.md#start-the-full-application) for Linux or Windows. Once the local game database is ready, you can start the editors, Builder Base and Clan Capital with `python3 tools/village-viewer/serve.py`.
-
-To simulate a battle, follow the [engine quickstart](tools/clash-replay/README.md#first-combat). It uses the supported APK and Android NDK r30 to compile the bridge locally and verify a reference combat. Start the interface with the prepared runtime.
+1. Choose your [runtime](tools/village-viewer/README.md#start-the-full-application) and check the supported APK version. Use Docker with a local Android system archive on Linux or WSL2, or connect an offline Android x86-64 VM over ADB.
+2. Follow the [engine quickstart](tools/clash-replay/README.md#first-combat) to build the bridge with Android NDK r30 and prepare the game database. The [reference battle](examples/reference-19.32.4/result.json) should give **3 stars, 100% destruction, final tick 1316** on three consecutive runs.
+3. If the preview is running, stop it with `Ctrl+C` to free port 8788. For editing only, run `python3 tools/village-viewer/serve.py` with the prepared database. For battles, use one of the Linux commands below or follow the [Windows instructions](tools/village-viewer/README.md#android-x86-64-vm).
 
 ```sh
 # Linux x86-64 or WSL2 with Docker and a local Android userland archive
@@ -43,7 +47,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /path/to/android-api34
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Open [Clash Playground](http://127.0.0.1:8788/). The offline gallery includes [15 Home Villages](examples/villages/), 15 Builder Bases and 30 Clan Capital layouts across all nine districts. Filter by district and level to find a base. Builder Base and Clan Capital layouts were reconstructed from public images. Terrain, traps, walls and building levels are estimates. The demo uses optional local artwork. Game assets and extracted tables stay on your machine.
+Open [Clash Playground](http://127.0.0.1:8788/). The offline gallery includes [15 Home Villages](examples/villages/), 15 Builder Bases and 30 Clan Capital layouts across all nine districts. Filter by district and level to find a base. Builder Base and Clan Capital layouts were reconstructed from public images. Terrain, traps, walls and building levels are estimates. Game assets and extracted tables stay on your machine.
 
 ## Simulation and replays
 

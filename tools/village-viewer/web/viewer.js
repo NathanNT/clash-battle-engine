@@ -1575,6 +1575,7 @@ function setView(mode) {
   byId("view-iso").setAttribute("aria-pressed", String(!plan));
   byId("view-plan").setAttribute("aria-pressed", String(plan));
   canvas.setAttribute("aria-label", t(plan ? "canvas_top" : "canvas_iso"));
+  if (previewOnly && scene) updatePreviewLink();
   updateCaption();
   if (scene) inspect(scene.objects.find(item => item.id === selected));
   fit();
@@ -2078,6 +2079,16 @@ new ResizeObserver(resize).observe(canvas);
 document.fonts.ready.then(invalidateWorld);
 updateProgression();
 const pageLanguage = document.documentElement.lang;
+const previewOnly = document.documentElement.hasAttribute("data-preview");
+
+function updatePreviewLink() {
+  const url = new URL("/", location.origin);
+  url.searchParams.set("layout", scene.defenseKey);
+  if (viewMode === "plan") url.searchParams.set("view", "plan");
+  if (new URLSearchParams(location.search).has("lang")) url.searchParams.set("lang", pageLanguage);
+  if (url.href !== location.href) history.replaceState(null, "", url);
+}
+
 function updateSource(layout) {
   const source = scene.recorded ? "recording" : layout.origin ?? "catalogue";
   showSource(source);
@@ -2085,6 +2096,7 @@ function updateSource(layout) {
   tags.textContent = source === "catalogue" ? [t("editor_catalogue"), layout.tags].filter(Boolean).join(" · ") : t("ve_" + source);
   tags.hidden = !tags.textContent;
   if (scene.recorded) return;
+  if (previewOnly) return updatePreviewLink();
 
   const url = new URL(location.href);
   const editor = new URL("/village-editor", location.origin);
@@ -2118,7 +2130,6 @@ function visitEditor(kind, project) {
 function visitPublicPlan(kind,id) {
   location.assign("/village-editor?"+new URLSearchParams({lang:pageLanguage,type:kind,play:"1",plan:id}));
 }
-const previewOnly = document.documentElement.hasAttribute("data-preview");
 if (!previewOnly) setupVillagePicker();
 byId("village-type").addEventListener("change", event => {
   const kind = event.target.value;
@@ -2206,9 +2217,12 @@ function openEditorHome(project, origin="draft", savedId=null, fromEditor=false)
   loadScene(true);
 }
 async function startVillage() {
-  if (previewOnly) return loadCatalogue();
   const query = new URLSearchParams(location.search);
   const requested=query.get("layout");
+  if (previewOnly) {
+    if (query.get("view") === "plan") setView("plan");
+    return loadCatalogue(requested);
+  }
   if(requested) {
     query.delete("layout");
     history.replaceState(null,"","/?"+query);

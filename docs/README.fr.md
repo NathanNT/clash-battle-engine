@@ -23,17 +23,21 @@ Crée ta base dans l’[éditeur de villages](../tools/village-viewer/README.fr.
 
 ### Aperçu hors ligne
 
-L’[aperçu](../tools/village-viewer/README.fr.md#ouvrir-laperçu) permet d’explorer les 15 plans du village principal, de l’HDV 7 à l’HDV 19. Python 3.11 ou plus récent suffit.
+Depuis la racine du dépôt, lance l’aperçu avec Python 3.11 ou plus récent. Sous Windows, remplace `python3` par `py -3`.
 
 ```sh
 python3 tools/village-viewer/preview.py
 ```
 
+Une fois le serveur lancé, ouvre [l’HDV 17 Guerre n° 132 en vue isométrique](http://127.0.0.1:8788/?layout=th17-76f4e8ad7e7993e8&lang=fr) ou [l’HDV 19 Défense n° 10 en vue de haut](http://127.0.0.1:8788/?layout=th19-2f03efe41b696c5f&view=plan&lang=fr). Clique sur un bâtiment pour l’inspecter. Ajoute la page à tes favoris pour retrouver le même village sous le même angle.
+
+L’[aperçu](../tools/village-viewer/README.fr.md#ouvrir-laperçu) présente 15 villages principaux, de l’HDV 7 à l’HDV 19, avec des repères géométriques. La [démo complète](media/clash-playground-v1-demo.gif) montre les combats avec les graphismes locaux facultatifs.
+
 ### Éditeurs et combats
 
-Suis le [guide du mode complet](../tools/village-viewer/README.fr.md#lancer-le-mode-complet) pour Linux ou Windows. Une fois la base de données du jeu prête, lance `python3 tools/village-viewer/serve.py` pour accéder aux éditeurs, à la Maison des ouvriers et à la Capitale de clan.
-
-Pour simuler un combat, suis le [démarrage rapide du moteur](../tools/clash-replay/README.fr.md#premier-combat). Il compile le pont localement avec le NDK Android r30, prépare les données depuis l’APK compatible et vérifie un combat de référence. Lance ensuite l’interface avec le runtime préparé.
+1. Choisis ton [environnement d’exécution](../tools/village-viewer/README.fr.md#lancer-le-mode-complet) et vérifie la version de l’APK compatible. Utilise Docker avec une archive système Android locale sous Linux ou WSL2, ou connecte une VM Android x86-64 hors ligne via ADB.
+2. Suis le [guide du moteur](../tools/clash-replay/README.fr.md#premier-combat) pour compiler le pont avec le NDK Android r30 et préparer la base de données du jeu. Le [combat de référence](../examples/reference-19.32.4/result.json) doit donner **3 étoiles, 100 % de destruction et un dernier tick à 1316** trois fois de suite.
+3. Si l’aperçu tourne encore, arrête-le avec `Ctrl+C` pour libérer le port 8788. Pour utiliser uniquement les éditeurs, lance `python3 tools/village-viewer/serve.py` une fois la base de données prête. Pour les combats, utilise l’une des commandes Linux ci-dessous ou suis les [instructions pour Windows](../tools/village-viewer/README.fr.md#vm-android-x86-64).
 
 ```sh
 # Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
@@ -43,7 +47,7 @@ bash tools/village-viewer/run_linux.sh --resident-runtime /chemin/vers/android-a
 bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 ```
 
-Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). La galerie hors ligne comprend [15 villages principaux](../examples/villages/), 15 plans de la Maison des ouvriers et 30 plans de la capitale de clan répartis entre les neuf districts. Tu peux filtrer les plans par district et par niveau. Les deux dernières séries ont été reconstituées à partir d’images publiques. Le terrain, les pièges, les remparts et les niveaux des bâtiments sont estimés. La vidéo utilise des graphismes locaux facultatifs. Les ressources et les tables extraites du jeu restent sur ta machine.
+Ouvre [Clash Playground](http://127.0.0.1:8788/?lang=fr). La galerie hors ligne comprend [15 villages principaux](../examples/villages/), 15 plans de la Maison des ouvriers et 30 plans de la capitale de clan répartis entre les neuf districts. Tu peux filtrer les plans par district et par niveau. Les deux dernières séries ont été reconstituées à partir d’images publiques. Le terrain, les pièges, les remparts et les niveaux des bâtiments sont estimés. Les ressources et les tables extraites du jeu restent sur ta machine.
 
 ## Simulation et rejeux
 

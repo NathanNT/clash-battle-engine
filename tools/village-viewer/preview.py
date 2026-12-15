@@ -30,7 +30,10 @@ def sample_scene(key):
     objects = []
     for index, item in enumerate(village["layout"]["objects"]):
         style = TYPES[str(item["data"]["global_id"])]
-        objects.append({**style, "id": index, "x": item["x"], "y": item["y"], "level": item["level"],
+        level = item["level"]
+        if level is None and style["buildingClass"] == "Town Hall":
+            level = village["town_hall_level"]
+        objects.append({**style, "id": index, "x": item["x"], "y": item["y"], "level": level,
                         "orientation": item["orientation"], "hitpoints": None, "sprite": None})
     return {"board": {"left": 0, "top": 0, "right": 50, "bottom": 50},
             "playArea": {"left": 3, "top": 3, "right": 47, "bottom": 47},
