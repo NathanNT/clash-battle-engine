@@ -130,6 +130,23 @@ placements. Avec Rappel, une carte permet de redéployer les unités récupéré
 Le JSON d’une attaque terminée peut être rouvert avec **Ouvrir un fichier
 de rejeu**. Il contient le village, l’armée et les ordres horodatés.
 
+### Studio de replay
+
+Ouvre le **Studio de replay** dans le panneau **Attaque** ou sous le score
+après un combat du village principal. Le Studio démarre avec une seule attaque.
+Déplace le curseur ou sélectionne un événement dans **Analyse** pour accéder
+au moment correspondant. Sélectionne un ordre pour le déplacer sur la carte
+ou dans le temps. Chaque piste conserve son historique de modifications.
+
+À gauche, **+ Comparer** permet d’ouvrir un deuxième replay ou de dupliquer
+le premier. Les deux attaques restent synchronisées. Tu peux exporter la
+variante en JSON ou enregistrer un extrait en GIF ou WebM. Le fichier
+d’origine reste intact.
+
+Le Studio nécessite un moteur actif qui fournit les données visuelles des
+troupes. Les liens fonctionnent sur le même serveur local pendant 24 heures
+au maximum et disparaissent à son arrêt.
+
 ## Intégration
 
 Les mêmes réglages `armyProgression` servent à l’aperçu, au planifié et au

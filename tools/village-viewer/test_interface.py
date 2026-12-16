@@ -181,10 +181,16 @@ class InterfaceTest(unittest.TestCase):
             controls = Controls(index_page("fr", page).decode())
             self.assertTrue((layers | {"replay-effects", "replay-options"}).issubset(controls.ids))
             self.assertTrue({"show-deployment", "show-traps", "show-animations", "show-defense-debug", "show-troop-numbers",
-                             "defense-debug-count", "local-health", "live-history", "live-events"}.issubset(controls.ids))
+                             "defense-debug-count", "local-health"}.issubset(controls.ids))
             if page == "index.html":
+                self.assertTrue({"open-studio", "replay-result", "battle-info", "battle-details",
+                                 "live-replay", "live-download"}.issubset(controls.ids))
+                self.assertFalse({"live-history", "live-events"}.intersection(controls.ids))
                 self.assertTrue({"live-" + name for name in ("layer-destruction", "health", "actors", "actor-health",
                                   "projectiles", "spells", "defenses", "effects")}.issubset(controls.ids))
+            else:
+                self.assertTrue({"live-history","live-events"}.issubset(controls.ids))
+                self.assertNotIn("open-studio",controls.ids)
         self.assertTrue({"local-mode", "local-config", "trial-hp", "trial-tile", "trial-size"}.issubset(controls.ids))
         for page in ("index.html", "village-editor.html"):
             ids = Controls(index_page("en", page).decode()).ids

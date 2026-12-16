@@ -176,6 +176,11 @@ export function replayPlayback(replay, settings, callbacks) {
   }
 
   return {
+    // The Studio owns the clock. A backward seek rebuilds all incremental
+    // timelines, including the damage deltas, in its renderer.
+    drawAt(tick) {
+      if (!stopped) drawState(tick * tickMs, tick, tick >= result.finalTick);
+    },
     start() { advance(performance.now(), settings.instant); },
     update(next) { advance(performance.now(), next.instant, next); },
     finish() { advance(performance.now(), true); },

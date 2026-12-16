@@ -121,9 +121,11 @@ function fit(anchor = null) {
   const maxX = Math.max(...corners.map(p => p.x));
   const minY = Math.min(...corners.map(p => p.y)) - (viewMode === "iso" ? 58 : 0);
   const maxY = Math.max(...corners.map(p => p.y)) + (viewMode === "iso" ? 23 : 0);
-  const padding = Math.min(124, Math.max(102, screen.width * .15));
-  const visibleTop = mapToolbar.offsetTop + mapToolbar.offsetHeight + 4;
-  const visibleBottom = getComputedStyle(footer).getPropertyValue("--side-tools") ? screen.height - 5 : footer.offsetTop - 8;
+  const stage = document.documentElement.hasAttribute("data-replay-stage");
+  const padding = stage ? 20 : Math.min(124, Math.max(102, screen.width * .15));
+  const visibleTop = stage ? 10 : mapToolbar.offsetTop + mapToolbar.offsetHeight + 4;
+  const visibleBottom = stage ? screen.height - 10 :
+    getComputedStyle(footer).getPropertyValue("--side-tools") ? screen.height - 5 : footer.offsetTop - 8;
   const visibleHeight = Math.max(screen.height / 3, visibleBottom - visibleTop);
   camera.fit = Math.min((screen.width - padding) / (maxX - minX), visibleHeight / (maxY - minY));
   camera.scale = camera.fit * (anchor?.zoom ?? 1);
@@ -1365,6 +1367,16 @@ function draw() {
   if (zoom.value !== percentage) zoom.value = percentage;
 }
 
+export function studioTile(x, y) {
+  return deploymentTile(villagePoint(x, y));
+}
+
+export function studioAnchor(node, x, y) {
+  const point = project(x+.5,y+.5);
+  node.style.left = (point.x*camera.scale+camera.x)/screen.width*100+"%";
+  node.style.top = (point.y*camera.scale+camera.y)/screen.height*100+"%";
+}
+
 function villagePoint(x, y) {
   const px = (x - camera.x) / camera.scale;
   const py = (y - camera.y) / camera.scale;
@@ -1750,7 +1762,7 @@ async function loadCatalogue(preferredId) {
     const preferred=catalogue.find(row=>row.id===preferredId)??previous;
     populateLevels(catalogue.map(row => row.th), preferred?.th ?? 18);
     populatePlans(preferred?.id);
-    if (currentLayout()) loadScene(true);
+    if (currentLayout()) await loadScene(true);
     else message(t("import_prompt"));
   } catch (error) {
     message(error.message, true);
@@ -2214,7 +2226,7 @@ function openEditorHome(project, origin="draft", savedId=null, fromEditor=false)
   populateLevels([th], th);
   layoutSortButton.disabled = true;
   byId("layout-tags").hidden = true;
-  loadScene(true);
+  return loadScene(true);
 }
 async function startVillage() {
   const query = new URLSearchParams(location.search);
@@ -2241,7 +2253,7 @@ async function startVillage() {
         ? JSON.parse(sessionStorage.getItem(TRANSFER))
         : JSON.parse(localStorage.getItem(SAVE_PREFIX + savedId))?.doc;
       const clean = readProject(project, await getVillageCatalogue());
-      openEditorHome(clean, savedId ? "library" : "draft", savedId, fromEditor);
+      await openEditorHome(clean, savedId ? "library" : "draft", savedId, fromEditor);
       if(dialog==="catalogue") byId(dialog).click();
       return;
     } catch { fileNotice(t("ve_invalid"), true); }
@@ -2249,4 +2261,4 @@ async function startVillage() {
   await loadCatalogue(requested);
   if(dialog==="catalogue") byId(dialog).click();
 }
-startVillage();
+export const initialVillage = document.documentElement.hasAttribute("data-replay-stage") ? Promise.resolve() : startVillage();

@@ -608,6 +608,10 @@ class Viewer(BaseHTTPRequestHandler):
             else:
                 self.send_error(404)
             return
+        if path == "/replay-stage":
+            body = index_page(self.lang, "index.html").replace(b"<html ", b"<html data-replay-stage ", 1)
+            self.reply(body, "text/html; charset=utf-8", lang=self.lang)
+            return
         if path in ("/", "/army-editor", "/village-editor"):
             lang = self.lang
             page = "index.html" if path == "/" else path[1:] + ".html"
@@ -696,6 +700,9 @@ class Viewer(BaseHTTPRequestHandler):
             "/inference.js": ("inference.js", "text/javascript; charset=utf-8"),
             "/live-mode.js": ("live-mode.js", "text/javascript; charset=utf-8"),
             "/replay-playback.js": ("replay-playback.js", "text/javascript; charset=utf-8"),
+            "/studio.js": ("studio.js", "text/javascript; charset=utf-8"),
+            "/studio-export.js": ("studio-export.js", "text/javascript; charset=utf-8"),
+            "/studio.css": ("studio.css", "text/css; charset=utf-8"),
             "/army-editor.js": ("army-editor.js", "text/javascript; charset=utf-8"),
             "/army-editor.css": ("army-editor.css", "text/css; charset=utf-8"),
             "/village-editor.css": ("village-editor.css", "text/css; charset=utf-8"),
@@ -733,7 +740,7 @@ class Viewer(BaseHTTPRequestHandler):
     def do_POST(self):
         route = urlsplit(self.path).path
         live_route = LIVE_ROUTE.fullmatch(route)
-        if (route not in ("/api/scene", "/api/inference", "/api/army", "/api/army-library", "/api/live", "/api/replay", "/api/trial")
+        if (route not in ("/api/scene", "/api/inference", "/api/army", "/api/army-library", "/api/live", "/api/replay", "/api/trial", "/api/studio")
                 and (not live_route or live_route[2] == "recording")):
             self.send_error(404)
             return
@@ -745,6 +752,10 @@ class Viewer(BaseHTTPRequestHandler):
             if not 0 < length <= 16 * 1024 * 1024:
                 raise MessageError("file_too_large")
             req = json.loads(self.rfile.read(length))
+            if route == "/api/studio":
+                from replay_studio import dispatch
+                self.json(dispatch(self, req))
+                return
             if route == "/api/trial":
                 if not getattr(self.server.replay, "district_available", False):
                     raise ReplayUnavailable("trial_upgrade")
@@ -906,11 +917,19 @@ class Viewer(BaseHTTPRequestHandler):
     def live_command(self, identity, operation, req):
         battle = self.server.live_battles.get(identity)
         if operation == "step":
-            self.json(battle.step(req))
+            response = battle.step(req)
+            if response.get("recordingAvailable") and req.get("control") != "close" and hasattr(self.server, "studio"):
+                from replay_studio import remember
+                doc, _, _, _ = battle.recording()
+                remember(self, response, doc)
+            self.json(response)
             return
         view = ReplayView.parse(req["visualization"])
         document, events, placed, original = battle.recording()
         response = self.replay_output(document, events, recording_ticks(document["end_tick"]), placed, view)
+        if req.get("studio"):
+            from replay_studio import remember
+            remember(self, response, document)
         response["matchesRecording"] = all(response["result"][key] == original[key] for key in RECORDING_SCORE)
         self.json(response)
 
@@ -919,18 +938,28 @@ class Viewer(BaseHTTPRequestHandler):
             raise ReplayUnavailable("engine_unconfigured")
         view = ReplayView.parse(req.get("visualization"))
         document, expected = recording_input(req.get("recording"))
+        response = self.render_recording(document, expected, view, *self.recorded_scene(document))
+        if req.get("studio"):
+            from replay_studio import remember
+            remember(self, response, document)
+        self.json(response)
+
+    def recorded_scene(self, document):
         village, placed, crafted = recording_village(document)
         town_hall = village["village"]["town_hall_level"]
         scene = visual_scene(village, self.server.sprites)
         if not scene["playArea"]:
             raise MessageError("requires_home_village")
         set_recorded_defenses(scene, town_hall, crafted)
+        return scene, placed, town_hall
+
+    def render_recording(self, document, expected, view, scene, placed, town_hall):
         orders = recording_orders(document, self.server.army_library.groups)
         response = self.replay_output(document, orders, recording_ticks(document["end_tick"]), placed, view)
         response.update(scene=scene, townHall=town_hall)
         if expected is not None:
             response["matchesRecording"] = all(response["result"][key] == expected[key] for key in RECORDING_SCORE)
-        self.json(response)
+        return response
 
     def run_inference(self, req):
         if self.server.replay is None:
@@ -961,6 +990,9 @@ class Viewer(BaseHTTPRequestHandler):
                                    "pending": sorted(roles - REPLAY_ROLES), "seed": scene["defenseSeed"]}
         if "battleModifier" in document:
             response["battleModifier"] = req["battleModifier"]
+        if req.get("studio"):
+            from replay_studio import remember
+            remember(self, response, document)
         if req.get("recording") is True:
             response["recording"] = make_recording(document, response["result"])
         self.json(response)
@@ -972,6 +1004,8 @@ class ViewerServer(ThreadingHTTPServer):
     request_queue_size = 64
 
     def __init__(self, *args, **kwargs):
+        from replay_studio import Studio
+        self.studio = Studio()
         self.live_battles = LiveBattles()
         super().__init__(*args, **kwargs)
 

@@ -168,6 +168,21 @@ Download a completed attack as JSON and open it again with **Open replay
 file**. The replay uses the recorded village, army and action ticks.
 The application is available in English and French.
 
+### Replay Studio
+
+Open **Replay Studio** in the **Attack** panel or below the score after a
+Home Village battle. Start with one attack. Use the timeline to scrub through
+the replay or select an event under **Analysis** to jump to it. Select an
+order to change its time or position, then undo or redo edits on that track.
+
+Select **+ Compare** on the left to load a second recording or duplicate
+the first one. Both attacks follow the same clock. Export an edited attack
+as JSON or save a clip as GIF or WebM. The original file stays intact.
+
+The Studio requires a running worker with actor visuals. Links only work
+on the same local server. They expire after 24 hours at most and disappear
+when the server stops.
+
 ## API
 
 The local API accepts JSON. Use `Accept-Language: en` or `fr` to choose
@@ -189,6 +204,7 @@ the language of messages and catalog labels.
 | `POST /api/live` | Open an interactive battle. |
 | `POST /api/live/{id}/step` | Read state, apply an action, change speed or control the battle. |
 | `GET /api/live/{id}/recording` | Download a completed native document. |
+| `POST /api/studio` | Read, edit or compare temporary replay revisions and export a recording. |
 | `POST /api/replay` | Import and replay a native document or a `clash-playground-replay` envelope. |
 
 Pass the same scene selection and `layoutRevision` when starting an attack

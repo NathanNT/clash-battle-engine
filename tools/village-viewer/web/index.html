@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/settings.css">
   <link rel="stylesheet" href="/themes.css">
   <link rel="stylesheet" href="/battle-ui.css">
+  <link rel="stylesheet" href="/studio.css">
   <script type="module" src="/settings.js"></script>
   <script type="application/json" id="locale-strings">{{locale_strings}}</script>
   <script type="module" src="/viewer.js"></script>
@@ -203,9 +204,13 @@
       <header class="inference-heading">
         <div class="attack-title">
           <h2>{{attack_panel}}</h2>
+          <button type="button" id="open-studio" aria-haspopup="dialog" aria-label="{{studio_name}}" title="{{studio_name}}">
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9v6l5-3zM5 8h.1M5 12h.1M5 16h.1M19 8h.1M19 12h.1M19 16h.1"/></svg>
+            <span>{{studio_name}}<small>{{studio_tools}}</small></span><span class="studio-short">Studio</span>
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
           <button type="button" class="panel-toggle" id="import-replay" title="{{import_replay}}" aria-label="{{import_replay}}" disabled>
-            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-import"/></svg>
-            {{open_replay_short}}
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>
           </button>
           <button type="button" id="close-inference" title="{{collapse_inference}}" aria-label="{{collapse_inference}}" class="icon-button"><svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
         </div>
@@ -218,8 +223,10 @@
       <div class="inference-setup">
         <div class="replay-file-controls">
           <input type="file" id="replay-file" accept=".json,application/json" hidden>
+          <button type="button" class="panel-toggle" id="close-replay-file" aria-label="{{close_replay_file}}" title="{{close_replay_file}}" hidden>
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+          </button>
           <p class="field-hint" id="replay-file-name" hidden></p>
-          <button type="button" class="panel-toggle" id="close-replay-file" hidden>{{close_replay_file}}</button>
         </div>
         <section class="replay-reserve" id="replay-reserve" hidden>
           <div class="section-title">
@@ -350,13 +357,6 @@
               <label class="toggle" title="{{battle_effects_help}}"><input id="live-effects" type="checkbox" checked>{{battle_effects}}</label>
             </div>
           </details>
-          <details class="inference-disclosure" id="live-history" hidden>
-            <summary>
-              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/papicons.svg#attack-plan"/></svg>
-              {{live_events}}
-            </summary>
-            <ol class="live-events" id="live-events" aria-label="{{live_events}}" hidden></ol>
-          </details>
         </div>
       </div>
       <section class="inference-actions">
@@ -377,10 +377,6 @@
               </button>
               <button type="button" class="panel-toggle" id="live-special" hidden></button>
             </div>
-          </div>
-          <div class="live-actions" id="live-recording" hidden>
-            <button type="button" class="panel-toggle" id="live-replay">{{live_replay}}</button>
-            <a class="panel-toggle" id="live-download" download>{{live_download}}</a>
           </div>
         </div>
         <div class="live-rate" id="live-rate" hidden>
@@ -419,28 +415,48 @@
           <progress id="replay-time" aria-label="{{replay_time}}"></progress>
           <span id="replay-clock"></span>
           <p class="field-hint" id="replay-deployment"></p>
-          <button type="button" class="panel-toggle" id="show-final-result" hidden>{{show_final_result}}</button>
         </div>
         <div id="replay-result" hidden>
-          <div class="section-title"><h2>{{result}}</h2><span class="rating-stars" id="result-stars" aria-hidden="true"></span></div>
-          <dl class="replay-score" aria-live="polite">
-            <dt>{{stars}}</dt><dd id="replay-stars"></dd>
-            <dt>{{destruction}}</dt><dd id="replay-destruction"></dd>
-          </dl>
-          <details class="inference-disclosure replay-details">
-            <summary>{{replay_details}}</summary>
+          <div class="battle-scoreline" role="group" aria-label="{{result}}" aria-live="polite">
+            <span class="visually-hidden">{{stars}} <span id="replay-stars"></span></span>
+            <span class="rating-stars" id="result-stars" aria-hidden="true"></span>
+            <span class="visually-hidden">{{destruction}}</span><strong id="replay-destruction"></strong>
+            <span class="battle-duration" title="{{battle_duration}}">
+              <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M12 14V9M9 2h6m-3 0v3m6 3 2-2"/></svg>
+              <span class="visually-hidden">{{battle_duration}}</span><span id="battle-duration"></span>
+            </span>
+            <button type="button" id="battle-info" title="{{replay_details}}" aria-label="{{replay_details}}" aria-expanded="false" aria-controls="battle-details" hidden>
+              <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg>
+            </button>
+          </div>
+          <div id="battle-details" hidden>
             <dl class="replay-score">
               <dt>{{native_time}}</dt><dd id="replay-compute"></dd>
               <dt>{{workshop_time}}</dt><dd id="replay-workshop-time"></dd>
             </dl>
             <p id="replay-defense" class="field-hint" hidden></p>
-          </details>
-          <button type="button" class="panel-toggle" id="restore-village">{{restore_village}}</button>
+          </div>
         </div>
-        <button type="button" class="launch-button" id="run-inference" aria-describedby="inference-status" disabled>
-          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-play"/></svg>
-          <span>{{run_inference}}</span>
-        </button>
+        <div class="battle-tools" id="live-recording" hidden>
+          <button type="button" class="panel-toggle" id="live-replay" title="{{live_replay}}">
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7.3M3 4v7h7"/></svg>{{replay_again}}
+          </button>
+          <a class="panel-toggle" id="live-download" title="{{live_download}}" aria-label="{{live_download}}" download>
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>{{export_json}}
+          </a>
+        </div>
+        <div class="battle-tools" id="attack-actions">
+          <button type="button" class="panel-toggle" id="restore-village" title="{{restore_village}}" hidden>
+            <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/></svg>{{initial_village}}
+          </button>
+          <button type="button" class="launch-button" id="run-inference" aria-describedby="inference-status" disabled>
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-play"/></svg>
+            <span>{{run_inference}}</span>
+          </button>
+          <button type="button" class="panel-toggle" id="show-final-result" title="{{show_final_result}}" hidden>
+            {{skip_replay}}<svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 10 7-10 7zM19 5v14"/></svg>
+          </button>
+        </div>
       </section>
     </aside>
   </main>

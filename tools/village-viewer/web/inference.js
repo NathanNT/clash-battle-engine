@@ -2,10 +2,10 @@ import {markerLabel} from "./village-depth.js";
 import {armyLabel,englishName} from "./village-labels.js";
 import {readDisplay, saveDisplay} from "./settings.js";
 import {bottomTroops,showBattleScore,troopBar} from "./battle-ui.js";
-import { closeRecordingVillage, compactPanels, getReplayInput, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
+import { closeRecordingVillage, compactPanels, getReplayInput, initialVillage, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
   setReplayActors, setReplayBeams, setReplayDefenses, setReplayFrame, setReplayProjectiles, setReplaySpells, setSpellPreview,
   showRecordingVillage, setBattleArt, setBattleClock, setBattleAnimations, setAnimationVisibility, setBuildingVisibility,
-  finishBattleAnimations, animatingBattle, trackProjectileArcs, setMotionEvents } from "./viewer.js";
+  finishBattleAnimations, animatingBattle, trackProjectileArcs, setMotionEvents, studioTile, studioAnchor } from "./viewer.js";
 import { portraitKey, withActorVisuals } from "./battle-actors.js";
 import { motionEvents, recallGuard } from "./battle-actions.js";
 import { api, language, locale, t } from "./i18n.js";
@@ -14,6 +14,9 @@ import { liveActorMotion, liveBattle, liveProjectileMotion } from "./live-mode.j
 import { beamKey, replayPlayback } from "./replay-playback.js";
 
 const toggle = document.getElementById("toggle-inference");
+const embeddedStage = document.documentElement.hasAttribute("data-replay-stage");
+let studio;
+let villageReady = false;
 const villagePanel = document.getElementById("village-panel");
 const selector = document.getElementById("composition-select");
 const input = document.getElementById("composition-file");
@@ -32,7 +35,6 @@ const closeReplayFile = document.getElementById("close-replay-file");
 const battleSettings = document.getElementById("battle-settings");
 const battleSettingValue = document.getElementById("battle-setting-value");
 const liveDisplay = document.getElementById("live-display");
-const liveHistory = document.getElementById("live-history");
 const replayOptions = document.getElementById("replay-options");
 const planner = document.getElementById("deployment-planner");
 const orderFields = document.getElementById("deployment-fields");
@@ -59,6 +61,8 @@ const clock = document.getElementById("replay-clock");
 const time = document.getElementById("replay-time");
 const deployment = document.getElementById("replay-deployment");
 const result = document.getElementById("replay-result");
+const battleInfo = document.getElementById("battle-info");
+const battleDetails = document.getElementById("battle-details");
 const layerOptions = document.getElementById("replay-layers");
 const layers = [...layerOptions.querySelectorAll("input[value]")];
 const replayEffects = document.getElementById("replay-effects");
@@ -105,7 +109,7 @@ const savedArmies = new Map();
 const editArmy = document.getElementById("edit-army");
 const requestedArmy = new URLSearchParams(location.search).get("army");
 const live = Object.fromEntries(["battle", "siege", "observation", "phase", "hint",
-  "controls", "pause", "finish", "special", "events", "recording", "replay", "download"].map(id =>
+  "controls", "pause", "finish", "special", "recording", "replay", "download"].map(id =>
   [id, document.getElementById(`live-${id}`)]));
 const liveSiegePicker = document.getElementById("live-siege-picker");
 let troopNames = {};
@@ -156,7 +160,6 @@ let liveState = null;
 let liveStarting = false;
 let liveControlPending = false;
 let liveInventory = new Map();
-let liveEventSignature = "";
 let liveFrameDrawn = false;
 let liveBuildingTick = null;
 const bearings = new Map();
@@ -275,7 +278,7 @@ function parseMultiplier(input) {
 const validReplaySpeed = value => value >= .1 && value <= 100;
 
 function updateReplayRate() {
-  replayRate.hidden = !engineReady || instantField.checked ||
+  replayRate.hidden = !result.hidden || !engineReady || instantField.checked ||
     (mode.value === "live" && !activePlayback && !importedReplay && replayReserve.hidden);
   let custom = true;
   for (const button of replaySpeeds) {
@@ -402,7 +405,7 @@ function currentLiveSpeed() {
 function updateLiveSpeed() {
   const value = currentLiveSpeed();
   const custom = !speedPresets.includes(value);
-  rateControls.hidden = mode.value !== "live" || Boolean(activeReplay || importedReplay) || !replayReserve.hidden;
+  rateControls.hidden = !result.hidden || mode.value !== "live" || Boolean(activeReplay || importedReplay) || !replayReserve.hidden;
   const disabled = liveStarting || ratePending || liveControlPending;
   for (const button of rateButtons) {
     button.disabled = disabled;
@@ -468,6 +471,7 @@ function updateLaunch() {
   const interactive = mode.value === "live";
   const playing = Boolean(liveState && liveState.status !== "finished");
   const locked = playing || liveStarting;
+  studio?.setContext(locked || Boolean(activeReplay && !activePlayback), !result.hidden);
   const reviewing = Boolean(importedReplay);
   const hasRecording = Boolean(liveState?.recordingAvailable);
   const showingReserve = !replayReserve.hidden;
@@ -478,14 +482,15 @@ function updateLaunch() {
   armyPicker.hidden = locked;
   armySection.hidden = reviewing || showingReserve;
   battleSettings.hidden = locked || reviewing;
-  openReplayFile.disabled = !engineReady || locked || Boolean(activeReplay);
+  openReplayFile.disabled = !villageReady || !engineReady || locked || Boolean(activeReplay);
   closeReplayFile.hidden = replayFileName.hidden = !reviewing;
   replayFileName.textContent = importedReplay?.name ?? "";
+  replayFileName.title = replayFileName.textContent;
   launch.hidden = playing;
   launch.disabled = !activeReplay && !reviewing && (!troopProgressionReady() ||
     (interactive ? !ready || !liveReady || liveStarting : !ready || !orders.length));
-  attackButton(launch, activeReplay ? "stop" : "play", activePlayback ? "stop_replay" : activeReplay ? "cancel_replay_display" :
-    reviewing ? "replay_file_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" :
+  attackButton(launch, activeReplay ? "stop" : "play", activePlayback ? "stop_playback" : activeReplay ? "cancel_replay_display" :
+    reviewing ? "replay_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" : !result.hidden ? "replay_again" :
       ready && !orders.length ? "plan_missing" : "run_inference");
   mode.disabled = locked || reviewing || Boolean(activeReplay);
   for (const button of modeButtons) {
@@ -504,7 +509,7 @@ function updateLaunch() {
   liveDefenseOption.hidden = !interactive || !defenseStatesReady;
   liveDefenseToggle.disabled = liveStarting || Boolean(activeReplay);
   liveDisplay.hidden = reviewing || !interactive || hasRecording || !(projectileReady || spellZonesReady || defenseStatesReady);
-  liveHistory.hidden = reviewing || !interactive || live.events.hidden || Boolean(activeReplay);
+  live.recording.hidden = !hasRecording || Boolean(activeReplay);
   live.observation.hidden = reviewing || interactive && (Boolean(activeReplay) || !result.hidden);
   live.replay.disabled = Boolean(activeReplay);
   replayOptions.hidden = !reviewing && interactive && !hasRecording;
@@ -814,7 +819,10 @@ function drawLiveState(state) {
   }
   setReplaySpells(liveSpellToggle.checked && state.status !== "finished" ? state.spellFrames?.at(-1)?.[1] ?? [] : []);
   setReplayDefenses(liveDefenseToggle.checked ? state.defenseStates ?? [] : [], liveDefenseToggle.checked);
-  if (state.status === "finished") finishBattleAnimations(state.result?.stars > 0);
+  if (state.status === "finished") {
+    finishBattleAnimations(state.result?.stars > 0);
+    if (state.recordingAvailable && result.hidden) showOutcome(state.result, state.tick * state.tickMs, false);
+  }
   liveFrameDrawn = true;
 }
 
@@ -834,34 +842,20 @@ function formatLiveClock(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function updateLiveEvents(events, milestones, tickMs) {
-  const shown = [...events, ...milestones].reverse().sort((a, b) => b.tick - a.tick).slice(0, 6);
-  const signature = JSON.stringify(shown);
-  if (signature === liveEventSignature) return;
-  liveEventSignature = signature;
-  live.events.hidden = !shown.length;
-  live.events.replaceChildren(...shown.map(event => {
-    const row = document.createElement("li");
-    const name = document.createElement("span");
-    const detail = document.createElement("small");
-    const { kind } = event;
-    const troop = event.source_id === undefined ? "" : troopName(event.source_id);
-    const caption = kind === "hero_ability" ? t("hero_ability_event", { troop }) :
-      kind === "siege_release" ? t("siege_release_event", { troop }) :
-      kind === "recall" ? t("recall_redeploy_event") : troop || t(`live_event_${kind}`, event);
-    const timeLabel = event.phase === "preparation" ? t("live_preparing") :
-      formatLiveClock(Math.floor(event.tick * tickMs / 1000));
-    name.textContent = `${timeLabel} · ${caption}`;
-    if (["queued", "unconfirmed", "applied", "rejected"].includes(event.status)) {
-      detail.textContent = t(`live_event_${event.status}`);
-      detail.dataset.status = event.status;
-      if (event.reason) detail.title = event.reason;
-      else if (event.status === "queued" || event.status === "unconfirmed") detail.title = t("live_receipt_unconfirmed");
-    }
-    row.append(name, detail);
-    return row;
-  }));
+function showOutcome(score, durationMs, hasDetails) {
+  document.getElementById("replay-stars").textContent = `${score.stars} / 3`;
+  document.getElementById("result-stars").style.setProperty("--rating-fill", `${score.stars / 3 * 100}%`);
+  document.getElementById("replay-destruction").textContent = t("percent", {value:score.destruction});
+  document.getElementById("battle-duration").textContent = formatLiveClock(Math.floor(durationMs / 1000));
+  battleInfo.hidden = !hasDetails;
+  battleInfo.setAttribute("aria-expanded", "false");
+  battleDetails.hidden = true;
+  result.hidden = false;
 }
+battleInfo.addEventListener("click", () => {
+  battleDetails.hidden = !battleDetails.hidden;
+  battleInfo.setAttribute("aria-expanded", String(!battleDetails.hidden));
+});
 
 function receiveLiveState(next, cause) {
   const previousStatus = liveState?.status;
@@ -880,12 +874,16 @@ function receiveLiveState(next, cause) {
   attackButton(live.pause, next.status === "paused" ? "play" : "pause",
     next.status === "paused" ? "live_resume" : "live_pause");
   attackButton(live.finish, "stop", scouting ? "live_cancel" : "live_finish");
-  live.recording.hidden = !next.recordingAvailable;
+  if (next.recordingAvailable && previousStatus !== "finished")
+    studio?.remember(next, t("live_inference"));
   if (next.recordingAvailable) live.download.href = `/api/live/${encodeURIComponent(next.id)}/recording?lang=${language}`;
   if (!liveCanDeploy()) showLiveHint("");
-  updateLiveEvents(next.events ?? [], next.milestones ?? [], next.tickMs);
   drawLiveState(next);
   updateLiveSelection(cause === "command" || previousStatus !== next.status);
+  const receipt = next.events?.at(-1);
+  if (!finished && cause === "command" && ["unconfirmed","rejected"].includes(receipt?.status)) {
+    showLiveHint(receipt.reason || t("live_event_"+receipt.status), true);
+  }
   showIdleStatus();
   if (cause === "start") {
     setup.scrollTop = 0;
@@ -909,9 +907,6 @@ function resetLive() {
   ratePending = false;
   showCustomSpeed(false);
   liveInventory.clear();
-  liveEventSignature = "";
-  live.events.hidden = true;
-  live.events.replaceChildren();
   live.battle.hidden = true;
   live.pause.disabled = live.finish.disabled = false;
   if (mode.value === "live") selectedSource = null;
@@ -1237,10 +1232,10 @@ function replayReserveTimeline(inventory) {
   };
 }
 
-async function playReplay(replay, responseMs, file, controller) {
+async function playReplay(replay, responseMs, file, controller, controlled = false) {
   const { result: score, orderCount } = replay;
   const updateReserve = replayReserveTimeline(replay.inventory);
-  const settings = displaySettings();
+  const settings = controlled ? {instant:false, speed:1, fps:60} : displaySettings();
   const markerPortraits = new Map();
   setBuildingVisibility(true,true);
   const positions = replay.visualization.layers.includes("actors");
@@ -1280,6 +1275,7 @@ async function playReplay(replay, responseMs, file, controller) {
   stripProgress.value = 0;
   stripProgress.hidden = false;
   stripClock.textContent = t("replay_running");
+  stripAction.textContent = t("skip_replay");
   stripAction.hidden = replay.visualization.capture === "final";
   replayStrip.hidden = false;
   progress.hidden = false;
@@ -1288,14 +1284,14 @@ async function playReplay(replay, responseMs, file, controller) {
   showStatus(t("replay_running"));
 
   function finish() {
+    updateReserve(score.finalTick);
     showBattleScore(t("live_finished"), score.destruction, score.stars, formatLiveClock(0));
     finishBattleAnimations(score.scoreFinalized && score.stars > 0 && !settings.instant);
-    document.getElementById("replay-stars").textContent = `${score.stars} / 3`;
-    document.getElementById("result-stars").style.setProperty("--rating-fill", `${score.stars / 3 * 100}%`);
+    showOutcome(score,score.finalTick * replay.tickMs,true);
+    stripAction.textContent = t(replay.studioKey ? "studio_name" : "result");
     stripClock.textContent = t("live_finished");
     stripProgress.hidden = true;
     stripAction.hidden = false;
-    document.getElementById("replay-destruction").textContent = t("percent", { value: score.destruction });
     document.getElementById("replay-compute").textContent =
       `${(score.simulationMicroseconds / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} ms`;
     document.getElementById("replay-workshop-time").textContent =
@@ -1306,10 +1302,10 @@ async function playReplay(replay, responseMs, file, controller) {
     defense.hidden = !notes.length;
     defense.textContent = notes.join("\n");
     const mismatch = replay.matchesRecording === false;
-    showStatus(t(mismatch ? "live_replay_mismatch" : score.scoreFinalized ? "replay_finished" : "replay_horizon"), mismatch);
+    showStatus(mismatch ? t("live_replay_mismatch") : score.scoreFinalized || replay.matchesRecording ? "" : t("replay_horizon"), mismatch);
     replayDrawn = replay.frames.length > 0 || Boolean(replay.actorFrames?.at(-1)?.[1].length || replay.defenseFrames?.at(-1)?.[1].length);
     restore.hidden = !replayDrawn;
-    result.hidden = false;
+    progress.hidden = true;
     finalResult.hidden = true;
     finalResult.onclick = null;
     activeReplay = null;
@@ -1319,8 +1315,9 @@ async function playReplay(replay, responseMs, file, controller) {
 
   let sample = 0;
   const timeline = replay.scoreFrames ?? [];
-  activePlayback = replayPlayback(replay, settings, {
-    clock: (tick, done) => setBattleClock(tick, !done && replayEffects.checked && !replayEffects.disabled),
+  let jumping = false;
+  const callbacks = {
+    clock: (tick, done) => setBattleClock(tick, !done && !jumping && (controlled || replayEffects.checked && !replayEffects.disabled)),
     animating: animatingBattle,
     defenses(rows) {
       setReplayDefenses(rows);
@@ -1368,7 +1365,25 @@ async function playReplay(replay, responseMs, file, controller) {
       if (stripClock.textContent !== displayedTime) stripClock.textContent = displayedTime;
     },
     finish,
-  });
+  };
+  activePlayback = replayPlayback(replay, settings, callbacks);
+  if (controlled) {
+    let previous = -1;
+    return tick => {
+      tick = Math.min(tick, score.finalTick);
+      if (tick === previous) return;
+      jumping = tick < previous || tick - previous > 45;
+      if (tick < previous) {
+        setReplayFrame(null);
+        setBattleAnimations(canAnimate, replay.tickMs, false, true);
+        setMotionEvents(events);
+        if (replay.projectileFrames) trackProjectileArcs(replay.projectileFrames, replay.tickMs);
+        activePlayback = replayPlayback(replay, settings, callbacks);
+      }
+      activePlayback.drawAt(tick);
+      previous = tick;
+    };
+  }
   finalResult.onclick = activePlayback.finish;
   updateLaunch();
   activePlayback.start();
@@ -1392,7 +1407,7 @@ async function requestReplay(path, payload, file) {
     if (scoreOnly) visualization.layers.push("destruction");
     const response = await api(path, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, visualization }), signal: controller.signal,
+      body: JSON.stringify({ ...payload, visualization, studio: true }), signal: controller.signal,
     });
     const replay = await response.json();
     if (activeReplay !== controller) return;
@@ -1402,6 +1417,7 @@ async function requestReplay(path, payload, file) {
       replay.visualization.layers = replay.visualization.layers.filter(layer => layer !== "destruction");
     }
     if (file) resetLive();
+    studio?.remember(replay, file?.name);
     await playReplay(replay, performance.now() - started, file, controller);
   } catch (error) {
     if (activeReplay !== controller) return;
@@ -1453,6 +1469,7 @@ launch.addEventListener("click", () => {
   if (activeReplay) {
     resetReplay();
     if (liveState) drawLiveState(liveState);
+    updateLaunch();
     return;
   }
   if (importedReplay) {
@@ -1580,7 +1597,7 @@ closeReplayFile.addEventListener("click", () => {
   closeRecordingVillage();
   updateLaunch();
   showIdleStatus();
-  openReplayFile.focus({ preventScroll: true });
+  document.getElementById("open-studio").focus({ preventScroll: true });
 });
 document.addEventListener("village-replay-input", () => {
   importedReplay = undefined;
@@ -1591,6 +1608,8 @@ document.addEventListener("village-defense-changed", () => {
   resetReplay();
 });
 stripAction.addEventListener("click", () => {
+  const shortcut = result.querySelector("#open-studio");
+  if (shortcut) return shortcut.click();
   if (!finalResult.hidden) finalResult.click();
   if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
 });
@@ -1604,7 +1623,24 @@ restore.addEventListener("click", () => {
 });
 // The map can become interactive before this module finishes loading.
 retryEngine?.addEventListener("click", loadExamples);
-if (toggle.getAttribute("aria-expanded") === "true" || bottomTroops()) void loadExamples();
+if (embeddedStage) {
+  window.replayStage = {
+    ready: loadExamples(),
+    tile: studioTile,
+    anchor: studioAnchor,
+    async prepare(replay) {
+      await this.ready;
+      document.getElementById("view-plan").click();
+      activeReplay?.abort();
+      activePlayback?.stop();
+      setReplayFrame(null);
+      activeReplay = new AbortController();
+      const render = await playReplay(replay, 0, {name:"Replay"}, activeReplay, true);
+      document.getElementById("fit").click();
+      return render;
+    },
+  };
+} else if (toggle.getAttribute("aria-expanded") === "true" || bottomTroops()) void loadExamples();
 else toggle.addEventListener("click", loadExamples, { once: true });
 modifier.addEventListener("change", () => {
   try { localStorage.setItem(modifierKey, modifier.value); } catch {}
@@ -1767,3 +1803,14 @@ input.addEventListener("change", async () => {
 });
 
 if (requestedArmy && toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+if (!embeddedStage) {
+  const { installStudio } = await import("./studio.js");
+  studio = installStudio({troopName, portraitFor, ensureCatalogue: () => !catalogueRequested && loadExamples(),
+    play: () => { if (toggle.getAttribute("aria-expanded") !== "true") toggle.click(); },
+    finish: () => activePlayback?.finish()});
+  // The initial village issues a plan reset when it arrives, cancelling any pending import.
+  initialVillage.then(() => {
+    villageReady = true;
+    updateLaunch();
+  });
+}

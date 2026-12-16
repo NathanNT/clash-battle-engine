@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { beamKey, replayPlayback, sampledTimeline } from "./web/replay-playback.js";
+import { gifEncoder } from "./web/studio-export.js";
 
 test("projectiles interpolate native positions and disappear with their sample", () => {
   const shots = [];
@@ -79,6 +80,41 @@ function observe(clock, {frames = [], deployments = [], actorFrames, capture = "
     });
   return {player, draws, progress, portraits, orders, finishes, actors};
 }
+
+test("studio renders both tracks at the requested tick without starting a second clock", t => {
+  const time = clock(t);
+  const frames = [0,5,12,16,24].map(tick => ({tick}));
+  const a = observe(time, {frames, finalTick:24});
+  const b = observe(time, {frames:frames.slice(0,3), finalTick:12, speed:8});
+  for (const tick of [0,6,6,12,24]) {
+    a.player.drawAt(tick);
+    b.player.drawAt(Math.min(tick,12));
+  }
+  assert.deepEqual(a.draws.map(d => d.ticks), [[0],[5],[12],[16,24]]);
+  assert.deepEqual(b.draws.map(d => d.ticks), [[0],[5],[12]]);
+  assert.deepEqual([...a.finishes,...b.finishes,...a.progress,...b.progress], []);
+  assert.equal(time.pending,0);
+});
+
+test("studio GIF preserves static pauses and updates only the changed area", async () => {
+  const encoder = gifEncoder(3,2);
+  const pixels = new Uint8ClampedArray(24);
+  encoder.add(pixels,10);
+  encoder.add(pixels,20);
+  pixels.set([255,255,255,255],20);
+  encoder.add(pixels,30);
+  const gif = Buffer.from(await encoder.finish().arrayBuffer());
+  assert.equal(gif.subarray(0,6).toString(),"GIF89a");
+  assert.equal(gif.at(-1),0x3b);
+  let pos = gif.indexOf(Buffer.from([33,249,4,5]),781);
+  for (const frame of [[10,0,0,3,2],[20,0,0,1,1],[30,2,1,1,1]]) {
+    assert.deepEqual([4,9,11,13,15].map(offset=>gif.readUInt16LE(pos+offset)),frame);
+    pos += 19;
+    while (gif[pos]) pos += gif[pos]+1;
+    pos++;
+  }
+  assert.equal(pos,gif.length-1);
+});
 
 test("score-only advances once per 250 ms with no graphics or portrait requests", t => {
   const time = clock(t);
