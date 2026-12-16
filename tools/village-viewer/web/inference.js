@@ -1,8 +1,8 @@
 import {markerLabel} from "./village-depth.js";
 import {armyLabel,englishName} from "./village-labels.js";
-import {readDisplay, saveDisplay} from "./settings.js";
+import {readDisplay, saveDisplay, toggleTroopBar} from "./settings.js";
 import {bottomTroops,showBattleScore,troopBar} from "./battle-ui.js";
-import { closeRecordingVillage, compactPanels, getReplayInput, initialVillage, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
+import { closeRecordingVillage, compactPanels, flagBlocked, setBattlePhase, getReplayInput, initialVillage, loadSpriteImage, preloadReplayPortraits, refreshReplayActors, setDeploymentMode, setDeploymentPlan,
   setReplayActors, setReplayBeams, setReplayDefenses, setReplayFrame, setReplayProjectiles, setReplaySpells, setSpellPreview,
   showRecordingVillage, setBattleArt, setBattleClock, setBattleAnimations, setAnimationVisibility, setBuildingVisibility,
   finishBattleAnimations, animatingBattle, trackProjectileArcs, setMotionEvents, studioTile, studioAnchor } from "./viewer.js";
@@ -19,6 +19,16 @@ let studio;
 let villageReady = false;
 const villagePanel = document.getElementById("village-panel");
 const selector = document.getElementById("composition-select");
+const allLevels = document.getElementById("all-levels");
+const rosterToggle = document.getElementById("roster-toggle");
+const planStrip = document.getElementById("plan-strip");
+const quickFields = document.getElementById("quick-fields");
+const undoOrder = document.getElementById("undo-order");
+const jumpOrders = document.getElementById("jump-orders");
+const lastOrder = document.getElementById("last-order");
+const scorePanel = document.querySelector(".battle-score");
+const pauseButtons = ["map-pause", "replay-pause"].map(id => document.getElementById(id));
+let manualArmy = false;
 const input = document.getElementById("composition-file");
 const message = document.getElementById("composition-message");
 const units = document.getElementById("composition-units");
@@ -41,7 +51,8 @@ const orderFields = document.getElementById("deployment-fields");
 const orderQueue = document.getElementById("deployment-queue");
 const orderTotal = document.getElementById("deployment-total");
 const orderList = document.getElementById("deployment-orders");
-const orderHint = document.getElementById("deployment-hint");
+const deploymentHelp = document.getElementById("orders");
+const orderError = document.getElementById("deployment-hint");
 const orderCount = document.getElementById("deployment-count");
 const orderSecond = document.getElementById("deployment-second");
 const action = document.getElementById("deployment-action");
@@ -207,6 +218,39 @@ function currentTroops() {
       source_id: unit.id, level: unit.level, count: unit.count ?? 1, kind
     })));
 }
+
+// The local library uses HDV/TH prefixes. Custom names have no inferred level.
+function syncArmyFilter() {
+  const hall = getReplayInput()?.th;
+  if (!hall || !savedArmies.size) {
+    allLevels.parentElement.hidden = true;
+    return;
+  }
+  const options = [...selector.options];
+  const matches = options.filter(option => Number(option.dataset.hall) === hall);
+  const recommended = matches.length > 0;
+  allLevels.parentElement.hidden = !recommended;
+  if (!manualArmy && recommended) selector.value = matches[0].value;
+  if (manualArmy && !matches.includes(selector.selectedOptions[0])) allLevels.checked = true;
+  const filter = recommended && !allLevels.checked;
+  for (const option of options) {
+    option.hidden = filter && !matches.includes(option);
+  }
+  for (const group of selector.querySelectorAll("optgroup")) {
+    group.hidden = !group.querySelector("option:not([hidden])");
+    if (group.dataset.saved) group.label = filter ? t("recommended_armies",{level:hall}) : t("editor_saved");
+  }
+}
+allLevels.onchange = () => {
+  const before = selector.value;
+  if (!allLevels.checked && Number(selector.selectedOptions[0]?.dataset.hall) !== getReplayInput()?.th) manualArmy = false;
+  syncArmyFilter();
+  if (selector.value !== before) {
+    showSavedArmy();
+    resetPlan();
+  }
+};
+rosterToggle.onclick = toggleTroopBar;
 
 function showSavedArmy() {
   const record = savedArmies.get(selector.value);
@@ -476,8 +520,8 @@ function updateLaunch() {
   const hasRecording = Boolean(liveState?.recordingAvailable);
   const showingReserve = !replayReserve.hidden;
   planner.hidden = !ready || interactive || reviewing || showingReserve;
-  document.getElementById("deployment-heading").hidden = interactive ? locked || reviewing || showingReserve : planner.hidden;
-  if (interactive) document.getElementById("orders").textContent = t("live_mode_help");
+  document.getElementById("deployment-heading").hidden = interactive ? reviewing || showingReserve : planner.hidden;
+  if (interactive && !playing) deploymentHelp.textContent = t("live_mode_help") + " " + t("live_ready");
   orderQueue.hidden = planner.hidden || !orders.length;
   armyPicker.hidden = locked;
   armySection.hidden = reviewing || showingReserve;
@@ -490,14 +534,14 @@ function updateLaunch() {
   launch.disabled = !activeReplay && !reviewing && (!troopProgressionReady() ||
     (interactive ? !ready || !liveReady || liveStarting : !ready || !orders.length));
   attackButton(launch, activeReplay ? "stop" : "play", activePlayback ? "stop_playback" : activeReplay ? "cancel_replay_display" :
-    reviewing ? "replay_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" : !result.hidden ? "replay_again" :
-      ready && !orders.length ? "plan_missing" : "run_inference");
+    reviewing ? "replay_again" : interactive ? hasRecording ? "live_new_attack" : "live_start" :
+      !result.hidden ? "replay_again" : "run_inference");
   mode.disabled = locked || reviewing || Boolean(activeReplay);
   for (const button of modeButtons) {
     button.disabled = mode.disabled;
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode.value));
   }
-  selector.disabled = input.disabled = armyLink.disabled = locked;
+  allLevels.disabled = selector.disabled = input.disabled = armyLink.disabled = locked || Boolean(activeReplay);
   fileImport.disabled = locked;
   linkSubmit.disabled = locked || armyImporting;
   live.siege.disabled = locked || Boolean(activeReplay);
@@ -538,8 +582,32 @@ function updateLaunch() {
       if (interactive || orders.length) shortcuts.push({source:launch, label:interactive ? "troop_bar_prepare" : "troop_bar_start"});
     }
   }
-  bar.sync(showingReserve || !armySection.hidden, shortcuts, showingReserve);
-  const visible = ready && mapPlanningAvailable() && !activeReplay;
+  const visible = ready && mapPlanningAvailable() && !activeReplay && result.hidden && !showingReserve;
+  const phase = playing || activeReplay ? "battle" : !result.hidden ? "result" :
+    (toggle.getAttribute("aria-expanded") === "true" || orders.length || selectedSource) ? "prepare" : "explore";
+  const drawerOpen = compactPanels.matches && toggle.getAttribute("aria-expanded") === "true";
+  const showBar = !drawerOpen && (!compactPanels.matches || phase !== "explore");
+  bar.sync(showBar && (showingReserve || !armySection.hidden), shortcuts, showingReserve);
+  if (!embeddedStage) setBattlePhase(phase);
+  scorePanel.hidden = phase !== "battle" && phase !== "result";
+  rosterToggle.setAttribute("aria-pressed", String(bottomTroops()));
+  const floating = visible && !interactive && !planner.hidden && bottomTroops() &&
+    toggle.getAttribute("aria-expanded") !== "true" && !orderFields.hidden;
+  if (floating && orderFields.parentElement !== quickFields) quickFields.append(orderFields);
+  else if (!floating && orderFields.parentElement !== planner) action.before(orderFields);
+  const hasOrders = visible && phase === "prepare" && !planner.hidden && orders.length > 0;
+  planStrip.hidden = !hasOrders && !floating;
+  jumpOrders.hidden = undoOrder.hidden = lastOrder.hidden = !hasOrders;
+  if (hasOrders) {
+    const order = orders.at(-1);
+    jumpOrders.textContent = t("order_summary",{count:orders.length});
+    lastOrder.textContent = t("order_last",{troop:troopName(order.source_id), second:order.second});
+    lastOrder.title = orderList.lastElementChild?.firstElementChild?.textContent ?? "";
+  }
+  for (const button of pauseButtons) {
+    button.hidden = !activePlayback || finalResult.hidden;
+    button.textContent = t(activePlayback?.paused ? "live_resume" : "live_pause");
+  }
   const selected = deploymentUnits().find(unit => unit.source_id === selectedSource);
   const placing = selected && (interactive ? liveCanDeploy() && liveCount(selected) > 0 : remainingTroops(selected));
   setDeploymentMode(visible && placing ? (selected.kind === "spell" ? "spell" : "unit") : null);
@@ -576,11 +644,11 @@ function showIdleStatus() {
   else if (!getReplayInput()) showStatus(t("load_layout"));
   else if (mode.value === "live") {
     if (liveState) showStatus("");
-    else showStatus(t(!liveReady ? "live_unavailable" : liveStarting ? "live_opening" :
-      currentTroops().length ? "live_ready" : "live_choose_army"));
+    else if (!liveReady || liveStarting) showStatus(t(!liveReady ? "live_unavailable" : "live_opening"));
+    else showStatus(currentTroops().length ? "" : t("live_choose_army"));
   }
   else if (!currentTroops().length) showStatus(t("choose_composition"));
-  else showStatus(orders.length ? t("planned_orders_ready", { count: orders.length }) : "");
+  else showStatus("");
 }
 
 function showMessage(text, error = false) {
@@ -645,7 +713,7 @@ function loadoutIcons(hero) {
     const badge = document.createElement("span");
     badge.className = "unit-loadout-item";
     badge.dataset.kind = kind;
-    badge.title = `${englishName(item?.name ?? id)} · ${t("short_level", { level })}`;
+    badge.dataset.label = `${englishName(item?.name ?? id)} · ${t("short_level", { level })}`;
     const fallback = () => {
       const namespace = "http://www.w3.org/2000/svg";
       const icon = document.createElementNS(namespace, "svg");
@@ -747,7 +815,9 @@ function liveSpecial(unit) {
 }
 
 function showLiveHint(text, error = false) {
-  if (live.hint.textContent !== text) live.hint.textContent = text;
+  if (!error && text && deploymentHelp.textContent !== text) deploymentHelp.textContent = text;
+  const message = error ? text : "";
+  if (live.hint.textContent !== message) live.hint.textContent = message;
   live.hint.classList.toggle("is-error", error);
 }
 
@@ -758,8 +828,7 @@ function updateLiveSelection(force = false) {
   live.special.dataset.kind = kind ?? "";
   if (kind) live.special.textContent = t(kind === "hero_ability" ? "live_use_ability" : "live_release_siege");
   if (liveCanDeploy() && (force || !live.hint.classList.contains("is-error"))) {
-    const place = compactPanels.matches ? "choose_deployment_mobile" :
-      unit?.kind === "troop" ? "live_hold_troop" : "choose_deployment_tile";
+    const place = unit?.kind === "troop" ? "live_hold_troop" : placementHint();
     const hint = unit && liveCount(unit) ? place :
       kind ? "live_use_special" : liveState.status === "preparing" ? "live_scout" : "live_choose_unit";
     showLiveHint(t(hint, { troop: unit && (unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id)) }));
@@ -842,6 +911,12 @@ function formatLiveClock(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+function replayTitle() {
+  const army = selector.selectedOptions[0]?.textContent.split(" (")[0];
+  const layout = document.getElementById("view-title").textContent;
+  const title = [layout,army].filter(Boolean).join(" · ");
+  return title.length <= 28 ? title : (layout || army);
+}
 function showOutcome(score, durationMs, hasDetails) {
   document.getElementById("replay-stars").textContent = `${score.stars} / 3`;
   document.getElementById("result-stars").style.setProperty("--rating-fill", `${score.stars / 3 * 100}%`);
@@ -875,7 +950,7 @@ function receiveLiveState(next, cause) {
     next.status === "paused" ? "live_resume" : "live_pause");
   attackButton(live.finish, "stop", scouting ? "live_cancel" : "live_finish");
   if (next.recordingAvailable && previousStatus !== "finished")
-    studio?.remember(next, t("live_inference"));
+    studio?.remember(next, replayTitle());
   if (next.recordingAvailable) live.download.href = `/api/live/${encodeURIComponent(next.id)}/recording?lang=${language}`;
   if (!liveCanDeploy()) showLiveHint("");
   drawLiveState(next);
@@ -925,7 +1000,7 @@ function showComposition(updateSieges = true) {
     const loadout = unit.kind === "hero" ? loadoutIcons(heroes.get(unit.source_id)) : null;
     const card = document.createElement("button");
     card.type = "button";
-    if (loadout) card.setAttribute("aria-description", [...loadout.children].map(badge => badge.title).join(", "));
+    if (loadout) card.setAttribute("aria-description", [...loadout.children].map(badge => badge.dataset.label).join(", "));
     buildUnitCard(card, unit, loadout);
     row.append(card);
     return row;
@@ -942,7 +1017,6 @@ function buildUnitCard(card, unit, loadout) {
   details.className = "unit-details";
   const name = document.createElement("strong");
   name.textContent = unit.kind === "recall" ? t("recall_group") : troopName(unit.source_id);
-  name.title = name.textContent;
   details.append(name);
   if (unit.kind !== "recall") {
     const level = document.createElement("span");
@@ -958,11 +1032,13 @@ function buildUnitCard(card, unit, loadout) {
   return count;
 }
 
-function showOrderHint(text, error = false) {
-  if (!error && mode.value !== "live") document.getElementById("orders").textContent = text;
-  orderHint.hidden = !error && text === t("choose_deployment_troop");
-  orderHint.textContent = text;
-  orderHint.classList.toggle("is-error", error);
+function placementHint() {
+  return compactPanels.matches ? "choose_deployment_mobile" : "choose_deployment_tile";
+}
+
+function showOrderError(text = "") {
+  orderError.hidden = !text;
+  orderError.textContent = text;
 }
 
 function renderOrders() {
@@ -994,9 +1070,11 @@ function renderOrders() {
     orderCount.max = unit.kind === "siege" ? 1 : remainingTroops(unit);
     orderCount.value = Math.max(1, Math.min(Number(orderCount.value) || 1, remainingTroops(unit)));
   }
-  const placementHint = compactPanels.matches ? "choose_deployment_mobile" : "choose_deployment_tile";
-  showOrderHint(!action.hidden ? t("choose_action_time", { troop: troopName(unit.source_id) }) :
-    unit && remainingTroops(unit) ? t(placementHint, { troop: troopName(unit.source_id) }) : t("choose_deployment_troop"));
+  showOrderError();
+  if (mode.value !== "live") {
+    deploymentHelp.textContent = !action.hidden ? t("choose_action_time", { troop: troopName(unit.source_id) }) :
+      unit && remainingTroops(unit) ? t(placementHint(), { troop: troopName(unit.source_id) }) : t("choose_deployment_troop");
+  }
   for (const card of units.querySelectorAll("button")) {
     card.setAttribute("aria-pressed", String(card.dataset.source === String(selectedSource)));
   }
@@ -1095,14 +1173,19 @@ async function loadExamples() {
     if (records.length) {
       const group = document.createElement("optgroup");
       group.label = t("editor_saved");
+      group.dataset.saved = "true";
       for (const record of records) {
         const key = `saved-${record.id}`;
         compositions.set(key, record.document);
         savedArmies.set(key, record);
-        group.append(new Option(compositionLabel(armyLabel(record.name,language)), key));
+        const option = new Option(compositionLabel(armyLabel(record.name,language)), key);
+        const match = /^(?:HDV|TH)\s*0*(\d{1,2})\b/i.exec(record.name);
+        if (match) option.dataset.hall = String(Number(match[1]));
+        group.append(option);
       }
       selector.querySelector("option").after(group);
       if (requestedArmy && savedArmies.has(`saved-${requestedArmy}`)) {
+        manualArmy = true;
         selector.value = `saved-${requestedArmy}`;
         showSavedArmy();
       } else if (!selector.value) selector.value = group.firstElementChild.value;
@@ -1112,6 +1195,7 @@ async function loadExamples() {
     if (requestedArmy) showMessage(t("editor_load_failed"), true);
   }
   engineReady = Boolean(replayAvailable);
+  syncArmyFilter();
   resetPlan();
 }
 
@@ -1280,16 +1364,18 @@ async function playReplay(replay, responseMs, file, controller, controlled = fal
   replayStrip.hidden = false;
   progress.hidden = false;
   finalResult.hidden = replay.visualization.capture === "final";
-  deployment.textContent = t("replay_orders_count", { count: orderCount });
-  showStatus(t("replay_running"));
+  deployment.textContent = t(orderCount === 1 ? "one_order" : "replay_orders_count", { count: orderCount });
+  showStatus("");
 
   function finish() {
+    const wasPlaying = [finalResult,stripAction,launch,...pauseButtons].includes(document.activeElement);
     updateReserve(score.finalTick);
-    showBattleScore(t("live_finished"), score.destruction, score.stars, formatLiveClock(0));
+    showBattleScore(t(score.scoreFinalized || replay.matchesRecording ? "live_finished" : "replay_horizon"),
+      score.destruction, score.stars, t("timer_left", {time:formatLiveClock(Math.max(0,180-Math.floor(score.finalTick*replay.tickMs/1000)))}));
     finishBattleAnimations(score.scoreFinalized && score.stars > 0 && !settings.instant);
     showOutcome(score,score.finalTick * replay.tickMs,true);
     stripAction.textContent = t(replay.studioKey ? "studio_name" : "result");
-    stripClock.textContent = t("live_finished");
+    stripClock.textContent = t("duration_short")+" "+formatLiveClock(Math.round(score.finalTick*replay.tickMs/1000));
     stripProgress.hidden = true;
     stripAction.hidden = false;
     document.getElementById("replay-compute").textContent =
@@ -1302,7 +1388,7 @@ async function playReplay(replay, responseMs, file, controller, controlled = fal
     defense.hidden = !notes.length;
     defense.textContent = notes.join("\n");
     const mismatch = replay.matchesRecording === false;
-    showStatus(mismatch ? t("live_replay_mismatch") : score.scoreFinalized || replay.matchesRecording ? "" : t("replay_horizon"), mismatch);
+    showStatus(mismatch ? t("live_replay_mismatch") : "", mismatch);
     replayDrawn = replay.frames.length > 0 || Boolean(replay.actorFrames?.at(-1)?.[1].length || replay.defenseFrames?.at(-1)?.[1].length);
     restore.hidden = !replayDrawn;
     progress.hidden = true;
@@ -1311,6 +1397,11 @@ async function playReplay(replay, responseMs, file, controller, controlled = fal
     activeReplay = null;
     activePlayback = null;
     updateLaunch();
+    if (wasPlaying && !controlled) {
+      const next = toggle.getAttribute("aria-expanded") === "true" ?
+        result.querySelector("#open-studio") ?? launch : stripAction;
+      next.focus({preventScroll:true});
+    }
   }
 
   let sample = 0;
@@ -1417,7 +1508,7 @@ async function requestReplay(path, payload, file) {
       replay.visualization.layers = replay.visualization.layers.filter(layer => layer !== "destruction");
     }
     if (file) resetLive();
-    studio?.remember(replay, file?.name);
+    studio?.remember(replay, file?.name ?? replayTitle());
     await playReplay(replay, performance.now() - started, file, controller);
   } catch (error) {
     if (activeReplay !== controller) return;
@@ -1482,6 +1573,7 @@ launch.addEventListener("click", () => {
   else if (orders.length) void requestReplay("/api/inference", { ...attack, orders });
 });
 mode.addEventListener("change", () => {
+  syncArmyFilter();
   resetLive();
   selectedSource = null;
   renderOrders();
@@ -1601,24 +1693,31 @@ closeReplayFile.addEventListener("click", () => {
 });
 document.addEventListener("village-replay-input", () => {
   importedReplay = undefined;
+  syncArmyFilter();
   resetPlan();
 });
 document.addEventListener("village-defense-changed", () => {
   resetLive();
   resetReplay();
 });
+for (const button of pauseButtons) button.onclick = () => {
+  if (!activePlayback) return;
+  activePlayback.setPaused(!activePlayback.paused);
+  if (activePlayback) {
+    setBattleClock(activePlayback.tick, !activePlayback.paused && replayEffects.checked && !replayEffects.disabled);
+    document.getElementById("trial-stage").textContent = t(activePlayback.paused ? "playback_paused" : "replay_running");
+  }
+  updateLaunch();
+};
 stripAction.addEventListener("click", () => {
   const shortcut = result.querySelector("#open-studio");
   if (shortcut) return shortcut.click();
-  if (!finalResult.hidden) finalResult.click();
   if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+  if (!finalResult.hidden) finalResult.click();
+  if (!result.hidden) (result.querySelector("#open-studio") ?? launch).focus({preventScroll:true});
 });
 restore.addEventListener("click", () => {
-  replayStrip.hidden = true;
-  homeScore();
-  setReplayFrame(null);
-  replayDrawn = false;
-  restore.hidden = true;
+  resetReplay();
   launch.focus({ preventScroll: true });
 });
 // The map can become interactive before this module finishes loading.
@@ -1664,6 +1763,7 @@ compactPanels.addEventListener("change", () => {
   else renderOrders();
 });
 selector.addEventListener("change", () => {
+  manualArmy = true;
   showSavedArmy();
   resetPlan();
 });
@@ -1672,6 +1772,7 @@ units.addEventListener("click", event => {
   if (!card || card.disabled || activeReplay) return;
   const unit = deploymentUnits().find(troop => String(troop.source_id) === card.dataset.source);
   if (!unit) return;
+  if (compactPanels.matches && toggle.getAttribute("aria-expanded") === "true") toggle.click();
   if (mode.value === "live") {
     selectedSource = selectedSource === unit.source_id ? null : unit.source_id;
     updateLiveSelection(true);
@@ -1679,13 +1780,28 @@ units.addEventListener("click", event => {
   }
   if (planner.hidden) return;
   if (!remainingTroops(unit) && !orders.some(order => specialOrders[unit.kind] && order.kind === unit.kind && order.source_id === unit.source_id)) {
-    showOrderHint(t("not_enough_troops", { troop: troopName(unit.source_id) }), true);
+    showOrderError(t("not_enough_troops", { troop: troopName(unit.source_id) }));
     return;
   }
   if (!result.hidden) resetReplay();
   selectedSource = selectedSource === unit.source_id ? null : unit.source_id;
   renderOrders();
 });
+document.addEventListener("cancel-deployment", () => {
+  selectedSource = null;
+  if (mode.value === "live") updateLiveSelection(true);
+  else renderOrders();
+});
+jumpOrders.onclick = () => {
+  if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+  orderQueue.open = true;
+  orderQueue.querySelector("summary").focus();
+  orderQueue.scrollIntoView({block:"nearest"});
+};
+undoOrder.onclick = () => {
+  orderList.lastElementChild?.querySelector("button")?.click();
+  if (undoOrder.hidden) document.getElementById("board").focus({preventScroll:true});
+};
 document.addEventListener("village-deployment-hold", event => {
   const { phase, tile } = event.detail;
   if (phase === "stop") {
@@ -1716,11 +1832,12 @@ document.addEventListener("village-deployment-tile", event => {
   const count = orderCount.valueAsNumber;
   const second = orderSecond.valueAsNumber;
   if (!deployable && unit.kind !== "spell") {
-    showOrderHint(t("order_blocked", { x, y }), true);
+    flagBlocked(x,y);
+    showOrderError(t("blocked_hint"));
   } else if (!Number.isInteger(count) || count < 1 || !Number.isInteger(second) || !orderSecond.checkValidity()) {
-    showOrderHint(t("order_values"), true);
+    showOrderError(t("order_values"));
   } else if (count > remainingTroops(unit)) {
-    showOrderHint(t("not_enough_troops", { troop: troopName(unit.source_id) }), true);
+    showOrderError(t("not_enough_troops", { troop: troopName(unit.source_id) }));
   } else {
     orders.push({ kind: unit.kind, source_id: unit.source_id, count, x, y, second });
     if (!remainingTroops(unit) && !specialOrders[unit.kind]) selectedSource = null;
@@ -1735,7 +1852,7 @@ action.addEventListener("click", () => {
   const second = orderSecond.valueAsNumber;
   if (!order || action.hidden || activeReplay) return;
   if (!Number.isInteger(second) || !orderSecond.checkValidity() || second < order.second) {
-    showOrderHint(t(kind === "hero_ability" ? "invalid_hero_activation" : "invalid_siege_release"), true);
+    showOrderError(t(kind === "hero_ability" ? "invalid_hero_activation" : "invalid_siege_release"));
     return;
   }
   orders.push({ kind, source_id: selectedSource, second });
@@ -1767,7 +1884,9 @@ document.getElementById("army-link-form").addEventListener("submit", async event
     const army = await response.json();
     if (request !== importRequest) return;
     if (!response.ok) throw new Error(army.error);
+    manualArmy = true;
     selector.value = addComposition(t("army_from_link", { troop: army.lead }), army.composition);
+    syncArmyFilter();
     armyLink.value = "";
     showMessage(t(army.hasExtras ? "army_link_imported_extras" : "army_link_imported"));
     resetPlan();
@@ -1793,7 +1912,9 @@ input.addEventListener("change", async () => {
     const army = await response.json();
     if (request !== importRequest) return;
     if (!response.ok) throw new Error(army.error);
+    manualArmy = true;
     selector.value = addComposition(file.name, army.composition);
+    syncArmyFilter();
     showMessage("");
     resetPlan();
   } catch (error) {

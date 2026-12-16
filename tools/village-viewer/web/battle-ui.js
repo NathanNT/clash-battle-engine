@@ -3,6 +3,66 @@ import {t} from "./i18n.js";
 const byId = id => document.getElementById(id);
 export const bottomTroops = () => document.documentElement.dataset.troopBar === "true";
 
+export function nearestTile({left,top,right,bottom},x,y,available) {
+  let near, distance = Infinity;
+  for (let j=top; j<bottom; j++) for (let i=left; i<right; i++) {
+    const d = (i-x)**2 + (j-y)**2;
+    if (d < distance && available(i,j)) {
+      near = {x:i,y:j};
+      distance = d;
+    }
+  }
+  return near;
+}
+
+export function drawAim(ctx,scale,project,keyTarget,refused) {
+  ctx.save();
+  ctx.lineWidth = 2.5 / scale;
+  ctx.shadowColor = "#14141a";
+  ctx.shadowBlur = 4;
+  if (keyTarget) {
+    const {x,y}=keyTarget;
+    ctx.beginPath();
+    for (const p of [project(x,y),project(x+1,y),project(x+1,y+1),project(x,y+1)]) ctx.lineTo(p.x,p.y);
+    ctx.closePath();
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+  }
+  if (refused) {
+    const p = project(refused.x + .5, refused.y + .5);
+    const r = 9 / scale;
+    ctx.strokeStyle = "#ff967d";
+    ctx.beginPath();
+    ctx.moveTo(p.x-r,p.y-r); ctx.lineTo(p.x+r,p.y+r);
+    ctx.moveTo(p.x+r,p.y-r); ctx.lineTo(p.x-r,p.y+r);
+    ctx.stroke();
+    if (refused.near) {
+      const q = project(refused.near.x+.5, refused.near.y+.5);
+      ctx.strokeStyle = "#dcff88";
+      ctx.setLineDash([4/scale,3/scale]);
+      ctx.beginPath();
+      ctx.arc(q.x,q.y,1.4*r,0,Math.PI*2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+export function installDisplayMenu() {
+  const displayToggle = byId("toggle-display");
+  const setOpen = open => displayToggle.setAttribute("aria-expanded",String(open));
+  const open = () => displayToggle.getAttribute("aria-expanded") === "true";
+  displayToggle.onclick = () => setOpen(!open());
+  document.addEventListener("pointerdown", e => {
+    if (open() && !e.target.closest(".display-tools,#toggle-display")) setOpen(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && open()) {
+      setOpen(false);
+      displayToggle.focus();
+    }
+  });
+}
+
 function text(node, value) {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -38,10 +98,18 @@ function cardHints(list, signal) {
   function show(card) {
     hide();
     if (!card?.isConnected || !card.getClientRects().length) return;
+    // The full-size cards already show the unit and level. Keep extra ability
+    // and equipment details, and restore the full hint for cropped labels.
+    const name = card.querySelector(".unit-details strong, :scope > span:not(.unit-initials)");
+    // A fractional line height can round up by one pixel even on a single line.
+    const clipped = name && (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1);
+    const compact = card.closest(".troop-bar") || clipped;
+    const hint = compact ? card.dataset.hint : card.getAttribute("aria-description");
+    if (!hint) return;
     current = card;
-    tip.textContent = card.dataset.hint;
+    tip.textContent = hint;
     tip.hidden = false;
-    card.setAttribute("aria-describedby", tip.id);
+    if (compact) card.setAttribute("aria-describedby", tip.id);
     const r = card.getBoundingClientRect();
     const x = r.left + (r.width - tip.offsetWidth) / 2;
     tip.style.left = Math.max(6, Math.min(x, innerWidth - tip.offsetWidth - 6)) + "px";
@@ -171,7 +239,8 @@ export function troopBar(container, roster, onChange, reserve) {
         text(button, label ? t(label) : source.textContent);
         button.disabled = source.disabled;
         const description = source.textContent.trim();
-        if (button.title !== description) button.title = description;
+        if (description === button.textContent) button.removeAttribute("title");
+        else if (button.title !== description) button.title = description;
         button.onclick = () => source.click();
       }
       while (actions.children.length > visible.length) actions.lastChild.remove();

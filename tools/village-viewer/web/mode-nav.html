@@ -19,12 +19,12 @@
         </div>
         <output class="visually-hidden" id="origin-label" hidden></output>
       </div>
-      <a class="mode-tab" id="mode-villages" href="/village-editor?lang={{lang}}" {{current_villages}}>
+      <a class="mode-tab" id="mode-villages" href="/village-editor?lang={{lang}}" {{current_villages}} aria-label="{{ve_title}}">
         <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg>
-        <span>{{ve_title}}</span>
+        <span class="mode-full">{{ve_title}}</span><span class="mode-compact">{{nav_build}}</span>
       </a>
       <a class="mode-tab" id="mode-army" href="/army-editor?lang={{lang}}" {{current_army}} aria-label="{{editor_title}}">
         <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6 20v-1a6 6 0 0 1 12 0v1M6 6a3 3 0 0 0 0 6m12-6a3 3 0 1 1 0 6M2 19v-1q0-3 3-4m17 5v-1q0-3-3-4"/></svg>
-        <span class="mode-wide">{{editor_title}}</span><span class="mode-short">{{nav_army}}</span>
+        <span class="mode-wide">{{editor_title}}</span><span class="mode-short">{{nav_army}}</span><span class="mode-compact">{{nav_armies}}</span>
       </a>
     </nav>

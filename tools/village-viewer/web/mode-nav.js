@@ -45,6 +45,13 @@ if(info) {
   function display(open) {
     if(!open) pinned=false;
     tip.hidden=!open;
+    if(open) {
+      const area=info.closest(".inference-setup, .local-scroll").getBoundingClientRect();
+      const heading=info.parentElement.getBoundingClientRect();
+      const below=Math.min(area.bottom,innerHeight)-heading.bottom;
+      const above=heading.top-Math.max(area.top,0);
+      tip.classList.toggle("above",below<tip.offsetHeight+6 && above>below);
+    }
     info.setAttribute("aria-expanded",String(open));
   }
   info.onclick=()=>{ pinned=!pinned || tip.hidden; display(pinned); };

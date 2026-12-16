@@ -1,5 +1,17 @@
 import { withActorVisuals } from "./battle-actors.js";
 
+// Compare the order itself, excluding any outcome and display metadata.
+export function firstOrderChange(a,b) {
+  for (let index=0; index<Math.max(a.length,b.length); index++) {
+    const x=a[index], y=b[index];
+    if (x && y && (x.sourceId ?? x.source_id) === (y.sourceId ?? y.source_id) &&
+        ["kind","tick","x","y","count"].every(key=>x[key]===y[key])) continue;
+    const side = !y || (x && x.tick < y.tick) ? 0 : 1;
+    return {index,side,order:side ? y : x};
+  }
+  return null;
+}
+
 const UI_INTERVAL_MS = 250;
 const MARKER_LIFETIME_MS = 650;
 export const beamKey = ([source, target]) => `${source}:${target}`;
@@ -81,7 +93,7 @@ export function replayPlayback(replay, settings, callbacks) {
   let frameIndex = 0;
   let orderIndex = 0;
   let timer;
-  let stopped = false;
+  let stopped = false, paused = false;
 
   function drawState(now, tick, done) {
     if (callbacks.clock?.(tick, done)) lastDraw = now;
@@ -148,6 +160,13 @@ export function replayPlayback(replay, settings, callbacks) {
   function advance(now, instant = false, settingsUpdate) {
     if (stopped) return;
     clearTimeout(timer);
+    if (paused && !instant) {
+      if (settingsUpdate) {
+        speed = settingsUpdate.speed;
+        interval = 1000 / settingsUpdate.fps;
+      }
+      return;
+    }
     elapsed = Math.min(duration, elapsed + Math.max(0, now - lastTime) * speed);
     lastTime = now;
     if (settingsUpdate) {
@@ -183,6 +202,21 @@ export function replayPlayback(replay, settings, callbacks) {
     },
     start() { advance(performance.now(), settings.instant); },
     update(next) { advance(performance.now(), next.instant, next); },
+    get paused() { return paused; },
+    get tick() { return elapsed / tickMs; },
+    setPaused(value) {
+      if (stopped || paused === value) return;
+      const now = performance.now();
+      if (value) {
+        advance(now);
+        clearTimeout(timer);
+        paused = !stopped;
+      } else {
+        paused = false;
+        lastTime = now;
+        advance(now);
+      }
+    },
     finish() { advance(performance.now(), true); },
     stop() { stopped = true; clearTimeout(timer); },
   };

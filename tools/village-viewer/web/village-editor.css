@@ -228,3 +228,9 @@
   #viewtools { top: 45%; }
   #viewtools output { display: none; }
 }
+
+#stagebar #resume-home { max-width:min(23vw,230px); color:var(--accent); background:var(--selected);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:7px 10px; }
+@media (max-width:1120px) {
+  #stagebar #resume-home { position:absolute; top:calc(100% + 6px); left:0; max-width:65%; }
+}

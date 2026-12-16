@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { beamKey, replayPlayback, sampledTimeline } from "./web/replay-playback.js";
+import { beamKey, firstOrderChange, replayPlayback, sampledTimeline } from "./web/replay-playback.js";
 import { gifEncoder } from "./web/studio-export.js";
 
 test("projectiles interpolate native positions and disappear with their sample", () => {
@@ -80,6 +80,50 @@ function observe(clock, {frames = [], deployments = [], actorFrames, capture = "
     });
   return {player, draws, progress, portraits, orders, finishes, actors};
 }
+
+test("pause freezes the native tick and resumes at the newly selected rate", t => {
+  const timer = clock(t);
+  const {player,finishes} = observe(timer);
+  player.start();
+  timer.to(520);
+  player.setPaused(true);
+  assert.equal(player.tick,52);
+  assert.equal(timer.pending,0);
+  timer.to(10000);
+  player.update({fps:30,speed:2});
+  assert.equal(player.tick,52);
+  assert.equal(player.paused,true);
+  player.setPaused(false);
+  timer.to(11740);
+  assert.deepEqual(finishes,[11740]);
+});
+
+test("a paused battle can skip straight to the result once", t => {
+  const timer = clock(t);
+  const {player,finishes} = observe(timer);
+  player.start();
+  player.setPaused(true);
+  timer.to(100);
+  player.finish();
+  player.setPaused(false);
+  timer.to(9000);
+  assert.deepEqual(finishes,[100]);
+  assert.equal(timer.pending,0);
+});
+
+test("comparison finds the earliest changed deployment, even for an extra order", () => {
+  const a = {tick:60,kind:"unit",sourceId:1,x:4,y:3};
+  const b = {tick:60,kind:"unit",source_id:1,x:4,y:3,ordinal:9};
+  assert.equal(firstOrderChange([a],[b]),null);
+  assert.equal(firstOrderChange([],[]),null);
+  for (const edit of [{x:2},{y:4},{source_id:2},{kind:"hero"},{tick:59},{count:2}]) {
+    const changed = {...b,...edit};
+    assert.deepEqual(firstOrderChange([a,a],[b,changed]),{index:1,side:1,order:changed});
+  }
+  assert.deepEqual(firstOrderChange([a],[{...b,tick:73}]),{index:0,side:0,order:a});
+  assert.deepEqual(firstOrderChange([a],[]),{index:0,side:0,order:a});
+  assert.deepEqual(firstOrderChange([],[b]),{index:0,side:1,order:b});
+});
 
 test("studio renders both tracks at the requested tick without starting a second clock", t => {
   const time = clock(t);

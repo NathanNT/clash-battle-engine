@@ -4,7 +4,7 @@
     <input id="find-saved" type="search" aria-label="{{ve_find_saved}}" placeholder="{{ve_find_saved}}" autocomplete="off" hidden>
     <div id="saves-list"></div>
     <p id="no-saves" role="status" hidden></p>
-    <footer><button data-close>{{ve_close}}</button><button id="import">{{ve_import}}</button><button id="create-from-library" class="primary">{{ve_new}}</button></footer>
+    <footer><button data-close>{{ve_close}}</button><button id="save-here" hidden>{{save_here}}</button><button id="import">{{ve_import}}</button><button id="create-from-library" class="primary">{{ve_new}}</button></footer>
     <input id="file" type="file" accept=".json,application/json" hidden>
   </dialog>
 <dialog id="plan-catalogue" aria-labelledby="catalogue-heading">
@@ -23,7 +23,13 @@
     <select id="plan-district" aria-label="{{ve_district}}" hidden></select>
     <label for="plan-level">{{level}}</label>
     <select id="plan-level"></select>
+    <label for="find-plan" id="find-label" hidden>{{find_title}}</label>
     <input id="find-plan" type="search" aria-label="{{ve_find_plan}}" placeholder="{{ve_find_plan}}" autocomplete="off" hidden>
+    <select id="layout-sort" aria-label="{{layout_sort}}" hidden>
+      <option value="views">{{sort_views}}</option>
+      <option value="rating">{{sort_rating}}</option>
+      <option value="votes">{{sort_votes}}</option>
+    </select>
     <span id="plan-count" role="status"></span>
   </div>
   <p id="no-plans" hidden>{{ve_no_plans_match}}</p>

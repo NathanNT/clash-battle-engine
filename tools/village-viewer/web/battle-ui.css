@@ -36,7 +36,6 @@
 .testing #stage :is(#trial-toolbar,#trial-quick,#quick-special) { margin-bottom:var(--roster-space,0px); }
 .testing #stage #surface { height:calc(100% - var(--roster-space,0px)); }
 .testing:has(.troop-bar:not([hidden])) :is(#trial-quick,#quick-special) { display:none !important; }
-.testing:has(.troop-bar:not([hidden])) #trial section:has(#local-schedule[hidden]):has(#trial-status[hidden]) { display:none; }
 .troop-bar {
   display:flex; position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
   width:max-content; max-width:calc(100% - 20px); align-items:center; gap:5px; padding:6px;
@@ -133,4 +132,27 @@
   #viewport:has(.troop-bar:not([hidden])) .viewport-footer:has(#map-replay[hidden]) .display-tools,
   .workspace:has(#inference-panel:not([hidden])) #viewport:has(.troop-bar:not([hidden])) .display-tools,
   #stage:has(.troop-bar:not([hidden])) #trial-toolbar { display:grid; }
+}
+
+/* Keep the landscape board clear between the setup strip and the camera controls. */
+@media (max-height:500px) and (min-width:600px) {
+  #viewport:has(.troop-bar:not([hidden])) .viewport-footer { width:164px; }
+  #viewport:has(.troop-bar:not([hidden])) #plan-strip { width:100%; flex-wrap:wrap; gap:3px; margin-bottom:4px; }
+  #viewport #quick-fields label { display:grid; gap:1px; font-size:11px; }
+  #viewport #quick-fields input { width:62px; height:26px; }
+  #viewport #plan-strip #last-order { width:100%; order:-1; text-align:center; font-size:12px; }
+  #viewport #plan-strip :is(#jump-orders,#undo-order) { font-size:12px; padding:4px; }
+  #viewport:has(.troop-bar:not([hidden])) #map-display { width:max-content; margin:0 auto; grid-template-columns:repeat(3,1fr); }
+  #viewport:has(.troop-bar:not([hidden])) #map-display :is(button,.toggle) { padding:2px 6px; min-height:28px; }
+  #stage:has(.troop-bar:not([hidden])) #trial-plan { width:150px; left:40px; transform:none; bottom:calc(var(--roster-space) + 77px); }
+  #stage:has(.troop-bar:not([hidden])) #trial-toolbar { grid-template-columns:repeat(3,1fr); }
+}
+@media (min-width:600px) and (max-width:660px) and (max-height:500px) {
+  #stage:has(.troop-bar:not([hidden])) #toggle-display, #viewport:has(.troop-bar:not([hidden])) #toggle-display { display:none; }
+  #stage:has(.troop-bar:not([hidden])) #trial-toolbar,
+  #viewport:has(.troop-bar:not([hidden])) #toggle-display + #map-display {
+    display:grid; position:static; width:max-content; transform:none;
+  }
+  .testing #stage:has(.troop-bar:not([hidden])) #trial-toolbar { position:absolute; bottom:5px; }
+  #viewport #map-display span, #stage #trial-toolbar span { display:none; }
 }

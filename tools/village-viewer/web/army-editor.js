@@ -115,8 +115,8 @@ function renderChangedLoadout() {
 function updateHousing() {
   const housing = draft.units.reduce((total, row) => total + row.count * catalogue.units.get(row.id).space, 0);
   const field = byId("army-housing");
-  field.hidden = !housing;
-  field.textContent = t("editor_housing", { count: housing.toLocaleString(locale) });
+  field.hidden = false;
+  field.textContent = t("editor_housing", { count: housing.toLocaleString(locale) }) + " · " + t("free_army");
 }
 
 const displayName = value => armyLabel(value,document.documentElement.lang);

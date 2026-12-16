@@ -2,6 +2,7 @@ import {api, language, t} from "./i18n.js";
 import {setupVillagePicker} from "./mode-nav.js";
 import {KINDS, SIZE, TRANSFER, EDITOR_DRAFT, SAVE_PREFIX as savePrefix, saveProject, exportProject,
   readProject, createProject, allowed, fits, itemAt, stroke, hall, boardSize} from "./village-model.js";
+import {drawAim} from "./battle-ui.js";
 import {paintBoard, preview, project, unproject, visibleSize} from "./village-art.js";
 import {positionLandscape} from "./landscapes.js";
 import {label} from "./village-labels.js";
@@ -202,6 +203,7 @@ function mount(project, boardIndex=0, id=null, modified=false, showBoth=false, e
   overview=paired && showBoth;
   category="all"; $("search").value="";
   $("type").value=doc.kind; $("name").value=doc.name;
+  offerCurrentVillage();
   $("board-select").replaceChildren(...doc.boards.map((_,i)=>new Option(boardName(i),i)));
   if(paired) $("board-select").add(new Option(text("overview"),"both"));
   $("boards").hidden=doc.boards.length===1;
@@ -212,6 +214,23 @@ function mount(project, boardIndex=0, id=null, modified=false, showBoth=false, e
   setTool("select");
   fitView();
   draft();
+}
+function offerCurrentVillage() {
+  const button=$("resume-home");
+  button.hidden=true;
+  button.onclick=null;
+  if(doc.kind!=="home" || savedId) return;
+  try {
+    const saved=sessionStorage.getItem("playground.lastHome");
+    if(!saved) return;
+    const project=readProject(JSON.parse(saved),catalogue);
+    if(project.kind!=="home" || JSON.stringify(project)===JSON.stringify(doc)) return;
+    button.textContent=button.title=t("resume_home",{name:project.name});
+    button.hidden=false;
+    button.onclick=()=>{
+      if(mayReplace("home")) mount(project,0,null,true);
+    };
+  } catch { /* Missing or outdated session data leaves the draft unchanged. */ }
 }
 function openMode(kind) {
   try {
@@ -460,6 +479,12 @@ function draw(now) {
     paintBoard(ctx,{size,kind:doc.kind,index:i,top:plan,scale:camera.scale,grid:grid && !overview,palette,items:trial?.items??b.items,redraw:drawSoon,
       numbers:document.documentElement.dataset.troopNumbers==="true",
       terrain:terrainFor(b),selected:i===index?active:-1,ghost:i===index?ghost:null,valid:ghost && canPlace(ghost,gesture?.pick),trial});
+    if(trial && (controls?.aim || controls?.refused)) {
+      drawAim(ctx,camera.scale,(gx,gy)=>{
+        const [x,y]=project(gx,gy,size,plan);
+        return {x,y};
+      },controls.aim,controls.refused);
+    }
     ctx.restore();
     if(overview) {
       ctx.font="16px 'Lilita One',sans-serif"; ctx.fillStyle="#fff"; ctx.textAlign="center";

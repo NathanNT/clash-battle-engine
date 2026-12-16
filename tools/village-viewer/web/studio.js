@@ -1,4 +1,5 @@
 import {api, language, t} from "./i18n.js";
+import {firstOrderChange} from "./replay-playback.js";
 
 const tr = (en, fr) => language === "fr" ? fr : en;
 const clock = tick => {
@@ -15,6 +16,13 @@ const el = (tag, text, cls) => {
   if (cls) node.className = cls;
   return node;
 };
+function starRating(count) {
+  const stars = el("span", undefined, "rating-stars");
+  stars.style.setProperty("--rating-fill", count * 100 / 3 + "%");
+  stars.setAttribute("role", "img");
+  stars.setAttribute("aria-label", t("stars") + " " + count + "/3");
+  return stars;
+}
 function button(label, fn, cls) {
   const b = el("button", label, cls);
   b.type = "button";
@@ -85,7 +93,7 @@ function shell() {
       <div class="rs-space"></div>
       <button id="rs-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>${tr("Open","Ouvrir")}</button>
       <button id="rs-share">${tr("Share","Partager")}</button>
-      <button id="rs-export" class="rs-cta">${tr("Export","Exporter")} ▾</button>
+      <button id="rs-export">${tr("Export","Exporter")} ▾</button>
     </header>
     <div class="rs-main">
       <nav id="rs-rail" aria-label="${tr("Attacks","Attaques")}">
@@ -119,13 +127,14 @@ function shell() {
           ${[.25,.5,1,2,4,8].map(n => `<option ${n===1?"selected":""} value="${n}">${n}×</option>`).join("")}
         </select>
         <div class="rs-space" id="rs-diff"></div>
+        <button id="rs-zoom"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg><span>1×</span></button>
         <button id="rs-view">3D</button>
         <button id="rs-toggle" aria-controls="rs-inspector" aria-expanded="true">${tr("Panel","Panneau")}</button>
       </nav>
-      <div id="rs-time">
+      <div id="rs-scroll"><div id="rs-time">
         <input id="rs-seek" aria-label="${tr("Time","Temps")}" type="range" min="0" step="1" value="0">
         <div id="rs-lanes"></div>
-      </div>
+      </div></div>
     </footer>
     <div id="rs-busy" hidden><img src="/preparation.gif" width="57" alt=""><span role="status"></span>
       <button id="rs-cancel" hidden>${tr("Cancel","Annuler")}</button></div>
@@ -181,15 +190,36 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     }
     raf = requestAnimationFrame(frame);
   }
+  let zoom = 1;
+  function setZoom(value) {
+    zoom = value;
+    $("time").style.setProperty("--zoom",zoom);
+    $("zoom").querySelector("span").textContent = zoom+"×";
+    $("zoom").title = tr("Timeline zoom","Zoom de la chronologie")+" · "+zoom+"×";
+    $("zoom").setAttribute("aria-label",$("zoom").title);
+    followTime(true);
+  }
+  function followTime(center=false) {
+    const strip = $("scroll");
+    if (zoom === 1) { strip.scrollLeft = 0; return; }
+    const x = $("time").offsetLeft + time/duration()*$("time").clientWidth;
+    if (center || x < strip.scrollLeft || x > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = x - strip.clientWidth/2;
+    }
+  }
   function seek(tick) {
     time = Math.max(0, Math.min(tick, duration()));
     $("clock").textContent = clock(time) + " / " + clock(duration());
     $("seek").value = time;
     $("time").style.setProperty("--at", time/duration()*100+"%");
+    if (zoom > 1) followTime();
     for (const slot of slots) {
       slot.draw(time);
+      const previous = slot.status;
       const {pct, stars, alive, matched, reserve, spells, end} = slot.status = statusAt(slot.data, time);
-      slot.score.textContent = `${pct}%  ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`;
+      if (previous?.pct !== pct || previous?.stars !== stars) {
+        slot.score.replaceChildren(t("percent", {value:pct}), starRating(stars));
+      }
       slot.stats.textContent = tr(`${alive}/${matched} alive · ${reserve} in reserve · ${spells} spells`,
         `${alive}/${matched} en vie · ${reserve} en réserve · ${spells} sorts`);
       slot.end.hidden = !end;
@@ -258,8 +288,8 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
         box.append(button(tr("Compare with original","Comparer à l’original"),
           ()=>open(original.key,tr("Original","Original")),"rs-cta"));
       }
-      box.append(button(tr("Duplicate to test a variation","Dupliquer pour tester une variante"),
-        ()=>open(first.data.studioKey,variant),"rs-copy"));
+      box.append(button(tr("Create a variation","Créer une variante"),
+        ()=>open(first.data.studioKey,variant),"rs-copy rs-cta"));
     }
     const input = el("input");
     input.type = "file";
@@ -280,7 +310,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
         saveRecent(data,f.name);
       });
     };
-    box.append(input,button(tr("Import replay JSON","Importer un replay JSON"),()=>input.click(),"rs-cta"));
+    box.append(input,button(tr("Import replay JSON","Importer un replay JSON"),()=>input.click(),adding ? "" : "rs-cta"));
     if (box !== popup) box.append(button(tr("Play an attack","Lancer une attaque"),()=>{
       root.close();
       play();
@@ -288,7 +318,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     const choices = recent.filter(r=>!skip.has(r.key));
     if (choices.length) box.append(el("small",tr("Recent attacks","Attaques récentes"),"rs-caption"));
     for (const r of choices) {
-      const item = button("",()=>open(r.key,r.label || slotName(i)),"rs-recent");
+      const item = button("",()=>open(r.key,r.label || r.name?.slice(0,28) || slotName(i)),"rs-recent");
       item.append(el("span",r.name));
       if (r.summary) item.append(el("small",r.summary));
       box.append(item);
@@ -350,7 +380,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     target = 0;
     selected = null;
     aiming = null;
-    root.classList.remove("rs-dual");
+    root.classList.remove("rs-dual","rs-single-view");
   }
   async function load(i, data, name, history, cursor=0) {
     root.classList.remove("rs-empty");
@@ -372,7 +402,8 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     selected = null;
     if (!history) {
       tab = "review";
-      if (slots.length === 1) time = 0;
+      if (slots.length === 1) { time = 0; setZoom(1); }
+      else if (portrait.matches && i === 1) setPanel(false);
     }
     refresh();
   }
@@ -390,6 +421,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
         mark.className = o.kind;
         mark.style.left = o.tick/duration()*100+"%";
         mark.title = clock(o.tick) + " · " + orderName(o);
+        mark.setAttribute("aria-label",mark.title);
         mark.tabIndex = -1;
         lane.append(mark);
       }
@@ -406,15 +438,27 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     tab = next;
     aiming = null;
     const slot = current();
+    $("tabs").querySelector('[data-tab="review"]').textContent = tr("Analysis","Analyse") +
+      (slots.length === 2 ? " · "+letter(target) : "");
     $("target").replaceChildren();
     slots.forEach((s,j) => {
       s.box.classList.toggle("rs-active",j === target);
       s.map.classList.remove("rs-aim");
       s.map.querySelector(".rs-cross")?.remove();
-      const option = button("",()=>{setPanel(true);switchTab(tab,j);});
+      const option = button("",()=>{
+        if (portrait.matches && slots.length===2) {
+          const focus = !root.classList.contains("rs-single-view") || target !== j;
+          root.classList.toggle("rs-single-view",focus);
+          if (focus) setPanel(false);
+        } else setPanel(true);
+        switchTab(tab,j);
+        $("target").children[j]?.focus({preventScroll:true});
+      });
       const icon = slots.length===2 ? el("b",letter(j)) : launch.querySelector("svg").cloneNode(true);
       option.append(icon,el("span",slots.length===2 ? s.title.value : tr("Attack","Attaque")));
       option.title = s.title.value || slotName(j);
+      if (portrait.matches && slots.length === 2) option.title += " · " +
+        (j === target && root.classList.contains("rs-single-view") ? tr("Show both","Afficher les deux") : tr("Enlarge","Agrandir"));
       option.setAttribute("aria-label", (slots.length===2 ? letter(j)+" · " : "") + option.title);
       option.setAttribute("aria-pressed",j===target);
       $("target").append(option);
@@ -487,7 +531,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     };
     label(tr("Final result","Résultat final"));
     const summary = el("div",undefined,"rs-summary");
-    summary.append(el("strong",r.destruction+"%"), el("b","★".repeat(r.stars)+"☆".repeat(3-r.stars)),el("time",clock(r.finalTick)));
+    summary.append(el("strong",r.destruction+"%"), starRating(r.stars),el("time",clock(r.finalTick)));
     panel.append(summary);
     if (data.matchesRecording === false) panel.append(el("p",t("live_replay_mismatch"),"rs-warning"));
     if (m) {
@@ -498,11 +542,17 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     }
     if (slots.length === 2) {
       const [x,y] = slots.map(s=>s.data);
+      const different = firstOrderChange(x.deployments,y.deployments);
       const points = y.result.destruction-x.result.destruction;
       const diff = (y.result.finalTick-x.result.finalTick)*.016;
       panel.append(el("p",`B − A    ${delta(points)} pts    ·    ${diff>0?"+":""}${diff.toFixed(2)} s`),
         el("small",x.context===y.context ? tr("Same village, army and rules","Même village, armée et règles") :
           tr("Different battle setups. Scores are descriptive.","Contextes différents. Comparaison indicative.")));
+      if (different) {
+        const {index,side,order} = different;
+        jump(order.tick,tr("First different order","Premier ordre différent"),
+          letter(side)+" · #"+(index+1)+" · "+orderName(order),()=>selectOrder(index,side));
+      } else panel.append(el("small",tr("Identical orders","Ordres identiques")));
     }
     const lastCount = a.counts.at(-1);
     if (lastCount) panel.append(el("p",tr(`${lastCount[1]}/${lastCount[2]} tracked troops survived`,
@@ -704,9 +754,21 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
     root.classList.toggle("rs-wide", !open);
     $("toggle").setAttribute("aria-expanded",open);
   }
+  const portrait = matchMedia("(max-width:700px) and (orientation:portrait)");
+  function arrangeRail() {
+    if (portrait.matches) $("back").after($("rail"));
+    else {
+      $("boards").before($("rail"));
+      root.classList.remove("rs-single-view");
+    }
+  }
   function setup() {
     root = shell();
     popup = $("popup");
+    arrangeRail();
+    portrait.addEventListener("change",arrangeRail);
+    $("zoom").onclick = () => setZoom(zoom === 8 ? 1 : zoom*2);
+    setZoom(1);
     $("back").onclick = () => root.close();
     root.oncancel = e=>{if (busy) e.preventDefault();};
     root.onclose = pause;
@@ -763,7 +825,7 @@ export function installStudio({troopName, portraitFor, ensureCatalogue, finish, 
       for (const id of keys) results.push(await request("read",{key:id}));
       removeComparison();
       for (const [i,data] of results.entries()) {
-        const name = labels[i] || slotName(i);
+        const name = labels[i] || (!link && recent.find(item=>item.key===keys[i])?.name?.slice(0,28)) || slotName(i);
         await load(i,data,name);
         if (link) {
           slots[i].history[0].label = labels[i];

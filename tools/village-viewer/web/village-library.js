@@ -91,7 +91,9 @@ export function setupLibrary({openProject, onDelete, reportError, getCatalogue, 
   };
   $("find-saved").oninput=filterSaves;
   $("create-from-library").onclick=()=>{ $("saves").close(); newProject(); };
+  $("save-here").onclick=()=>{ $("saves").close(); $("save").click(); };
   async function library() {
+    $("save-here").hidden=!$("save") || $("save").disabled || $("save").hidden;
     const token=++request;
     let catalogue;
     try { catalogue=await getCatalogue(); }
@@ -197,16 +199,10 @@ function layoutSortValue({ source = {} }, field) {
 }
 
 // Keep the cards in exactly the same order as the previous / next controls.
-export function orderedHomePlans(entries,th,field) {
+export function orderedHomePlans(entries,th,field="views") {
   const collator=new Intl.Collator(locale,{numeric:true});
-  const plans=entries.filter(row=>row.th===th).sort((a,b)=>collator.compare(a.name,b.name));
-  const groups=new Map();
-  for(const plan of plans) {
-    if(!groups.has(plan.category)) groups.set(plan.category,[]);
-    groups.get(plan.category).push(plan);
-  }
-  return [...groups.values()].flatMap(group=>field
-    ? group.sort((a,b)=>layoutSortValue(b,field)-layoutSortValue(a,field)) : group);
+  return entries.filter(row=>row.th===th).sort((a,b)=>
+    layoutSortValue(b,field)-layoutSortValue(a,field) || collator.compare(a.name,b.name));
 }
 
 // A single Home level can have hundreds of plans. Keep only the visible
@@ -253,9 +249,17 @@ function homeThumbnails(list,catalogue) {
   };
 }
 
-export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,openPlan,resume}) {
+export function setupCatalogue({getCatalogue,getHomePlans,onSort,openHome,openPlan,resume}) {
   const dialog=$("plan-catalogue"), list=$("catalogue-list"), levels=$("plan-level");
-  const search=$("find-plan");
+  const search=$("find-plan"), sortBy=$("layout-sort");
+  try { sortBy.value=localStorage.getItem("playground.sort")??"views"; } catch {}
+  if(!sortBy.value) sortBy.value="views";
+  sortBy.onchange=()=>{
+    try { localStorage.setItem("playground.sort",sortBy.value); } catch {}
+    onSort?.();
+    levels.onchange?.();
+    list.scrollTop=0;
+  };
   const districts=$("plan-district");
   let lastDistrict="";
   const tabs=[...$("catalogue-kinds").querySelectorAll("[data-collection]")];
@@ -298,7 +302,7 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
     const home=kind==="home";
     clearList();
     lastLevel[kind]=levels.value;
-    const sort=homeSort?.();
+    const sort=sortBy.value;
     if(home) thumbnails=homeThumbnails(list,catalogue);
     const plans=home ? orderedHomePlans(entries,Number(levels.value),sort)
       : entries.filter(p=>!levels.value || p.level===Number(levels.value));
@@ -345,6 +349,8 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
     clearList();
     list.dataset.kind=kind;
     search.hidden=!home;
+    $("find-label").hidden=true;
+    sortBy.hidden=true;
     search.disabled=true;
     search.value="";
     districts.hidden=!capital;
@@ -367,7 +373,7 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
         districts.add(new Option(text("all_districts"),""));
         for(const id of catalogue.districts) if(entries.some(p=>p.district===id))
           districts.add(new Option(label(id,language),id));
-        districts.value=lastDistrict && selected ? selected.district : lastDistrict;
+        districts.value=lastDistrict;
         districts.disabled=false;
         districts.onchange=()=>{
           lastDistrict=districts.value;
@@ -385,6 +391,7 @@ export function setupCatalogue({getCatalogue,getHomePlans,homeSort,openHome,open
         levels.onchange=()=>render(kind,rows,catalogue);
         render(kind,rows,catalogue);
       }
+      $("find-label").hidden=sortBy.hidden=!home;
       search.disabled=false;
       const preferred=selected && lastLevel[kind] ? selected.level : lastLevel[kind];
       populate(home ? selected?.th ?? Number(lastLevel.home??18) : preferred);

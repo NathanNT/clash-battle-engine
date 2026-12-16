@@ -63,6 +63,12 @@
       </section>
       <section class="panel-block" id="progression-panel">
         <div class="section-title"><h2>{{fill}}</h2></div>
+        <p class="field-hint" id="level-summary"></p>
+        <details class="inference-disclosure" id="advanced-levels">
+          <summary>
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-rules"/></svg>
+            <span>{{level_settings}}</span>
+          </summary>
         <div class="fields">
           <span id="help-progress" class="visually-hidden">{{help_progress}}</span>
           <div class="extra-field" id="progress-field">
@@ -110,6 +116,7 @@
           </div>
           <output class="field-hint" id="defense-debug-count" aria-live="polite" hidden></output>
         </div>
+        </details>
       </section>
       <section class="panel-block inspector" aria-label="{{placement_details}}">
         <div class="section-title"><h2>{{inspection}}</h2><button type="button" class="icon-button" id="clear-selection" hidden aria-label="{{clear_selection}}">×</button></div>
@@ -125,6 +132,8 @@
       </section>
     </aside>
     <section class="viewport" aria-label="{{village_plan}}" id="viewport">
+      <span id="aim-keys" class="visually-hidden">{{aim_keys}}</span>
+      <span id="aim-status" class="visually-hidden" role="status"></span>
       <canvas id="board" tabindex="0" aria-label="{{canvas_iso}}"></canvas>
       <div class="map-toolbar">
         <nav class="layout-picker-row map-tools" aria-label="{{layout}}">
@@ -144,13 +153,6 @@
             <svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
           </button>
           <button type="button" id="next-plan" title="{{ve_next_plan}}" aria-label="{{ve_next_plan}}" disabled><svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-          <button type="button" class="icon-button" id="layout-sort" disabled
-                  aria-controls="layout-select" aria-label="{{layout_sort}}" title="{{layout_sort}}">
-            <svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 6h16M4 12h11M4 18h6"/>
-            </svg>
-          </button>
           <a class="layout-source" id="layout-source" target="_blank" rel="noopener noreferrer"
              aria-label="{{layout_source_title}}" title="{{layout_source_title}}" hidden>
             <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -178,14 +180,22 @@
         <output id="zoom-value" aria-label="{{zoom_level}}">{{zoom_initial}}</output>
       </div>
       <div class="viewport-footer">
+        <div id="plan-strip" class="map-tools" hidden>
+          <div id="quick-fields"></div>
+          <button type="button" id="jump-orders" aria-controls="deployment-queue"></button>
+          <span id="last-order"></span>
+          <button type="button" id="undo-order">{{ve_undo}}</button>
+        </div>
         <div class="map-tools replay-strip" id="map-replay" hidden>
           <div>
             <span id="map-replay-clock"></span>
             <progress id="map-replay-progress" aria-label="{{replay_time}}"></progress>
           </div>
+          <button id="map-pause" type="button" hidden>{{live_pause}}</button>
           <button id="map-replay-action" type="button">{{show_final_result}}</button>
         </div>
-        <div class="display-tools map-tools" role="group" aria-label="{{display}}">
+        <button type="button" id="toggle-display" aria-controls="map-display" aria-expanded="false">{{show_tools}}</button>
+        <div id="map-display" class="display-tools map-tools" role="group" aria-label="{{display}}">
           <button type="button" id="edit-layout" aria-label="{{ve_edit}}" title="{{ve_edit}}" disabled>
             <svg class="tool-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20h4L21 7l-4-4L4 16v4Zm10-14 4 4"/></svg>
             <span>{{ve_edit}}</span>
@@ -239,15 +249,21 @@
           <div class="attack-army-picker" id="attack-army-picker">
             <div class="attack-army-heading">
               <label for="composition-select">{{composition}}</label>
+              <label class="army-scope" hidden>{{other_armies}}<input type="checkbox" role="switch" id="all-levels"></label>
+            </div>
+            <div class="army-choice">
+              <select id="composition-select">
+                <option value="">{{choose_composition}}</option>
+              </select>
               <a class="attack-editor" id="edit-army" href="/army-editor?lang={{lang}}" aria-label="{{composition_editor_link}}" title="{{composition_editor_link}}">
                 <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-editor"/></svg>
               </a>
             </div>
-            <select id="composition-select">
-              <option value="">{{choose_composition}}</option>
-            </select>
-            <details class="army-import-options">
-              <summary>{{army_import_options}}</summary>
+            <details class="inference-disclosure army-import-options">
+              <summary>
+                <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#attack-import"/></svg>
+                <span>{{army_import_options}}</span>
+              </summary>
               <form id="army-link-form" class="attack-import">
                 <label class="visually-hidden" for="army-link">{{army_link}}</label>
                 <input id="army-link" type="url" required maxlength="4096" placeholder="{{army_link_placeholder}}" aria-describedby="army-link-hint">
@@ -271,10 +287,13 @@
             <h3>{{deploy_heading}}</h3>
             <button type="button" id="deployment-info" aria-label="{{local_deployment_info}}" aria-describedby="orders"
                     aria-expanded="false" aria-controls="orders">i</button>
+            <button type="button" id="roster-toggle" aria-pressed="false" aria-label="{{roster_below}}" title="{{settings_troop_bar}}">
+              <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/papicons.svg#troop-bar"/></svg>
+            </button>
             <p id="orders" role="tooltip" hidden>{{choose_deployment_troop}}</p>
           </div>
           <div id="deployment-planner" hidden>
-            <p class="field-hint" id="deployment-hint" role="status" hidden></p>
+            <p class="field-hint is-error" id="deployment-hint" role="status" hidden></p>
             <div class="deployment-fields" id="deployment-fields" hidden>
               <label for="deployment-count">{{deployment_count}}<input id="deployment-count" type="number" min="1" max="400" step="1" value="1"></label>
               <label for="deployment-second">{{deployment_second}}<input id="deployment-second" type="number" min="0" max="179" step="1" value="1"></label>
@@ -412,6 +431,7 @@
           </div>
         </div>
         <div class="replay-progress" id="replay-progress" hidden>
+          <button type="button" id="replay-pause" class="panel-toggle" hidden>{{live_pause}}</button>
           <progress id="replay-time" aria-label="{{replay_time}}"></progress>
           <span id="replay-clock"></span>
           <p class="field-hint" id="replay-deployment"></p>
@@ -423,7 +443,7 @@
             <span class="visually-hidden">{{destruction}}</span><strong id="replay-destruction"></strong>
             <span class="battle-duration" title="{{battle_duration}}">
               <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M12 14V9M9 2h6m-3 0v3m6 3 2-2"/></svg>
-              <span class="visually-hidden">{{battle_duration}}</span><span id="battle-duration"></span>
+              <span class="duration-label">{{duration_short}}</span><span id="battle-duration"></span>
             </span>
             <button type="button" id="battle-info" title="{{replay_details}}" aria-label="{{replay_details}}" aria-expanded="false" aria-controls="battle-details" hidden>
               <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg>
