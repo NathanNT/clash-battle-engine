@@ -24,6 +24,25 @@ chemins Windows. Le premier lancement compile le pont et le worker dans
 `.tools/game-runtime/`, prépare les tables et vérifie le combat de référence.
 Pour mettre à jour un moteur existant, arrête le serveur puis relance cette commande avec `--ndk`. Elle recompile le pont et le worker en conservant les tables locales. Sans `--ndk`, le lanceur réutilise le cache.
 
+## Variantes de l’HDV 19
+
+Pour le plan par défaut du village principal (emplacement `0`), la ligne de
+l’HDV dans `level.buildings` utilise `"lvl": 18` et
+`"building_variant": {"0": 119000001}` pour la variante archers.
+Le moteur attend un objet par plan et ignore un identifiant numérique seul.
+Conserve les clés de plan des replays enregistrés.
+
+Le défenseur doit remplir les conditions de la variante. Pour un replay de test,
+ajoute un laboratoire de niveau 17 (`data: 1000007`, `lvl: 16`) au village
+et des archers de niveau 15 (`{"id": 4000001, "cnt": 14}`) dans
+`defender.unit_upgrades`. Le moteur fait sortir les archers quand une troupe
+admissible entre à portée.
+
+Pour recompiler un pont en cache, relance la première commande avec `--apk`
+et `--ndk`. Elle vérifie aussi un replay HDV 19 avec et sans la variante.
+Pour répéter le contrôle sur un moteur déjà préparé, ajoute `--check-variants`
+aux arguments habituels de `verify_reference.py`.
+
 ## Maison des ouvriers et Capitale de clan
 
 Dans [native_trial.py](../village-viewer/native_trial.py), `simulate` prépare le terrain, les troupes et les ordres. [replay_document.c](replay_document.c) charge cet état dans le moteur. Le worker annonce `districtReplayVersion: 1` quand il prend en charge ces modes.

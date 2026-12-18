@@ -172,6 +172,11 @@ static int initialize_tables(const char *asset_root) {
     fprintf(stderr, "Native table references linked.\n");
     // Derive character roles from their production buildings before loading any army.
     finalize_table(3, 0);
+    // Building variants resolve their building, required troop and special abilities
+    // during finalization. Linking alone leaves even a valid TH19 selection inert.
+    if (lookup_table(118)) {
+        finalize_table(118, 0);
+    }
     finish_registry(0);
     fprintf(stderr, "Native registry ready for replay.\n");
     return EXIT_SUCCESS;

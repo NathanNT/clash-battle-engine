@@ -29,6 +29,23 @@ from the APK. It stores the binaries under `.tools/game-runtime/` and
 checks the reference combat three times, plus a no-deployment control.
 To upgrade an existing runtime, stop the server and repeat the command with `--ndk`. This rebuilds the worker and bridge while keeping the local tables. Without `--ndk`, the launcher reuses the prepared files.
 
+## TH19 building variants
+
+For the default Home Village layout (slot `0`), the Town Hall entry in
+`level.buildings` uses `"lvl": 18` and `"building_variant": {"0": 119000001}`
+for the Archer Town Hall. The native loader expects a per-layout object.
+A bare numeric ID is ignored. Preserve the layout keys in recorded replays.
+
+The defender must also qualify for the variant. For a synthetic replay, include
+a level 17 Laboratory (`data: 1000007`, `lvl: 16`) in the village and level 15
+Archers (`{"id": 4000001, "cnt": 14}`) in `defender.unit_upgrades`.
+An eligible attacker entering range triggers the native spawn.
+
+Rebuild cached bridges with the first command above, including both `--apk`
+and `--ndk`. It now checks a TH19 replay with and without the variant.
+To repeat this check on a prepared runtime, pass `--check-variants` to
+`verify_reference.py` with your usual runtime arguments.
+
 ## Builder Base and Clan Capital
 
 Start with `simulate` in [native_trial.py](../village-viewer/native_trial.py) for the board, army and orders. [replay_document.c](replay_document.c) loads that state into the engine. Compatible workers advertise `districtReplayVersion: 1`.
