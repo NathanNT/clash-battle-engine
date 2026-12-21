@@ -14,6 +14,7 @@
   <a href="media/clash-playground-v1-demo.gif"><strong>Démo (GIF)</strong></a>
   · <a href="media/clash-playground-v1-en.mp4" title="Démo complète en anglais avec son, 1 min, 21 Mo">MP4 1080p</a>
   · <a href="#lancer-lapplication">Démarrer</a>
+  · <a href="#contribuer">Contribuer</a>
   · <a href="../README.md">English</a>
   · <a href="README.zh-CN.md">简体中文</a>
 </p>
@@ -38,7 +39,16 @@ L’[aperçu](../tools/village-viewer/README.fr.md#ouvrir-laperçu) présente 15
 
 1. Choisis ton [environnement d’exécution](../tools/village-viewer/README.fr.md#lancer-le-mode-complet) et vérifie la version de l’APK compatible. Utilise Docker avec une archive système Android locale sous Linux ou WSL2, ou connecte une VM Android x86-64 hors ligne via ADB.
 2. Suis le [guide du moteur](../tools/clash-replay/README.fr.md#premier-combat) pour compiler le pont avec le NDK Android r30 et préparer la base de données du jeu. Le [combat de référence](../examples/reference-19.32.4/result.json) doit donner **3 étoiles, 100 % de destruction et un dernier tick à 1316** trois fois de suite.
-3. Si l’aperçu tourne encore, arrête-le avec `Ctrl+C` pour libérer le port 8788. Pour utiliser uniquement les éditeurs, lance `python3 tools/village-viewer/serve.py` une fois la base de données prête. Pour les combats, utilise l’une des commandes Linux ci-dessous ou suis les [instructions pour Windows](../tools/village-viewer/README.fr.md#vm-android-x86-64).
+3. Si l’aperçu tourne encore, arrête-le avec `Ctrl+C` pour libérer le port 8788.
+
+**Éditeurs seuls.** Une fois la base de données prête, exécute ces deux commandes dans le même environnement Python.
+
+```sh
+python3 -m pip install jsonschema==4.25.1
+python3 tools/village-viewer/serve.py
+```
+
+**Éditeurs et combats.** Utilise l’une des commandes Linux ci-dessous ou suis les [instructions pour Windows](../tools/village-viewer/README.fr.md#vm-android-x86-64). Le lanceur Linux installe `jsonschema` si nécessaire.
 
 ```sh
 # Linux x86-64 ou WSL2 avec Docker et une archive système Android locale
@@ -56,7 +66,7 @@ Pour le village principal, le worker charge le moteur natif une fois et avance c
 
 Le dépôt contient les sources du pont et l’exécutable du worker. Le mode complet utilise des copies locales de `libclash_sim.so` et de `libg.so`, les bibliothèques Android et les données de jeu correspondantes.
 
-L’[exemple de rejeu](catalog-replay.md) part d’un layout du catalogue, lance le combat par API et produit un fichier à ouvrir dans le Playground. Les [benchmarks reproductibles](performance.md) indiquent le temps de démarrage, la latence à chaud, le débit et la mémoire des workers.
+L’[exemple de rejeu](catalog-replay.fr.md) part d’un plan du catalogue, lance le combat par API et produit un fichier à ouvrir dans le Playground. Les [mesures de performance](performance.fr.md) indiquent le temps de démarrage, la latence à chaud, le débit et la mémoire des workers.
 
 <details>
 <summary>Projets internes et historique</summary>
@@ -68,11 +78,23 @@ L’[exemple de rejeu](catalog-replay.md) part d’un layout du catalogue, lance
 | Visual Layout Resolver | La vision par ordinateur permet de reconstituer des villages à partir de captures d’écran sans se connecter au jeu. C’est ainsi que nous avons obtenu les [15 plans de la Maison des ouvriers et les 30 plans de la capitale de clan](../tools/village-viewer/web/public-plans.json). |
 | Scripts de stratégie | Nos scripts s’exécutent uniquement dans des simulations hors ligne. Nous développons des stratégies pour environ 80 compositions d’armée afin de tester où déployer les troupes et quand lancer les sorts. Retrouve l’attaque RC Walk Root Riders à l’HDV 17 en [vue isométrique](images/clash-playground-attack.gif) ou en [vue de haut](images/clash-playground-top-down.png). |
 | Clash of Clans | Notre projet de recherche documente les mécaniques de combat, les formats de fichiers et les ressources du jeu. Les données de référence sont conservées par version du client. |
-| Clash RL | Nous entraînons un modèle d’apprentissage par renforcement sur des combats simulés pour explorer le coaching assisté par IA. Sa publication est prévue. |
+| Clash RL | Nous entraînons un modèle d’apprentissage par renforcement sur des combats simulés pour explorer le coaching assisté par IA. La chaîne d’entraînement complète et les poids du modèle restent privés. |
 
 Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle unité ou défense demandait de réimplémenter et de vérifier ses règles, et des écarts de timing pouvaient changer l’issue du combat. Le moteur C++, son visualiseur et sa capture sont disponibles dans la [branche archive](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 
 </details>
+
+## Contribuer
+
+Tu peux signaler un bug, proposer une traduction, corriger la documentation ou améliorer le simulateur et le Playground.
+
+1. **Signaler un bug ou proposer une idée.** Consulte les [issues existantes](https://github.com/NathanNT/clash-battle-engine/issues) ou [ouvre une issue](https://github.com/NathanNT/clash-battle-engine/issues/new). Pour un bug, précise ton système d’exploitation, le mode utilisé, les étapes pour reproduire le problème, le résultat attendu et celui que tu obtiens.
+2. **Proposer une modification.** [Crée un fork](https://github.com/NathanNT/clash-battle-engine/fork), crée une branche dans ta copie et pousse tes modifications sur cette branche. Sur GitHub, clique sur **Compare & pull request** et choisis `NathanNT/clash-battle-engine:main` comme cible. Explique ce que tu as changé et ajoute un lien vers l’issue si elle existe.
+3. **Indiquer tes vérifications.** Pour la documentation, vérifie les liens dans les langues modifiées. Pour le code, lance les [tests du Playground](../tools/village-viewer/README.fr.md#tests) ou le [combat de référence](../tools/clash-replay/README.fr.md#premier-combat) selon le changement. Précise ce que tu n’as pas pu tester.
+
+Ne joins pas d’APK, de bibliothèques propriétaires du jeu, de ressources extraites ou de données personnelles aux issues et aux pull requests. Pour signaler un écart de simulation, privilégie un exemple minimal sur un [village fourni](../examples/villages/).
+
+---
 
 Ce contenu n’est pas officiel et n’a pas reçu le soutien de Supercell. Pour en savoir plus, consulte le [règlement de Supercell sur les contenus créés par les fans](https://supercell.com/en/fan-content-policy/fr/).
 

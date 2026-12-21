@@ -7,7 +7,7 @@ Inspecte des plans, crée des villages et teste tes attaques dans le navigateur.
 ## Ouvrir l’aperçu
 
 Depuis la racine du dépôt, exécute la commande suivante avec Python 3.11
-ou plus récent. Sous Windows, tu peux utiliser `py -3`.
+ou plus récent. Sous Windows, remplace `python3` par `py -3`.
 
 ```sh
 python3 tools/village-viewer/preview.py
@@ -23,7 +23,11 @@ combats sont disponibles dans l’application complète.
 
 ## Lancer le mode complet
 
-Utilise Python 3.11 ou plus récent et l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Son empreinte SHA-256 est indiquée dans le [guide anglais](README.md#start-the-full-application).
+Utilise Python 3.11 ou plus récent et l’[APK universel 19.32.4 (190032005)](https://www.apkmirror.com/apk/supercell/clash-of-clans/clash-of-clans-19-32-4-release/clash-of-clans-19-32-4-2-android-apk-download/). Vérifie que le fichier possède l’empreinte SHA-256 suivante.
+
+```text
+99b5441d2a85602801d3eedb14f37240641716f6e295c1c8a8dac5809d210bb0
+```
 
 Le [démarrage rapide](../clash-replay/README.fr.md#premier-combat) compile le pont et prépare les tables et le moteur. Si tu as déjà compilé un pont compatible séparément, place-le dans le [dossier du worker](../clash-replay/bin/android-x86_64/) et passe `--apk` au lanceur pour préparer le même cache. Le Playground lit les [15 villages inclus](../../examples/villages/) sur le disque. L’application s’ouvre sur [localhost:8788](http://127.0.0.1:8788/?lang=fr).
 
@@ -35,7 +39,7 @@ Démarre Docker. Si tu as déjà une archive Bionic Android 14 x86-64, passe son
 bash tools/village-viewer/run_linux.sh --apk /chemin/vers/Clash.apk --resident-runtime /chemin/vers/android-api34-x86_64.tar
 ```
 
-Pour créer cette archive, démarre une VM Android 14 (API 34) Google APIs x86-64 de type userdebug. Active le mode avion et coupe le Wi-Fi. Repère son identifiant avec `adb devices`. Le script utilise le shell `su 0` de la VM pour lire les bibliothèques système et crée une archive locale que le lanceur retrouve automatiquement. Après l’export, Linux peut exécuter le moteur avec la VM éteinte.
+Pour créer cette archive, démarre une VM Android 14 (API 34) Google APIs x86-64 de type userdebug. Active le mode avion et coupe le Wi-Fi. Repère son identifiant avec `adb devices`. Le script utilise le shell `su 0` de la VM pour lire les bibliothèques système. Le lanceur retrouve automatiquement l’archive à son emplacement par défaut, `.tools/game-runtime/android-api34-x86_64.tar`. Après l’export, Linux peut exécuter le moteur avec la VM éteinte.
 
 ```sh
 python3 tools/clash-replay/export_bionic.py --android-serial emulator-5554
@@ -57,7 +61,16 @@ python -m pip install jsonschema==4.25.1
 python tools/village-viewer/serve.py --apk /chemin/vers/Clash.apk --android-serial emulator-5554
 ```
 
-Les 15 villages sont disponibles hors ligne dès l’installation. `--prefetch-layouts` vérifie la lecture de tous les plans au démarrage. `--resident-workers` règle le nombre de workers et `--port` change le port du navigateur. Les options `--sprite-archive` et `--rendered-sprites` chargent tes sprites locaux. Le rendu utilise des formes pour les bâtiments sans sprite.
+| Option | Utilisation |
+| --- | --- |
+| `--prefetch-layouts` | Lire et vérifier les fichiers JSON fournis au démarrage. |
+| `--offline-layouts` | Utiliser les 15 villages fournis, sélectionnés par défaut à la première installation. |
+| `--no-public-layouts` et `--layouts` | Choisir un répertoire local de plans. |
+| `--port 8789` | Changer le port du serveur web. |
+| `--resident-workers 4` | Choisir le nombre de workers. Une attaque en direct en réserve un. |
+| `--replay-adb /chemin/vers/adb` | Préciser le chemin de l’exécutable ADB pour la VM. |
+| `--sprite-archive` et `--rendered-sprites` | Charger des sprites locaux. Le rendu utilise des formes pour les éléments sans sprite. |
+| `--resident-data` | Restaurer les données d’une archive compatible de l’espace de travail RL. |
 
 Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.gz`. Le [guide du moteur](../clash-replay/README.fr.md#runtime-local) détaille les fichiers attendus.
 
@@ -70,13 +83,19 @@ Le lanceur accepte aussi les anciennes archives `rootfs.tar` et `workspace.tar.g
 
 Clique sur le nom du plan pour ouvrir la galerie. Elle réunit 15 villages principaux, 15 plans de la Maison des ouvriers (MDO 3 à 10) et 30 plans de la capitale de clan. Les neuf premières cartes de la capitale présentent chacune un district. Filtre par district et par niveau pour retrouver les cinq Sommets (niveaux 6 à 10) et les 25 plans des huit autres districts. Les flèches permettent de passer d’un terrain à l’autre dans la Maison des ouvriers. Les sauvegardes de **Mes villages** restent séparées du catalogue.
 
-Le pont 19.32.4 à jour exécute les trois modes avec `libg.so`. Pour mettre à jour une installation existante, suis le [guide du moteur](../clash-replay/README.fr.md#premier-combat). Si tu lances `python3 tools/village-viewer/serve.py` avec les données préparées mais sans worker, les deux modes expérimentaux utilisent un aperçu simplifié dans le navigateur.
+Le pont 19.32.4 à jour exécute les trois modes avec `libg.so`. Pour mettre à jour une installation existante, suis le [guide du moteur](../clash-replay/README.fr.md#premier-combat).
+
+Pour utiliser les éditeurs sans worker, prépare la base de données puis suis les [instructions de démarrage](../../docs/README.fr.md#éditeurs-et-combats) pour installer `jsonschema` et lancer `serve.py`. Les deux modes expérimentaux proposent alors un aperçu simplifié dans le navigateur.
 
 Le résolveur de liens ne récupère pas encore l’état complet d’un district ou d’une base des ouvriers. Les [45 plans](web/public-plans.json) ont été reconstitués à partir d’images publiques, avec la source de chaque plan. Vérifie le terrain, les niveaux, les remparts, les pièges, les orientations et les dégâts déjà subis avant de comparer un essai à une attaque réelle.
 
 ### Maison des ouvriers
 
-À la création de la Maison des ouvriers (MCO), choisis les **Camps de départ**. Avec **Les deux villages**, affiche les deux terrains côte à côte. Utilise les flèches pour passer du village des ouvriers à l’avant-poste d’O.T.T.O.
+À la création de la Maison des ouvriers (MDO), choisis les **Camps de départ**. Avec **Les deux villages**, affiche les deux terrains côte à côte. Utilise les flèches pour passer du village des ouvriers à l’avant-poste d’O.T.T.O.
+
+Choisis la Machine de combat ou l’Hélicoptère de combat pour chaque village. En **direct**, sélectionne une carte déployée et choisis **Activer le pouvoir**. En mode **Planifié**, règle la seconde et choisis **Programmer le pouvoir**. Les cartes sans ordre de pouvoir conservent leur comportement automatique. Les capacités passives se déclenchent seules. Une fois le premier village détruit, sélectionne **Vers l’avant-poste** pour poursuivre l’attaque avec les troupes survivantes.
+
+### Affichage du combat
 
 Active **Réglages → Troupes sous le village** pour déplacer les cartes du
 panneau d’attaque vers une barre défilante sous la carte dans les trois
@@ -84,13 +103,27 @@ villages. Survole une troupe, sélectionne-la au clavier ou fais un appui
 long pour consulter ses pouvoirs. Le score, les étoiles et le temps restant
 s’affichent sous le sélecteur de village.
 
-Dans le panneau d’attaque et dans l’éditeur, **Compositions proposées**
-donne accès à cinq armées pour chaque mode. Les troupes utilisent le niveau
-maximal du catalogue local. Une modification s’enregistre comme copie
-personnelle. Les [sources des dix compositions](README.md#featured-armies)
-détaillent les choix de troupes et de sorts.
+### Compositions proposées
 
-Choisis la Machine de combat ou l’Hélicoptère de combat pour chaque village. En **direct**, sélectionne une carte déployée et choisis **Activer le pouvoir**. En mode **Planifié**, règle la seconde et choisis **Programmer le pouvoir**. Les cartes sans ordre de pouvoir conservent leur comportement automatique. Les capacités passives se déclenchent seules. Une fois le premier village détruit, sélectionne **Vers l’avant-poste** pour poursuivre l’attaque avec les troupes survivantes.
+Dans le panneau d’attaque ou dans l’éditeur, choisis **Compositions proposées**.
+Les troupes utilisent le niveau maximal du catalogue local. Les modifications
+s’enregistrent dans une copie personnelle.
+
+Pour la Maison des ouvriers, chaque armée utilise six camps et une machine.
+Les cinq modèles s’inspirent des compositions [P.E.K.K.A et bombardiers](https://coc.tools/attack?bh=10&s=pekka-spam),
+[sorcières de la nuit et bébés dragons](https://coc.tools/attack?bh=10&s=night-witch-baby-dragon),
+[bébés dragons et charrettes à canon](https://coc.tools/attack?bh=10&s=baby-dragon-spam),
+[ballons à squelettes et bébés dragons](https://coc.tools/attack?bh=9&s=baby-dragon-drop-ship)
+et d’une [armée de sorciers électrofeu](https://www.reddit.com/r/ClashOfClans/comments/15dtil2/)
+associée ici à la Machine de combat.
+
+Pour la capitale de clan, les armées de raid occupent 240 à 250 places de troupes
+et six ou sept places de sorts. Les modèles reprennent les stratégies de la
+communauté avec les [super mineurs](https://www.reddit.com/r/ClashOfClans/comments/1nr0gid/),
+le [golem de montagne](https://www.reddit.com/r/ClashOfClans/comments/1cufvw0/),
+le [méga Sparky](https://www.reddit.com/r/ClashOfClans/comments/1jlqv0i/),
+les [cochons](https://www.reddit.com/r/ClashOfClans/comments/1dvcz72/) et
+les [béliers](https://www.reddit.com/r/ClashOfClans/comments/1984pun/).
 
 ### Capitale de clan
 
@@ -149,19 +182,56 @@ au maximum et disparaissent à son arrêt.
 
 ## Intégration
 
-Les mêmes réglages `armyProgression` servent à l’aperçu, au planifié et au
-direct dans `/api/army`, `/api/inference` et `/api/live`.
+L’API locale accepte des documents JSON. Utilise l’en-tête `Accept-Language: en`
+ou remplace la valeur par `fr` pour obtenir les messages et le catalogue en français.
+
+| Route | Utilisation |
+| --- | --- |
+| `GET /api/layouts` | Consulter les plans indexés. |
+| `GET /api/village-catalogue` | Charger les palettes de l’éditeur et les terrains des districts. |
+| `GET /api/layout-preview?layout=…` | Lire les placements de la miniature d’un village principal. |
+| `GET /api/trial-engine` | Identifier le moteur natif (`libg`), l’aperçu du navigateur ou un worker obsolète. |
+| `POST /api/trial` | Simuler une attaque de la Maison des ouvriers ou de la Capitale de clan avec un worker compatible. |
+| `GET /api/landscapes` | Lister les décors et éléments graphiques locaux disponibles. |
+| `POST /api/scene` | Générer une scène et récupérer sa `layoutRevision`. |
+| `GET /api/army-catalogue` | Consulter les unités, niveaux et compatibilités. |
+| `GET`, `POST /api/army-library` | Lister et enregistrer des compositions. |
+| `POST /api/army` | Importer un lien, vérifier une composition ou prévisualiser sa progression. |
+| `POST /api/inference` | Planifier des ordres et calculer un rejeu. |
+| `POST /api/live` | Ouvrir un combat interactif. |
+| `POST /api/live/{id}/step` | Lire l’état, jouer une action, changer la vitesse ou piloter le combat. |
+| `GET /api/live/{id}/recording` | Télécharger le document natif d’une attaque terminée. |
+| `POST /api/studio` | Consulter, modifier et comparer les variantes temporaires d’un rejeu ou exporter un enregistrement. |
+| `POST /api/replay` | Charger et rejouer un document natif ou une enveloppe `clash-playground-replay`. |
+
+Pour attaquer un village du catalogue, conserve la même sélection de scène
+et la même `layoutRevision`. Ajoute `"recording": true` à une attaque planifiée
+pour récupérer son rejeu avec le nombre d’étoiles, le taux de destruction
+et le dernier tick attendus. Consulte l’[exemple de rejeu](../../docs/catalog-replay.fr.md).
+
+Pour reproduire les mêmes niveaux d’armée, ajoute ces réglages à la requête
+d’aperçu, d’attaque planifiée ou de combat en direct.
 
 ```json
 {"armyProgression":{"townHall":12,"method":"grouped","percent":50,"seed":24}}
 ```
 
 Les méthodes sont `uniform`, `random` et `grouped`.
-Les scripts Python peuvent réutiliser `apply_army_progression` et
-`build_replay`. Le [guide anglais](README.md#api) recense les routes et leurs
-paramètres. Le [guide du moteur](../clash-replay/README.fr.md) couvre le
-lancement, le test de référence et les interfaces Python et C.
+Pour ajuster uniquement les troupes des camps, `troopProgression` reste disponible.
+En Python, appelle `apply_army_progression` depuis `troop_progression.py` et
+transmets le niveau d’HDV obtenu à `build_replay(..., army_town_hall=town_hall)`.
 
 ## Tests
 
-Avec Python 3.11 ou plus récent et Node.js 24 ou plus récent, lance les [tests du projet](README.md#test). Les cas qui nécessitent les tables locales sont ignorés tant que ces données sont absentes.
+Depuis la racine du dépôt, utilise Python 3.11 ou plus récent et Node.js 24 ou plus récent.
+
+```sh
+python3 -m pip install jsonschema==4.25.1
+python3 -B -m unittest discover -s tools/village-viewer -p 'test_*.py'
+node --test --test-isolation=none 'tools/village-viewer/test-*.mjs'
+```
+
+Les tests qui nécessitent des données locales sont ignorés si ces données
+sont absentes. Pour vérifier le [combat de référence](../clash-replay/README.fr.md#premier-combat),
+suis les instructions du moteur. Les mentions de licence des icônes Papicons,
+de l’étoile Lucide et des polices locales figurent dans [`web/`](web/).

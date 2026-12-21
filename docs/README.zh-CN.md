@@ -14,6 +14,7 @@
   <a href="media/clash-playground-v1-demo.gif"><strong>完整演示（GIF）</strong></a>
   · <a href="media/clash-playground-v1-en.mp4" title="英文有声演示，1 分钟，21 MB">1080p MP4</a>
   · <a href="#在本地运行">快速开始</a>
+  · <a href="#参与贡献">参与贡献</a>
   · <a href="../README.md">English</a>
   · <a href="README.fr.md">Français</a>
 </p>
@@ -21,6 +22,8 @@
 在 **Clash Playground** 的[村庄编辑器](../tools/village-viewer/README.zh-CN.md#创建和测试村庄)中设计阵型，实时指挥进攻或提前编排部署顺序，再通过[战斗动画回放](../tools/village-viewer/README.zh-CN.md#战斗动画)查看部队从哪里突破了防线。三种模式均通过更新后的 19.32.4 桥接层调用游戏原生引擎。[建筑大师基地](../tools/village-viewer/README.zh-CN.md#建筑大师基地)和[部落都城](../tools/village-viewer/README.zh-CN.md#部落都城)仍处于实验阶段。
 
 ## 在本地运行
+
+本文档使用简体中文。应用界面目前支持英语和法语，默认显示英语。点击齿轮图标即可在 **Settings**（设置）中切换语言。
 
 ### 离线预览
 
@@ -38,7 +41,16 @@ python3 tools/village-viewer/preview.py
 
 1. 选择[运行环境](../tools/village-viewer/README.zh-CN.md#启动完整应用)，确认 APK 版本受支持。在 Linux 或 WSL2 上，可使用 Docker 和本地 Android 用户空间归档包。也可以通过 ADB 连接离线的 Android x86-64 虚拟机。
 2. 按照[引擎快速入门](../tools/clash-replay/README.zh-CN.md#首次模拟战斗)的步骤，使用 Android NDK r30 编译桥接层并准备游戏数据库。连续运行三次[基准战斗](../examples/reference-19.32.4/result.json)，每次的预期结果都是 **3 星、摧毁率 100%、战斗在第 1316 个逻辑帧结束**。
-3. 如果预览服务还在运行，请按 `Ctrl+C` 停止服务，释放端口 8788。只需编辑阵型时，准备好数据库后运行 `python3 tools/village-viewer/serve.py` 即可。如需模拟战斗，请使用下方的 Linux 命令之一，或参阅 [Windows 运行说明](../tools/village-viewer/README.zh-CN.md#android-x86-64-虚拟机)。
+3. 如果预览服务还在运行，请按 `Ctrl+C` 停止服务，释放端口 8788。
+
+**只使用编辑器**。准备好数据库后，请在同一个 Python 环境中依次运行以下两条命令。
+
+```sh
+python3 -m pip install jsonschema==4.25.1
+python3 tools/village-viewer/serve.py
+```
+
+**使用编辑器并模拟战斗**。请使用下方的 Linux 命令之一，或参阅 [Windows 运行说明](../tools/village-viewer/README.zh-CN.md#android-x86-64-虚拟机)。如果缺少 `jsonschema`，Linux 启动器会自动安装。
 
 ```sh
 # 在 Linux x86-64 或 WSL2 上使用 Docker 和本地 Android 用户空间归档包
@@ -68,11 +80,23 @@ bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 | Visual Layout Resolver | 我们利用计算机视觉从截图重建阵型，无需连接游戏。[15 个建筑大师基地和 30 个部落都城阵型](../tools/village-viewer/web/public-plans.json)就是用这种方式制作的。 |
 | 进攻策略脚本 | 脚本仅用于离线模拟。我们正在为约 80 种配兵方案开发策略，测试下兵位置和法术施放时机。可以从[等距视角](images/clash-playground-attack.gif)或[俯视视角](images/clash-playground-top-down.png)观看飞盾战神配合树根骑士进攻 17 本阵型。 |
 | Clash of Clans | 研究项目记录战斗机制、文件格式和游戏资源。我们为研究过的每个客户端版本保留参考数据。 |
-| Clash RL | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学，并计划发布该模型。 |
+| Clash RL | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学。完整的训练流程和模型权重暂未公开。 |
 
 项目最初使用自行开发的确定性 C++ 模拟器。每增加一种兵种或防御设施，就要重新实现并验证相应规则。即使时序只有细微差异，也可能改变战斗结果。早期的 C++ 引擎、查看器和截图保存在 [archive 分支](https://github.com/NathanNT/clash-battle-engine/tree/archive)。
 
 </details>
+
+## 参与贡献
+
+欢迎反馈问题、贡献翻译、修正文档，或改进模拟器和 Clash Playground。
+
+1. **反馈问题或提出建议。** 先查看[已有的议题](https://github.com/NathanNT/clash-battle-engine/issues)，也可以[新建议题](https://github.com/NathanNT/clash-battle-engine/issues/new)。报告问题时，请注明操作系统、使用的模式、复现步骤、预期结果和实际结果。
+2. **提交改动。** [将仓库派生到你的账号](https://github.com/NathanNT/clash-battle-engine/fork)（Fork），在自己的仓库中新建分支并将改动推送到该分支。在 GitHub 上点击 **Compare & pull request**，将目标设为 `NathanNT/clash-battle-engine:main`。请说明改动内容，并附上相关议题的链接（如有）。
+3. **说明验证方式。** 修改文档后，请检查所改语言版本中的链接。修改代码后，请按需运行 [Playground 测试](../tools/village-viewer/README.zh-CN.md#测试)或[基准战斗](../tools/clash-replay/README.zh-CN.md#首次模拟战斗)，并注明未能测试的部分。
+
+请勿在议题或拉取请求中上传 APK、游戏专有库、提取的游戏资源或个人信息。反馈模拟结果差异时，建议使用[内置村庄](../examples/villages/)提供最小复现示例。
+
+---
 
 本项目为非官方项目，未获 Supercell 认可。详情请参阅 [Supercell 粉丝内容政策](https://supercell.com/en/fan-content-policy/)。
 

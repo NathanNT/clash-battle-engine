@@ -1,6 +1,6 @@
 # 常驻模拟引擎性能
 
-[English](performance.md) · [项目简介](README.zh-CN.md)
+[English](performance.md) · [Français](performance.fr.md) · [项目简介](README.zh-CN.md)
 
 测试使用 Intel Core i5-14600K，在 WSL2 中运行 Ubuntu 24.04，系统可用的逻辑处理器为 15 个。Docker 版本为 29.1.3，每个容器运行一个离线 Android x86-64 工作进程。游戏运行包在本地使用 Android NDK r30 生成。
 
