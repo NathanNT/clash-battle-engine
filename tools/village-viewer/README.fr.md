@@ -1,6 +1,6 @@
 # Clash Playground
 
-[EN](README.md) · [FR](README.fr.md)
+[EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
 Inspecte des plans, crée des villages et teste tes attaques dans le navigateur. L’application complète propose le village principal, la Maison des ouvriers et la Capitale de clan.
 

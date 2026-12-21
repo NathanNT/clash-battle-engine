@@ -1,6 +1,6 @@
 # Clash Playground
 
-[EN](README.md) · [FR](README.fr.md)
+[EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
 Inspect layouts, design villages and test attacks in your browser. The full application supports Home Village, Builder Base and Clan Capital.
 

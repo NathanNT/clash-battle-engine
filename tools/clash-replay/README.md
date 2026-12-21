@@ -1,6 +1,6 @@
 # Resident simulation library
 
-[EN](README.md) · [FR](README.fr.md)
+[EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
 The bridge runs the pinned Clash of Clans 19.32.4 Android x86-64 combat
 library in local resident workers. Each worker loads its tables once and

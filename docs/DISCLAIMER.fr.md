@@ -1,6 +1,6 @@
 # Avertissement
 
-[English](../DISCLAIMER.md) · [Présentation du projet](README.fr.md)
+[English](../DISCLAIMER.md) · [简体中文](DISCLAIMER.zh-CN.md) · [Présentation du projet](README.fr.md)
 
 Clash Battle Engine est un projet de recherche indépendant consacré aux mécaniques de combat, à la stratégie, à la vision par ordinateur et à l’apprentissage par renforcement.
 
