@@ -1,6 +1,6 @@
 # Bibliothèque de simulation résidente
 
-[EN](README.md) · [FR](README.fr.md)
+[EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
 Le pont charge le moteur Clash of Clans Android x86-64 19.32.4. Chaque
 worker garde ses tables en mémoire et exécute un combat à la fois.

@@ -1,5 +1,7 @@
 # Resident engine performance
 
+[简体中文](performance.zh-CN.md)
+
 Measured on an Intel Core i5-14600K with 15 logical CPUs visible to
 Ubuntu 24.04 under WSL2. Docker 29.1.3 ran one offline Android x86-64 worker
 per container. The game bundle was prepared locally with Android NDK r30.
