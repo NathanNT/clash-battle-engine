@@ -10,7 +10,7 @@ Le serveur web et les intégrations Python utilisent la même interface.
 
 Utilise Python 3.11 ou plus récent, le NDK Android r30 et
 l’[APK universel compatible](../village-viewer/README.fr.md#lancer-le-mode-complet).
-Sous Linux x86-64 ou WSL2, lance Docker et fournis l’archive système Android.
+Sous Linux x86-64 ou WSL2, lance Docker et fournis l’[archive système Android](../village-viewer/README.fr.md#linux-x86-64-ou-wsl2).
 
 ```sh
 python3 -B tools/clash-replay/verify_reference.py \
@@ -18,10 +18,15 @@ python3 -B tools/clash-replay/verify_reference.py \
   --resident-runtime /chemin/vers/android-api34-x86_64.tar
 ```
 
-Pour une VM Android x86-64 hors ligne, remplace `--resident-runtime` par
+Pour une VM Android x86-64 hors ligne, remplace `--resident-runtime` et son chemin par
 `--android-serial emulator-5554`. Sous Windows, utilise `py -3` et des
-chemins Windows. Le premier lancement compile le pont et le worker dans
-`.tools/game-runtime/`, prépare les tables et vérifie le combat de référence.
+chemins Windows. Si nécessaire, précise le chemin d’ADB avec `--adb /chemin/vers/adb`.
+
+Le premier lancement compile le pont et le worker dans `.tools/game-runtime/`,
+prépare les tables et vérifie trois fois le [combat de référence](../../examples/reference-19.32.4/result.json).
+Chaque exécution doit donner 3 étoiles, 100 % de destruction et un dernier
+tick à 1316. Le script vérifie aussi le même scénario sans déploiement.
+
 Pour mettre à jour un moteur existant, arrête le serveur puis relance cette commande avec `--ndk`. Elle recompile le pont et le worker en conservant les tables locales. Sans `--ndk`, le lanceur réutilise le cache.
 
 ## Variantes de l’HDV 19
@@ -67,17 +72,22 @@ Sous Linux, utilise l’archive système Android locale décrite dans le guide d
 python3 tools/clash-replay/verify_reference.py --resident-runtime /chemin/vers/android-api34-x86_64.tar
 ```
 
-Les anciennes archives du pipeline RL restent compatibles.
+Le lanceur accepte aussi les deux anciennes archives d’entraînement.
+`rootfs.tar` fournit Bionic et les bibliothèques système Android x86-64.
+Le moteur du jeu 19.32.4 se trouve dans `/data/local/tmp/clash-bundle/lib/libg.so`,
+ses dépendances dans le même dossier et ses tables sous `/data/local/tmp/clash-bundle/assets/`.
+Le lanceur restaure les données du visualiseur depuis `workspace.tar.gz`.
+Les chemins suivants sont relatifs à la racine de cette archive.
 
-- `rootfs.tar` fournit Bionic, les bibliothèques système et la
-  bibliothèque de jeu x86-64 19.32.4, avec ses dépendances et ses tables.
-  Le bundle est attendu sous `/data/local/tmp/clash-bundle/`.
-- `workspace.tar.gz` fournit les données du visualiseur sous
-  `extracts/derived/`, notamment la base de jeu 19.32.4, les tables décodées
-  et le modèle natif de rejeu. Les layouts, métadonnées et compositions
-  peuvent également être restaurés depuis cette archive.
+| Chemin | Contenu |
+| --- | --- |
+| `extracts/derived/game-data-19.32.4/game_database/` et `release.json` | Entités du jeu et informations sur la version. |
+| `extracts/derived/game-data-19.32.4/decoded/` | Tables décodées pour la configuration et la progression. |
+| `extracts/derived/offline-replay-19.32.4/th19-yeti9-local.json` | Modèle de rejeu de la même version pour construire une attaque. |
+| `extracts/derived/layout-resolution-catalog/layouts/` | Villages du catalogue, facultatifs pour les imports individuels. |
+| `extracts/derived/clash-layout-db/data/` | Métadonnées facultatives du catalogue. |
+| `extracts/derived/village-viewer/compositions/` | Compositions enregistrées, facultatives. |
 
-Les chemins précis sont dans le [contrat des archives](README.md#local-runtime).
 Quand tu fournis un bundle préparé par le démarrage rapide, Docker charge
 son pont et son worker. Pour une archive plus ancienne, Docker peut utiliser un pont et un worker
 compatibles placés dans le dépôt. Utilise un bundle compilé depuis les
@@ -89,18 +99,70 @@ sources actuelles pour disposer des fonctions récentes.
 python3 -B tools/clash-replay/verify_reference.py --resident-runtime /chemin/vers/rootfs.tar
 ```
 
-Le test contrôle trois exécutions du rejeu de référence, puis le scénario
-sans déploiement. Il compare le score au résultat enregistré.
+Cette commande effectue les mêmes contrôles que le premier combat avec le
+moteur de l’archive.
 
-`ReplayPool.run` calcule un rejeu, `run_many` traite un lot et
-`session` réserve un worker pour approfondir un combat. `live_step`
-envoie les ordres au tick courant et renvoie les observations demandées.
-Les positions sont en 1/512 de case. Un tick dure 16 ms. Le moteur peut
-renvoyer uniquement le score ou relever les bâtiments, unités, projectiles,
-sorts et états de défense.
+### Python
 
-La [référence Python](README.md#python) fournit un exemple complet.
-L’interface C est déclarée dans [`clash_sim.h`](clash_sim.h).
+Ajoute `tools/clash-replay/` au chemin de recherche des modules Python.
+Depuis la racine du dépôt, adapte le chemin de `rootfs.tar` dans cet exemple.
+
+```python
+import json
+from pathlib import Path
+
+from clash_sim import ReplayPool
+from linux_runtime import linux_worker_command
+
+command = linux_worker_command(archive=Path("/path/to/rootfs.tar"))
+document = json.loads(Path("examples/reference-19.32.4/attack.json").read_bytes())
+first_tick = document["cmd"][0]["c"]["base"]["t"]
+
+with ReplayPool(2, worker_command=command) as pool:
+    score = pool.run(document)
+    batch = pool.run_many([document, {**document, "cmd": []}])
+    with pool.session({**document, "cmd": []}) as battle:
+        battle.live_step(first_tick, buildings=False, actors=False)
+        observation = battle.live_step(first_tick + 1, document["cmd"], actor_health=True)
+        battle.reset()
+```
+
+`run` simule un rejeu et `run_many` en traite plusieurs. Chaque document peut
+être fourni sous forme d’objet Python ou d’octets UTF-8. Les paramètres
+`ticks` et `actor_ticks` désignent les instants de capture des bâtiments et
+des unités. Chacun accepte jusqu’à 512 ticks absolus, triés et sans doublon.
+Selon le worker, `actor_health`, `projectiles`, `spells` et `defenses` ajoutent
+des observations sur les points de vie, les projectiles, les sorts et les défenses.
+
+Une session réserve un worker. `step_to` avance jusqu’au tick demandé et
+peut déployer une troupe. `live_step` enregistre les ordres au tick courant,
+puis avance vers le tick demandé. Pour un seul ordre, `commandApplied` indique
+le résultat observé. La valeur `null` signifie que le moteur n’a pas pu
+confirmer le résultat immédiatement. Avec un worker compatible, `recalls=True`
+permet de suivre les groupes récupérés par le sort de Rappel.
+
+Un tick dure 16 ms et une case correspond à 512 unités de coordonnées.
+Pour mesurer les performances du calcul du score seul, désactive les observations
+visuelles. `reset` recharge le scénario et conserve les tables en mémoire.
+`pool.memory()` indique la mémoire résidente et le temps CPU des workers.
+
+### Compiler le pont
+
+Le NDK Android r30 permet de recompiler les deux binaires à partir des sources.
+
+```sh
+python3 -B tools/clash-replay/clash_sim.py \
+  --worker-dir tools/clash-replay/bin/android-x86_64 --ndk /path/to/android-ndk-r30
+```
+
+Les fonctions de l’interface C sont déclarées dans [`clash_sim.h`](clash_sim.h).
+Passe les chemins de la bibliothèque et des données à `clash_initialize`.
+Utilise `clash_run` pour un rejeu complet ou `clash_load`, `clash_live_step`,
+`clash_state` et `clash_close` pour une session interactive. Libère les tampons
+d’observation avec les fonctions prévues à cet effet.
+
+L’ancien outil de référence assisté par le client ARM64 conserve son propre
+profil dans [`build.ps1`](build.ps1) et [`inspect_document.py`](inspect_document.py).
 
 ## Mesures
 
@@ -113,7 +175,9 @@ python3 -B tools/clash-replay/benchmark.py --resident-runtime /chemin/vers/rootf
 python3 -B tools/clash-replay/rl_example.py --resident-runtime /chemin/vers/rootfs.tar
 ```
 
-Pour recompiler le pont à partir des sources, consulte la
-[commande NDK](README.md#build-the-bridge).
-Les [mesures publiées](../../docs/performance.md) donnent aussi la commande
+Le test vérifie la répétabilité des résultats et mesure le démarrage à froid,
+la latence du moteur résident (p50, p95 et p99), le débit en parallèle et la mémoire.
+Les [mesures publiées](../../docs/performance.fr.md) donnent aussi la commande
 pour un bundle et une archive système préparés séparément.
+L’[exemple d’apprentissage](rl_example.py) calcule une récompense à partir des
+points de vie des bâtiments et des étoiles obtenues.

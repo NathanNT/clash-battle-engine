@@ -1,6 +1,6 @@
 # Replay an attack on a catalog layout
 
-[简体中文](catalog-replay.zh-CN.md)
+[Français](catalog-replay.fr.md) · [简体中文](catalog-replay.zh-CN.md)
 
 Start the full local Playground from the [quickstart](../README.md#run-locally).
 The example uses a Town Hall 7 defense, eight level 1 Dragons and a deployment

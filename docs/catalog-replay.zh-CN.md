@@ -1,6 +1,6 @@
 # 在阵型库的村庄上模拟进攻并回放
 
-[English](catalog-replay.md) · [项目简介](README.zh-CN.md)
+[English](catalog-replay.md) · [Français](catalog-replay.fr.md) · [项目简介](README.zh-CN.md)
 
 请先按照[快速开始](README.zh-CN.md#在本地运行)的说明，在本地启动完整版 Clash Playground。本例使用一个 7 级大本营防守阵型，进攻方有 8 条 1 级飞龙。从第 1 秒到第 8 秒，每秒部署一条飞龙。
 
