@@ -4,7 +4,7 @@ from collections import Counter
 
 from armies import MAX_UNITS
 from localization import MessageError
-from troop_progression import default_equipment
+from troop_progression import available_kit_levels, available_levels, default_equipment, squad_members, super_troop_licences, troop_ids_by_name
 
 
 TICK_MS = 16
@@ -54,7 +54,7 @@ def native_order(kind, source, tick, entry, library, x=None, y=None):
         return {"ct": CASTLE_PORTAL, "c": {"base": {"t": tick}, "d": CASTLE_DATA, "x": x * TILE_UNITS + TILE_UNITS // 2,
                                            "y": y * TILE_UNITS + TILE_UNITS // 2}}, event
     group, code = ACTIVATIONS[kind][1:] if kind in ACTIVATIONS else DEPLOYMENTS[kind]
-    native_id = library.groups[group][source].get("nativeId", source) if library else source
+    native_id = (library.groups[group].get(source) or library.groups["squads"][source]).get("nativeId", source) if library else source
     payload = {"base": {"t": tick}, "d": native_id}
     event = {"kind": kind, "sourceId": source, "level": entry["level"], "tick": tick}
     if kind == "siege_release":
@@ -102,18 +102,79 @@ def merge_castle_spells(army):
     return {**army, "spells": list(rows.values())}
 
 
-def populate_attacker(avatar, army, library, siege, *, army_town_hall=None, equipment_town_hall=None, castle=False):
-    """``equipment_town_hall`` (default ``army_town_hall``) decides the default equipment of a hero saved without
-    any: the default pair only where the Blacksmith has it at that Town Hall, so none before Town Hall 8."""
+def _native(levels, level):
+    return levels[level if level in levels else max(levels)] - 1
+
+
+def _levels_below_best(army, catalogue, town_hall):
+    """How many levels below the Town Hall's best the army's troops are on average (its spells for an army without troops)."""
+    gaps = [levels[-1][1] - row["level"] for row in army["units"] if (levels := available_levels(row["id"], town_hall))]
+    if not army["units"]:
+        gaps = [levels[-1] - row["level"] for row in army["spells"]
+                if (levels := available_kit_levels("spells", catalogue["spells"][row["id"]], town_hall))]
+    return max(0, round(sum(gaps) / len(gaps))) if gaps else 0
+
+
+# Troops that a siege machine or a piece of equipment brings to the battle.
+SUMMONS = {"Siege Barracks": ("PEKKA", "Wizard"), "Barbarian Puppet": ("Barbarian",), "Archer Puppet": ("Archer",)}
+
+
+def laboratory_levels_read_by_engine(avatar, army, catalogue, town_hall, squads):
+    """Levels the engine looks up in the attacker's Laboratory, for troops that are not cards of the army.
+
+    Left out, these troops fight at level 1: a super troop (played at the level of its ordinary troop), the members of a
+    Squad, the P.E.K.K.A and Wizards of a Siege Barracks, the troops of a hero's puppet. A troop that is also a card keeps
+    its own level. The others are as far below the Town Hall's best as the rest of the army."""
+    units, names, added = catalogue["units"], troop_ids_by_name(), {}
+    known = {row["id"] for row in avatar["unit_upgrades"]}
+    for row in army["units"]:
+        licence = super_troop_licences().get(units[row["id"]]["name"])
+        if licence and (base := names.get(licence[0])) is not None and base not in known:
+            added[base] = avatar_entry(base, _native(units[base]["nativeLevels"], row["level"]))
+    known |= added.keys()
+    if town_hall is not None:
+        cards = {catalogue["sieges"][row["id"]]["name"] for row in avatar.get("sieges", ()) if row["id"] in catalogue["sieges"]}
+        cards |= {gear["name"] for gear in catalogue["equipment"].values() if gear.get("nativeId") in avatar["character_item_claimed"]}
+        brought = [member for row in (army["squads"] if squads else ()) for member, _ in squad_members(row["id"])]
+        brought += [names[troop] for card, troops in SUMMONS.items() if card in cards for troop in troops]
+        drop = _levels_below_best(army, catalogue, town_hall)
+        for source in dict.fromkeys(brought):
+            if source not in known and (levels := available_levels(source, town_hall)):
+                added[source] = avatar_entry(source, levels[max(0, len(levels) - 1 - drop)][0] - 1)
+    return list(added.values())
+
+
+def warden_flies(army, catalogue):
+    """The player sets the Grand Warden's mode before the battle. By default he flies with an army that flies for more than
+    half of its housing space, Healers left out."""
+    total = flying = 0
+    for row in army["units"]:
+        unit = catalogue["units"][row["id"]]
+        if unit["name"] != "Healer":
+            total += unit["space"] * row["count"]
+            flying += unit["space"] * row["count"] * unit["flying"]
+    return 2 * flying > total
+
+
+def populate_attacker(avatar, army, library, siege, *, army_town_hall=None, equipment_town_hall=None, castle=False,
+                      squads=False, warden=None):
+    """``equipment_town_hall`` (default ``army_town_hall``) decides the default equipment of a hero saved without any, and the
+    level of the troops a Squad, a Siege Barracks or a puppet brings. ``squads`` adds the army's Squads to its troops.
+    ``warden`` is "ground" or "air"; None follows the army (``warden_flies``)."""
+    if warden not in (None, "ground", "air"):
+        raise ValueError(f"Unknown Grand Warden mode {warden!r}.")
     catalogue = library.groups
     avatar.update(hero_upgrade=[], hero_states=[], home_village_hero_line_up=[], pets=[], pet_upgrades=[],
                   character_item_claimed=[], character_item_upgrades=[], character_item_equipped_characters=[],
-                  character_item_equipped_slots=[])
+                  character_item_equipped_slots=[], hero_modes=[])
     avatar["units"] = [avatar_entry(unit["id"], unit["count"]) for unit in army["units"]]
     avatar["unit_upgrades"] = [
         avatar_entry(row["id"], catalogue["units"][row["id"]]["nativeLevels"][row["level"]] - 1)
         for row in army["units"]
     ]
+    if squads:
+        avatar["units"] += [avatar_entry(row["id"], row["count"]) for row in army["squads"]]
+        avatar["unit_upgrades"] += [avatar_entry(row["id"], catalogue["squads"][row["id"]]["nativeLevels"][row["level"]] - 1) for row in army["squads"]]
     avatar["spells"] = [avatar_entry(spell["id"], spell["count"]) for spell in army["spells"]]
     avatar["spell_upgrades"] = [
         avatar_entry(spell["id"], catalogue["spells"][spell["id"]]["nativeLevels"][spell["level"]] - 1)
@@ -168,9 +229,13 @@ def populate_attacker(avatar, army, library, siege, *, army_town_hall=None, equi
             pet_id = animal["nativeId"]
             avatar["pet_upgrades"].append(avatar_entry(pet_id, animal["nativeLevels"][pet["level"]] - 1))
             avatar["pets"].append({"f": identity, "s": pet_id})
+        if hero["id"] == "Grand Warden" and (warden == "air" or warden is None and warden_flies(army, catalogue)):
+            avatar["hero_modes"] = [avatar_entry(identity, 1)]
+    town_hall = equipment_town_hall if equipment_town_hall is not None else army_town_hall
+    avatar["unit_upgrades"] += laboratory_levels_read_by_engine(avatar, army, catalogue, town_hall, squads)
 
 
-def compile_attack(document, scene, composition, orders, library, *, army_town_hall=None):
+def compile_attack(document, scene, composition, orders, library, *, army_town_hall=None, equipment_town_hall=None):
     army = library.normalize(composition)
     if not isinstance(orders, list) or not 1 <= len(orders) <= MAX_UNITS:
         raise MessageError("orders_required")
@@ -242,6 +307,7 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
         command, event = native_order(kind, source, tick, entry, library, x, y)
         events.extend([event] * count)
         commands.extend([command] * count)
-    populate_attacker(document["attacker"], army, library, siege, army_town_hall=army_town_hall)
+    populate_attacker(document["attacker"], army, library, siege, army_town_hall=army_town_hall,
+                      equipment_town_hall=equipment_town_hall)
     document["cmd"] = commands
     return events

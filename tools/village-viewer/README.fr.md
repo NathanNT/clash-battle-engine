@@ -149,6 +149,11 @@ Ces étapes concernent le village principal avec le moteur natif en cours d’ex
    les troupes, héros, sorts, engins et équipements selon un HDV attaquant.
    Les niveaux suivent les plafonds de l’HDV précédent et de l’HDV choisi.
 
+**Ce qu’un plan ne dit pas.** Un plan dessiné avant la salle des héros en reçoit une, avec une bannière pour chacun de ses autels ;
+à partir de l’HDV 17, un plan sans station de fabrication en reçoit une. Elles prennent la place libre la plus proche du centre. Une station
+vide reçoit une défense de saison tirée au hasard, que tu peux changer. Sans cela, le village serait plus facile que le vrai. Un HDV 18 ou 19
+complet n’est pas suralimenté tant que tu ne le demandes pas. Le Grand Gardien vole quand plus de la moitié de l’armée vole.
+
 En mode **Planifié**, choisis une carte, une seconde et une case. Configure
 les couches de rendu indépendamment, puis choisis la vitesse et la fréquence
 d’affichage. Le mode instantané peut renvoyer le score sans suivi graphique.

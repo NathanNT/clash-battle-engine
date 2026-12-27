@@ -14,7 +14,7 @@ from synthetic_village import random_upgrade_positions
 METHODS = ("uniform", "random", "grouped")
 BUILDINGS = {"Barracks": 1_000_006, "Dark Barracks": 1_000_026, "Laboratory": 1_000_007,
              "Spell Factory": 1_000_020, "Dark Spell Factory": 1_000_029, "Siege Workshop": 1_000_059,
-             "Blacksmith": 1_000_070, "Hero Hall": 1_000_071}
+             "Blacksmith": 1_000_070, "Hero Hall": 1_000_071, "Squad Barracks": 1_000_106}
 PROGRESSION_FIELDS = {"spells": ("SpellForgeLevel", "LaboratoryLevel"),
                       "sieges": ("BarrackLevel", "LaboratoryLevel"),
                       "heroes": ("RequiredTownHallLevel", "RequiredHeroTavernLevel"),
@@ -67,6 +67,17 @@ def troop_ids_by_name():
         if entity := troop_entity(source):
             sources[entity["identity"]["name"]] = source
     return sources
+
+
+@lru_cache(maxsize=None)
+def squad_members(source):
+    """The ordinary troops one Squad card puts on the field: ((identifier, how many), ...)."""
+    name = troop_entity(source)["rows"][0]["raw_fields"]["Squad"]
+    rows = (json.loads(path.read_bytes())["rows"][0]["raw_fields"] for path in sorted((DATABASE / "squads").glob("*.json"))
+            if not path.name.startswith("_"))
+    row = next(row for row in rows if row["Name"] == name)
+    return tuple((troop_ids_by_name()[member], int(count))
+                 for member, count in zip(row["Characters"].split(";"), row["Counts"].split(";"), strict=True))
 
 
 @lru_cache(maxsize=None)
@@ -163,8 +174,11 @@ def available_kit_levels(group, item, town_hall, hero_level=1):
 
 
 def default_equipment(hero, groups, town_hall=None):
+    """The pair a hero comes with. Before the Blacksmith (Town Hall 8) nobody can change or upgrade it: the Barbarian King,
+    there from Town Hall 4, always fights with his Barbarian Puppet and his Rage Vial at level 1."""
+    smith = town_hall is None or building_level("Blacksmith", town_hall)
     return [{"id": identity, "level": 1} for identity in groups["heroes"][hero["id"]]["defaultEquipment"]
-            if town_hall is None or 1 in available_kit_levels("equipment", groups["equipment"][identity],
+            if town_hall is None or not smith or 1 in available_kit_levels("equipment", groups["equipment"][identity],
                                                              town_hall, hero["level"])]
 
 
@@ -198,8 +212,11 @@ def apply_army_progression(composition, settings, library, default_town_hall=Non
     for hero in sorted(army["heroes"], key=lambda row: row["id"]):
         hero_min = paths["heroes", hero["id"]][0]
         previous_hero = available_kit_levels("heroes", groups["heroes"][hero["id"]], town_hall - 1)
-        equipped = hero["equipment"] or default_equipment({**hero, "level": hero_min}, groups, town_hall)
+        given = hero["equipment"]
+        equipped = given or default_equipment({**hero, "level": hero_min}, groups, town_hall)
         hero["equipment"] = [item.copy() for item in equipped]
+        if not given and not building_level("Blacksmith", town_hall):
+            continue
         for item in sorted(hero["equipment"], key=lambda gear: gear["id"]):
             add("equipment", item, ("equipment", hero["id"], item["id"]), hero_level=hero_min,
                 previous_hero_level=previous_hero[-1] if previous_hero else 0)

@@ -152,6 +152,12 @@ The steps below cover the Home Village with the native worker running.
    Progression uses the caps at the previous and selected Town Halls.
    The siege levels follow the Workshop's requirements.
 
+**What a layout does not say.** A layout drawn before the Hero Hall gets one, with a banner for each of its
+hero altars; from Town Hall 17, one without a Crafting Station gets a station. They take the free place
+nearest the center. An empty station holds a seasonal defense drawn at random, which you can change.
+Without them the village would be easier than the real one. A complete Town Hall 18 or 19 has no
+Supercharge until you ask for it. The Grand Warden flies when more than half of the army flies.
+
 In **Planned**, add an attack order by selecting a card, second and tile.
 After deploying a hero or siege machine, add its ability or release command.
 Choose independent display layers for buildings, actors, orders, projectiles,

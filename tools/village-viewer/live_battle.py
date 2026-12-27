@@ -40,11 +40,13 @@ def live_speed(value):
 
 
 class LiveOrders:
-    def __init__(self, composition, library, siege_id=None, *, equipment_town_hall=None, castle=False):
+    def __init__(self, composition, library, siege_id=None, *, equipment_town_hall=None, castle=False, squads=False,
+                 warden=None):
         """``castle`` adds the Clan Castle card when the army has castle troops its siege machine does not carry
-        (``attack_plan.castle_troops``). Off by default: armies play as before."""
+        (``attack_plan.castle_troops``); ``squads`` adds one troop card per Squad. Both are off by default.
+        ``warden`` sets the Grand Warden to "ground" or "air"; None follows the army."""
         self.equipment_town_hall = equipment_town_hall
-        self.castle = castle
+        self.castle, self.squads, self.warden = castle, squads, warden
         self.library = library if isinstance(composition, dict) and composition.get("format_version") == 2 else None
         self.siege = None
         if self.library:
@@ -55,7 +57,8 @@ class LiveOrders:
             else:
                 self.siege = next((row for row in sieges if row["id"] == siege_id), None)
             self.inventory = {(kind, row["id"]): row for kind, (group, _) in DEPLOYMENTS.items()
-                              for row in self.army[group] if kind != "siege" or row is self.siege}
+                              for row in (self.army[group] + self.army["squads"] if squads and kind == "troop" else self.army[group])
+                              if kind != "siege" or row is self.siege}
             if castle and castle_troops(self.army, self.siege):
                 self.inventory["castle", CASTLE_DATA] = {"level": 1, "count": 1}
         else:
@@ -71,7 +74,8 @@ class LiveOrders:
     def populate(self, avatar, *, army_town_hall=None):
         if self.library:
             populate_attacker(avatar, self.army, self.library, self.siege, army_town_hall=army_town_hall,
-                              equipment_town_hall=self.equipment_town_hall, castle=self.castle)
+                              equipment_town_hall=self.equipment_town_hall, castle=self.castle, squads=self.squads,
+                              warden=self.warden)
             return
         avatar["units"] = [{"id": source, "cnt": entry["count"]} for (_, source), entry in self.inventory.items()]
         avatar["unit_upgrades"] = [{"id": source, "cnt": entry["level"] - 1}

@@ -24,14 +24,15 @@ VIEWER_DATA = (
 
 
 def _arguments(bundle, linker):
-    return [str(linker), str(bundle / "replay-worker"), str(bundle / "lib/libg.so"), str(bundle / "assets")]
+    # Linux paths, even when this runs on Windows for a worker inside WSL.
+    return [path.as_posix() for path in (linker, bundle / "replay-worker", bundle / "lib/libg.so", bundle / "assets")]
 
 
 def local_worker_command(backend="linux", *, bundle=None):
     """Use the Bionic runtime already installed on Linux or inside WSL."""
     bundle = Path(bundle or os.environ.get("CLASH_BUNDLE", DEFAULT_BUNDLE))
     linker = Path(os.environ.get("CLASH_LINKER", DEFAULT_LINKER))
-    command = ["env", "-i", f"LD_LIBRARY_PATH={bundle}/lib", *_arguments(bundle, linker)]
+    command = ["env", "-i", f"LD_LIBRARY_PATH={bundle.as_posix()}/lib", *_arguments(bundle, linker)]
     if backend == "wsl":
         distro = os.environ.get("CLASH_WSL_DISTRO", "Ubuntu-24.04")
         return ["wsl.exe", "-d", distro, "-u", "root", "--", *command]
@@ -71,7 +72,7 @@ def _docker_runtime(archive, bundle=None):
             raise SimulationError(f"Incomplete game bundle at {bundle}.")
         options.extend(["--volume", f"{bundle.resolve()}:{DEFAULT_BUNDLE}:ro"])
     linker, worker, *arguments = _arguments(DEFAULT_BUNDLE, DEFAULT_LINKER)
-    library_path = f"{DEFAULT_BUNDLE}/lib"
+    library_path = f"{DEFAULT_BUNDLE.as_posix()}/lib"
     prepared = bundle is not None and (bundle / "apk-sha256").is_file()
     if not prepared and all((PROJECT_WORKER / name).is_file() for name in ("replay-worker", "libclash_sim.so")):
         directory = "/data/local/tmp/clash-playground-worker"

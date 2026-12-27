@@ -125,7 +125,7 @@
 {"kind":"building","data":{"global_id":1000000,"table":"buildings","name":"Army Camp"},"x":22,"y":37,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000002,"table":"buildings","name":"Elixir Collector"},"x":43,"y":18,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000011,"table":"buildings","name":"Wizard Tower"},"x":28,"y":28,"level":null,"orientation":null,"state":{},"wire_fields":{}},
-{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":23,"y":18,"level":null,"orientation":null,"state":{},"wire_fields":{}},
+{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":23,"y":18,"level":null,"orientation":null,"state":{"attack_mode":1},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000009,"table":"buildings","name":"Archer Tower"},"x":8,"y":18,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000010,"table":"buildings","name":"Wall"},"x":7,"y":34,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000010,"table":"buildings","name":"Wall"},"x":24,"y":36,"level":null,"orientation":null,"state":{},"wire_fields":{}},

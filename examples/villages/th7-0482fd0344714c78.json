@@ -166,7 +166,7 @@
 {"kind":"building","data":{"global_id":1000028,"table":"buildings","name":"Air Sweeper"},"x":22,"y":30,"level":null,"orientation":null,"state":{"aim_angle":270},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000000,"table":"buildings","name":"Army Camp"},"x":28,"y":38,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":32,"y":25,"level":null,"orientation":null,"state":{},"wire_fields":{}},
-{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":21,"y":34,"level":null,"orientation":null,"state":{},"wire_fields":{}},
+{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":21,"y":34,"level":null,"orientation":null,"state":{"attack_mode":1},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000009,"table":"buildings","name":"Archer Tower"},"x":29,"y":17,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000012,"table":"buildings","name":"Air Defense"},"x":19,"y":26,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000013,"table":"buildings","name":"Mortar"},"x":28,"y":29,"level":null,"orientation":null,"state":{},"wire_fields":{}},

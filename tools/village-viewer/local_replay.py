@@ -7,7 +7,8 @@ from pathlib import Path
 from armies import MAX_UNITS, read_army
 from attack_plan import BATTLE_SECONDS, PLACE_ATTACKER, TICK_MS, TILE_UNITS, compile_attack, deployable, tick_at_second
 from battle_modifiers import native_modifier
-from defense_profile import HERO_FLAG, HERO_HALL, LEGACY_HOME_HERO_ALTARS, REPLAY_STATE, ROTATING, apply_defending_heroes, apply_placement_settings
+from defense_profile import (HERO_FLAG, HERO_HALL, LEGACY_HOME_HERO_ALTARS, REPLAY_STATE, ROTATING, TOWN_HALL, apply_defending_heroes,
+                             apply_placement_settings, apply_town_hall_troop, castle_rows, quick_fire)
 from game_version import PROVENANCE
 from localization import MessageError, tr
 
@@ -65,7 +66,9 @@ def plan_deployments(scene, units, orders):
 
 
 def build_replay(village, scene, composition, orders=None, *, defense=None, library=None, battle_modifier=None,
-                 live_orders=None, army_town_hall=None):
+                 live_orders=None, army_town_hall=None, server_settings=None):
+    """``server_settings``: {name: number}, the settings the game's servers send with every battle. The engine reads the
+    names it knows and starts with 0 for the others; none is given here."""
     if village["provenance"]["source_apk_sha256"] != PROVENANCE["apk_sha256"]:
         raise MessageError("unsupported_build", build=BUILD)
     if not scene["playArea"]:
@@ -81,12 +84,15 @@ def build_replay(village, scene, composition, orders=None, *, defense=None, libr
         document["attacker"]["town_hall_lvl"] = army_town_hall - 1
     if (modifier := native_modifier(battle_modifier)) is not None:
         document["battleModifier"] = modifier
+    if server_settings:
+        document["globals"]["KillSwitches"] = {**document["globals"]["KillSwitches"], **server_settings}
     if live_orders is not None:
         live_orders.populate(document["attacker"], army_town_hall=army_town_hall)
         document["cmd"] = []
         deployments, duration = [], BATTLE_SECONDS
     elif advanced_army:
-        deployments = compile_attack(document, scene, composition, orders, library, army_town_hall=army_town_hall)
+        deployments = compile_attack(document, scene, composition, orders, library, army_town_hall=army_town_hall,
+                                     equipment_town_hall=army_town_hall or village["village"]["town_hall_level"])
         duration = BATTLE_SECONDS
     else:
         units = read_army(composition)
@@ -127,6 +133,8 @@ def build_replay(village, scene, composition, orders=None, *, defense=None, libr
             hall = row
         if settings is not None:
             apply_placement_settings(row, document, settings)
+        if quick_fire(item):
+            row["attack_mode"] = True
         if "supercharge" in visible:
             row["m_currentMiniLevel"] = visible["supercharge"] - 1
         level[collection].append(row)
@@ -139,6 +147,11 @@ def build_replay(village, scene, composition, orders=None, *, defense=None, libr
 
     apply_defending_heroes(document, hall, banners)
     document["defender"]["town_hall_lvl"] = town_halls[0]
+    if town_halls[0] == 18:
+        apply_town_hall_troop(document, next(item for item in village["village"]["layout"]["objects"] if item["data"]["global_id"] == TOWN_HALL))
+    for side in ("defender", "attacker"):
+        if units_given := document[side].get("alliance_units"):
+            document[side]["alliance_units"] = castle_rows(units_given)
     if not advanced_army and live_orders is None:
         document["attacker"]["units"] = [{"id": source, "cnt": count} for source, (_, count) in units.items()]
         document["attacker"]["unit_upgrades"] = [{"id": source, "cnt": level - 1} for source, (level, _) in units.items()]

@@ -6,13 +6,14 @@ import random
 from functools import lru_cache
 from hashlib import sha256
 
-from armies import DATABASE
+from armies import DATABASE, troop_entity
 from composition_library import selection
 from crafted_defenses import CRAFTING_STATION, checked_crafted_choice, crafted_catalogue, crafted_replay_fields
 from localization import MessageError
 
 
 TOWN_HALL = 1_000_001
+LABORATORY = 1_000_007
 CLAN_CASTLE = 1_000_014
 X_BOW = 1_000_021
 INFERNO_TOWER = 1_000_027
@@ -49,7 +50,17 @@ REPLAY_ROLES = frozenset({"castle", "guardian", "hero", "skeleton_trap", "infern
                           "spell_tower", "firespitter", "air_sweeper", "x_bow", "ammunition", "gear_tower",
                           "crafting_station"})
 REPLAY_STATE = frozenset({"aim_angle", "attack_mode", "ammo", "attack_mode_weapon", "air_mode",
-                          "m_currentGuardians_0", "m_defendingHero_0"})
+                          "m_currentGuardians_0", "m_defendingHero_0", "building_variant"})
+# Cannon, Archer Tower and Mortar: the level from which their owner can gear them up (GearUpCost in buildings.csv).
+GEARED = {1_000_008: 7, 1_000_009: 10, 1_000_013: 8}
+# Troop on the TH19 Town Hall, by native ID in building_variants.csv: Wizard, Archer, Barbarian.
+TOWN_HALL_TROOPS = {119_000_000: 4_000_006, 119_000_001: 4_000_001, 119_000_002: 4_000_000}
+# The engine raises some troops given to a Clan Castle: a Super Wizard written at row 4 fights at row 8. Measured one troop
+# at a time on 19.32.4, for every super troop. Rows start at zero.
+CASTLE_ROW_OFFSETS = {
+    4_000_026: 3, 4_000_027: 3, 4_000_028: 2, 4_000_029: 4, 4_000_055: 2, 4_000_056: 6, 4_000_057: 3, 4_000_063: 5, 4_000_064: 6,
+    4_000_066: 4, 4_000_076: 4, 4_000_080: 3, 4_000_081: 4, 4_000_083: 4, 4_000_084: 4, 4_000_098: 6, 4_000_147: 2,
+}
 
 
 @lru_cache(maxsize=1)
@@ -212,6 +223,16 @@ def castle_archer_level(archer, town_hall, castle_level="top"):
     return levels[-1][1] if levels else archer["levels"][0]
 
 
+def crafted_default(choices, generation, randomizer):
+    """A layout does not say which seasonal defense its station holds, and an empty one never fires: draw one, with modules
+    as far along as the rest of the village."""
+    if not choices:
+        return None
+    share = {"minimum": 0, "low": 0, "in-between": .5, "progress": (generation.get("progress_percent") or 0) / 100}.get(generation.get("mode"), 1)
+    name = randomizer.choice(sorted(choices))
+    return {"id": name, "levels": [levels[round((len(levels) - 1) * share)] for levels in choices[name]["modules"]]}
+
+
 def fill_defenses(scene, groups, seed=None, castle_level=None):
     """Keep the source settings and fill only the missing properties on a copy of the scene.
 
@@ -248,7 +269,7 @@ def fill_defenses(scene, groups, seed=None, castle_level=None):
             initial = {"mode": settings["options"][0], "level": item["level"], **(supplied or {})}
             generated = [key for key in initial if key not in (supplied or {})]
         elif role == "crafting_station":
-            initial = None
+            initial = crafted_default(settings["crafted"], scene["generation"], randomizer)
             generated = ["value"]
         elif role == "hero":
             identity = supplied and supplied["id"]
@@ -443,3 +464,38 @@ def apply_defending_heroes(document, hall, banners):
         slot += 1
     if hall is not None:
         hall["numHeroes"] = slot
+
+
+def quick_fire(item):
+    """True when the owner set this geared-up Cannon, Archer Tower or Mortar to its second mode: about twice the damage."""
+    source = item["data"]["global_id"]
+    if source not in GEARED or (item.get("level") or 0) < GEARED[source]:
+        return False
+    mode = item.get("state", {}).get("attack_mode")
+    return (open_layout_match(item, (1, 0x15, 1), {0: 0, 1: 1}) if mode is None else mode) == 1
+
+
+def apply_town_hall_troop(document, item):
+    """Station the troop the layout chose on a level 19 Town Hall, at the level the defender's Laboratory allows.
+
+    Below laboratory level 17 the Wizard and the Archer are not unlocked: the Barbarian takes their place."""
+    level = document["level"]
+    hall = next(row for row in level["buildings"] if row["data"] == TOWN_HALL)
+    variants = {str(key): value for key, value in ((item.get("state") or {}).get("building_variant") or {}).items() if value in TOWN_HALL_TROOPS}
+    layout = str(level.get("active_layout", 0))
+    laboratory = next((row["lvl"] for row in level["buildings"] if row["data"] == LABORATORY), None)
+    if hall["lvl"] != 18 or layout not in variants or laboratory is None:
+        return
+    from troop_progression import laboratory_levels, troop_rows
+    active = variants[layout] if laboratory >= 16 else 119_000_002
+    troop = TOWN_HALL_TROOPS[active]
+    rank = 15 if troop != 4_000_000 else len(laboratory_levels(troop_rows(troop_entity(troop)), laboratory + 1))
+    document["defender"]["lab_lvl"] = laboratory
+    upgrades = document["defender"].setdefault("unit_upgrades", [])
+    upgrades[:] = [row for row in upgrades if row["id"] != troop] + [{"id": troop, "cnt": rank - 1}]
+    hall["building_variant"] = {**variants, layout: active}
+
+
+def castle_rows(units):
+    """The castle troops written so that the engine plays the levels that were asked for."""
+    return [{**row, "lvl": max(0, row["lvl"] - CASTLE_ROW_OFFSETS.get(row["id"], 0))} for row in units]

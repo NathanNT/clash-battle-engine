@@ -257,9 +257,9 @@ def _apply_wall_progress(wall_paths, selections, percentage):
 
 
 def _validate_supercharge(mode, level, target_th, provenance):
-    if mode != "supercharge" and not (mode == "progress" and level is not None):
+    if mode != "supercharge" and not (mode in ("progress", "max") and level is not None):
         if level is not None:
-            raise ValueError("the charge level applies only to progress or Supercharge mode")
+            raise ValueError("the charge level applies only to progress, max or Supercharge mode")
         return
     if type(level) is not int or level not in (0, 1, 2):
         raise ValueError("Supercharge requires an integer charge level from 0 to 2")
@@ -573,7 +573,7 @@ def main() -> int:
                         help="Town Hall levels whose maximums define 0%% and 100%%")
     parser.add_argument("--building-order", choices=BUILDING_ORDERS, default="random")
     parser.add_argument("--wall-order", choices=WALL_ORDERS, default=CORE_ORDER)
-    parser.add_argument("--supercharge", type=int, choices=(0, 1, 2), help="charge level in progress or Supercharge mode")
+    parser.add_argument("--supercharge", type=int, choices=(0, 1, 2), help="charge level in progress, max or Supercharge mode")
     parser.add_argument("--output", type=Path, required=True, help="output .cjson file")
     parser.add_argument("--database", type=Path, help="override the version-matched database for raw JSON")
     args = parser.parse_args()

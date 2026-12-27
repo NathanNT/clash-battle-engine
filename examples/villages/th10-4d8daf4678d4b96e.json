@@ -3,7 +3,7 @@
 {"kind":"building","data":{"global_id":1000000,"table":"buildings","name":"Army Camp"},"x":4,"y":22,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000015,"table":"buildings","name":"Builders Hut"},"x":39,"y":9,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000014,"table":"buildings","name":"Clan Castle"},"x":20,"y":23,"level":null,"orientation":null,"state":{},"wire_fields":{}},
-{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":22,"y":35,"level":null,"orientation":null,"state":{},"wire_fields":{}},
+{"kind":"building","data":{"global_id":1000008,"table":"buildings","name":"Cannon"},"x":22,"y":35,"level":null,"orientation":null,"state":{"attack_mode":1},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000015,"table":"buildings","name":"Builders Hut"},"x":36,"y":32,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000002,"table":"buildings","name":"Elixir Collector"},"x":10,"y":39,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000003,"table":"buildings","name":"Elixir Storage"},"x":35,"y":28,"level":null,"orientation":null,"state":{},"wire_fields":{}},

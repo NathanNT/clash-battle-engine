@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/share-link-resolver"))
 from jcl_layout import RUNTIME_ALIASES_19, build_jcl, database_for_record
+from older_layouts import playable
 from synthetic_village import generate, validate
 from wall_progression import CORE_ORDER
 from armies import DATABASE, import_army_link, read_army, troop_entity
@@ -393,7 +394,7 @@ def to_jcl(data):
 def document_village(source, th, mode, seed, progress, options):
     if isinstance(source, dict) and source.get("format") == village_editor.FORMAT:
         return village_editor.home_village(source, th)
-    return generate(to_jcl(source), th, mode, seed=seed, progress=progress, **options)
+    return generate(playable(to_jcl(source), th), th, mode, seed=seed, progress=progress, **options)
 
 
 @lru_cache(maxsize=10)
@@ -506,7 +507,7 @@ def visual_scene(village, sprites):
 @lru_cache(maxsize=8, typed=True)
 def saved_scene(path, modified, th, mode, seed, progress, sprites, *, wall_progress=None,
                 progression_range=None, building_order="random", wall_order=CORE_ORDER, supercharge=None):
-    village = generate(saved_jcl(path, modified), th, mode, seed=seed, progress=progress,
+    village = generate(playable(saved_jcl(path, modified), th), th, mode, seed=seed, progress=progress,
                        wall_progress=wall_progress, progression_range=progression_range,
                        building_order=building_order, wall_order=wall_order,
                        supercharge=supercharge)
@@ -804,7 +805,7 @@ class Viewer(BaseHTTPRequestHandler):
                     _, scene = saved_scene(path, modified, th, mode, seed, progress, self.server.sprites, **options)
                     self.json(fill_defenses(scene, self.server.army_library.groups, req.get("defenseSeed")))
                     return
-                jcl = saved_jcl(path, modified)
+                jcl = playable(saved_jcl(path, modified), th)
                 village = generate(jcl, th, mode, seed=seed, progress=progress, **options)
             else:
                 village = document_village(req["document"], th, mode, seed, progress, options)
@@ -906,7 +907,7 @@ class Viewer(BaseHTTPRequestHandler):
         village, scene, defense = self.replay_scene(req)
         library = self.server.army_library
         composition, army_town_hall = self.attack_composition(req)
-        live_orders = LiveOrders(composition, library, req.get("siege"))
+        live_orders = LiveOrders(composition, library, req.get("siege"), equipment_town_hall=army_town_hall or req["th"])
         document, _, _, placed = build_replay(village, scene, composition, defense=defense, library=library,
                                                battle_modifier=req.get("battleModifier"), live_orders=live_orders,
                                                army_town_hall=army_town_hall)

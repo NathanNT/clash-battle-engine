@@ -269,7 +269,7 @@
 {"kind":"building","data":{"global_id":1000010,"table":"buildings","name":"Wall"},"x":25,"y":31,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000010,"table":"buildings","name":"Wall"},"x":24,"y":31,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000029,"table":"buildings","name":"Dark Spell Factory"},"x":3,"y":16,"level":null,"orientation":null,"state":{},"wire_fields":{}},
-{"kind":"building","data":{"global_id":1000013,"table":"buildings","name":"Mortar"},"x":6,"y":18,"level":null,"orientation":null,"state":{},"wire_fields":{}},
+{"kind":"building","data":{"global_id":1000013,"table":"buildings","name":"Mortar"},"x":6,"y":18,"level":null,"orientation":null,"state":{"attack_mode":1},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000019,"table":"buildings","name":"Hidden Tesla"},"x":10,"y":32,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000023,"table":"buildings","name":"Dark Elixir Drill"},"x":9,"y":29,"level":null,"orientation":null,"state":{},"wire_fields":{}},
 {"kind":"building","data":{"global_id":1000032,"table":"buildings","name":"Bomb Tower"},"x":44,"y":31,"level":null,"orientation":null,"state":{},"wire_fields":{}},
