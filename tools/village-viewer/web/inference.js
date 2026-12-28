@@ -213,8 +213,8 @@ function currentTroops() {
   if (composition?.format_version !== 2) return (composition?.units ?? []).map(unit => ({
     ...unit, level: troopPreview?.displayLevels?.[unit.source_id] ?? unit.level, kind: "troop"
   }));
-  return [["units", "troop"], ["heroes", "hero"], ["spells", "spell"], ["sieges", "siege"]]
-    .flatMap(([group, kind]) => composition[group].map(unit => ({
+  return [["units", "troop"], ["squads", "troop"], ["heroes", "hero"], ["spells", "spell"], ["sieges", "siege"]]
+    .flatMap(([group, kind]) => (composition[group] ?? []).map(unit => ({
       source_id: unit.id, level: unit.level, count: unit.count ?? 1, kind
     })));
 }
@@ -255,7 +255,7 @@ rosterToggle.onclick = toggleTroopBar;
 function showSavedArmy() {
   const record = savedArmies.get(selector.value);
   if (!record) showMessage("");
-  else showMessage(record.document.squads.length ? t("editor_saved_squads_pending") : "");
+  else showMessage("");
 }
 
 function troopName(source) {
@@ -1157,7 +1157,7 @@ async function loadExamples() {
     const dataResponse = await api("/api/army-catalogue", {signal});
     if (!dataResponse.ok) throw new Error();
     const { groups } = await dataResponse.json();
-    armyItems = Object.fromEntries([...groups.heroes, ...groups.spells, ...groups.sieges].map(unit => [unit.id, unit]));
+    armyItems = Object.fromEntries([...groups.heroes, ...groups.spells, ...groups.sieges, ...groups.squads].map(unit => [unit.id, unit]));
     for (const item of [...groups.equipment, ...groups.pets]) {
       attachmentCatalogue.set(item.id, item);
       if (item.nativeId) attachmentCatalogue.set(item.nativeId, item);

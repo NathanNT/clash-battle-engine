@@ -113,7 +113,10 @@ function renderChangedLoadout() {
 }
 
 function updateHousing() {
-  const housing = draft.units.reduce((total, row) => total + row.count * catalogue.units.get(row.id).space, 0);
+  let housing = draft.units.reduce((total, row) => total + row.count * catalogue.units.get(row.id).space, 0);
+  if (village === "home") {
+    for (const row of draft.squads) housing += row.count * catalogue.squads.get(row.id).spaceByLevel[row.level];
+  }
   const field = byId("army-housing");
   field.hidden = false;
   field.textContent = t("editor_housing", { count: housing.toLocaleString(locale) }) + " · " + t("free_army");
@@ -293,6 +296,10 @@ function levelSelect(row, group, labelName) {
   level.value = String(row.level);
   level.addEventListener("change", () => {
     row.level = Number(level.value);
+    if (group === "squads") updateHousing();
+    if (group === "units" && draft.units.includes(row) && draft.laboratory?.[row.id]) {
+      draft.laboratory[row.id] = row.level;
+    }
     changed();
   });
   return level;
@@ -311,6 +318,10 @@ function renderRow(selection, group, row, garrison) {
   remove.type = "button";
   remove.setAttribute("aria-label", t("editor_remove", { name: labelName }));
   remove.addEventListener("click", () => {
+    if (group === "units" && selection === draft.units && village === "home" &&
+        draft.squads.some(s => catalogue.squads.get(s.id).members.includes(row.id))) {
+      (draft.laboratory ??= {})[row.id] = row.level;
+    }
     selection.splice(selection.indexOf(row), 1);
     renderChangedLoadout();
   });
@@ -416,7 +427,48 @@ function renderGarrison(siege, item) {
   return attachments;
 }
 
+function renderLaboratory(sections) {
+  const members = new Set(draft.squads.flatMap(row => catalogue.squads.get(row.id).members));
+  const regular = new Map(draft.units.map(row => [row.id, row]));
+  const levels = draft.laboratory ?? {};
+  for (const key of Object.keys(levels)) {
+    const id = Number(key);
+    if (regular.has(id)) regular.get(id).level = levels[key];
+    else if (!members.has(id)) delete levels[key];
+  }
+  if (!Object.keys(levels).length) delete draft.laboratory;
+  const list = node("ul");
+  for (const id of members) {
+    if (regular.has(id)) continue; // The regular card controls both deployments.
+    const item = catalogue.units.get(id);
+    const li = node("li", "army-loadout-row");
+    const fields = node("div", "army-row");
+    const title = node("div", "army-row-label");
+    title.append(rowPortrait(item, "units", levels[id]), node("span", "", item.name));
+    const input = node("select");
+    input.setAttribute("aria-label", t("editor_item_level", {name: item.name}));
+    input.add(new Option(t("editor_estimate"), ""));
+    for (const value of item.levels) input.add(new Option(t("short_level", {level: value}), value));
+    input.value = levels[id] ?? "";
+    input.addEventListener("change", () => {
+      if (input.value) (draft.laboratory ??= {})[id] = Number(input.value);
+      else delete draft.laboratory[id];
+      renderChangedLoadout();
+    });
+    fields.append(title, input);
+    li.append(fields);
+    list.append(li);
+  }
+  if (list.childElementCount) {
+    const section = node("section", "army-loadout-group");
+    section.append(node("h2", "", t("editor_laboratory")), list);
+    sections.push(section);
+  }
+}
+
 function renderLoadout() {
+  const laboratory = [];
+  if (village === "home") renderLaboratory(laboratory);
   const sections = loadoutGroups.filter(group => draft[group].length).map(group => {
     const section = node("section", "army-loadout-group");
     const list = node("ul");
@@ -424,7 +476,7 @@ function renderLoadout() {
     section.append(node("h2", "", label(group)), list);
     return section;
   });
-  loadout.replaceChildren(...sections);
+  loadout.replaceChildren(...sections, ...laboratory);
   byId("army-empty").hidden = Boolean(sections.length);
   updateHousing();
 }
