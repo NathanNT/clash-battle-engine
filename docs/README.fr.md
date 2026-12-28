@@ -21,6 +21,8 @@
 
 Crée ta base dans l’[éditeur de villages](../tools/village-viewer/README.fr.md#créer-et-tester-un-village) de **Clash Playground**, teste-la en direct ou en mode planifié, puis regarde le [rejeu animé](../tools/village-viewer/README.fr.md#animations-de-combat) pour repérer les failles de tes défenses. Les trois modes utilisent le moteur natif du jeu avec le pont 19.32.4 à jour. La [Maison des ouvriers](../tools/village-viewer/README.fr.md#maison-des-ouvriers) et la [Capitale de clan](../tools/village-viewer/README.fr.md#capitale-de-clan) restent expérimentales.
 
+**Un réseau de neurones apprend à attaquer avec ce moteur**, d’abord en copiant, puis avec ses propres combats. Le papier, les résultats et les outils d’examen sont dans [AI play Clash](https://github.com/NathanNT/AI-play-clash/blob/main/README.fr.md).
+
 ## Lancer l’application
 
 ### Aperçu hors ligne
@@ -78,7 +80,7 @@ L’[exemple de rejeu](catalog-replay.fr.md) part d’un plan du catalogue, lanc
 | Visual Layout Resolver | La vision par ordinateur permet de reconstituer des villages à partir de captures d’écran sans se connecter au jeu. C’est ainsi que nous avons obtenu les [15 plans de la Maison des ouvriers et les 30 plans de la capitale de clan](../tools/village-viewer/web/public-plans.json). |
 | Scripts de stratégie | Nos scripts s’exécutent uniquement dans des simulations hors ligne. Nous développons des stratégies pour environ 80 compositions d’armée afin de tester où déployer les troupes et quand lancer les sorts. Retrouve l’attaque RC Walk Root Riders à l’HDV 17 en [vue isométrique](images/clash-playground-attack.gif) ou en [vue de haut](images/clash-playground-top-down.png). |
 | Clash of Clans | Notre projet de recherche documente les mécaniques de combat, les formats de fichiers et les ressources du jeu. Les données de référence sont conservées par version du client. |
-| Clash RL | Nous entraînons un modèle d’apprentissage par renforcement sur des combats simulés pour explorer le coaching assisté par IA. La chaîne d’entraînement complète et les poids du modèle restent privés. |
+| Clash RL | Nous entraînons un modèle d’apprentissage par renforcement sur des combats simulés pour explorer le coaching assisté par IA. La chaîne d’entraînement complète et les poids du modèle restent privés. Le papier, les résultats et les outils d’examen sont dans [AI play Clash](https://github.com/NathanNT/AI-play-clash/blob/main/README.fr.md). |
 
 Le projet a commencé avec un simulateur C++ déterministe. Chaque nouvelle unité ou défense demandait de réimplémenter et de vérifier ses règles, et des écarts de timing pouvaient changer l’issue du combat. Le moteur C++, son visualiseur et sa capture sont disponibles dans la [branche archive](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 

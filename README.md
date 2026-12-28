@@ -21,6 +21,8 @@
 
 Build a base in the **Clash Playground** [village editor](tools/village-viewer/README.md#build-and-test-a-village), test it with a live or planned attack, then watch the [animated replay](tools/village-viewer/README.md#battle-animations) to see where troops broke through. All three modes use the native game engine with the updated 19.32.4 bridge. [Builder Base](tools/village-viewer/README.md#builder-base) and [Clan Capital](tools/village-viewer/README.md#clan-capital) support is experimental.
 
+**A neural network learns to attack with this engine**, first by copying, then from its own battles. The paper, the results and the examination tools are in [AI play Clash](https://github.com/NathanNT/AI-play-clash).
+
 ## Run locally
 
 ### Offline preview
@@ -78,7 +80,7 @@ This checkout contains the bridge sources and worker executable. The full runtim
 | Visual Layout Resolver | We use computer vision to reconstruct villages from screenshots without connecting to the game. This is how we built the [15 Builder Base and 30 Clan Capital layouts](tools/village-viewer/web/public-plans.json). |
 | Attack strategy scripts | Our scripts run only in offline simulations. We’re developing strategies for about 80 army compositions to test troop placement and spell timing. Watch RC Walk Root Riders at Town Hall 17 in [isometric view](docs/images/clash-playground-attack.gif) or [top-down view](docs/images/clash-playground-top-down.png). |
 | Clash of Clans | Our research project documents combat mechanics, file formats and game assets. We keep reference data for each client version we study. |
-| Clash RL | We train a reinforcement learning model on simulated battles to explore AI-assisted coaching. The full training pipeline and model weights remain private. |
+| Clash RL | We train a reinforcement learning model on simulated battles to explore AI-assisted coaching. The full training pipeline and model weights remain private. The paper, the results and the examination tools are in [AI play Clash](https://github.com/NathanNT/AI-play-clash). |
 
 We started with a deterministic C++ simulator. Each new unit or defense added rules to reimplement and validate, and small timing differences could change the result of an attack. The C++ engine, viewer and screenshot are available in the [archive branch](https://github.com/NathanNT/clash-battle-engine/tree/archive).
 

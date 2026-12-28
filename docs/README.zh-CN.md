@@ -21,6 +21,8 @@
 
 在 **Clash Playground** 的[村庄编辑器](../tools/village-viewer/README.zh-CN.md#创建和测试村庄)中设计阵型，实时指挥进攻或提前编排部署顺序，再通过[战斗动画回放](../tools/village-viewer/README.zh-CN.md#战斗动画)查看部队从哪里突破了防线。三种模式均通过更新后的 19.32.4 桥接层调用游戏原生引擎。[建筑大师基地](../tools/village-viewer/README.zh-CN.md#建筑大师基地)和[部落都城](../tools/village-viewer/README.zh-CN.md#部落都城)仍处于实验阶段。
 
+**一个神经网络正在用这个引擎学习进攻**：先模仿，再从自己的战斗中学习。论文、结果和测评工具见 [AI play Clash](https://github.com/NathanNT/AI-play-clash)（英文）。
+
 ## 在本地运行
 
 本文档使用简体中文。应用界面目前支持英语和法语，默认显示英语。点击齿轮图标即可在 **Settings**（设置）中切换语言。
@@ -80,7 +82,7 @@ bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 | Visual Layout Resolver | 我们利用计算机视觉从截图重建阵型，无需连接游戏。[15 个建筑大师基地和 30 个部落都城阵型](../tools/village-viewer/web/public-plans.json)就是用这种方式制作的。 |
 | 进攻策略脚本 | 脚本仅用于离线模拟。我们正在为约 80 种配兵方案开发策略，测试下兵位置和法术施放时机。可以从[等距视角](images/clash-playground-attack.gif)或[俯视视角](images/clash-playground-top-down.png)观看飞盾战神配合树根骑士进攻 17 本阵型。 |
 | Clash of Clans | 研究项目记录战斗机制、文件格式和游戏资源。我们为研究过的每个客户端版本保留参考数据。 |
-| Clash RL | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学。完整的训练流程和模型权重暂未公开。 |
+| Clash RL | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学。完整的训练流程和模型权重暂未公开。论文、结果和测评工具见 [AI play Clash](https://github.com/NathanNT/AI-play-clash)（英文）。 |
 
 项目最初使用自行开发的确定性 C++ 模拟器。每增加一种兵种或防御设施，就要重新实现并验证相应规则。即使时序只有细微差异，也可能改变战斗结果。早期的 C++ 引擎、查看器和截图保存在 [archive 分支](https://github.com/NathanNT/clash-battle-engine/tree/archive)。
 
