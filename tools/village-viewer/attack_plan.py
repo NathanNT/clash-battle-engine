@@ -124,13 +124,22 @@ def laboratory_levels_read_by_engine(avatar, army, catalogue, town_hall, squads)
 
     Left out, these troops fight at level 1: a super troop (played at the level of its ordinary troop), the members of a
     Squad, the P.E.K.K.A and Wizards of a Siege Barracks, the troops of a hero's puppet. A troop that is also a card keeps
-    its own level. The others are as far below the Town Hall's best as the rest of the army."""
+    its own level. Squad-only members can have explicit Laboratory levels.
+    The rest are as far below the Town Hall's best as the rest of the army."""
     units, names, added = catalogue["units"], troop_ids_by_name(), {}
     known = {row["id"] for row in avatar["unit_upgrades"]}
     for row in army["units"]:
         licence = super_troop_licences().get(units[row["id"]]["name"])
         if licence and (base := names.get(licence[0])) is not None and base not in known:
             added[base] = avatar_entry(base, _native(units[base]["nativeLevels"], row["level"]))
+    if squads:
+        for key, level in army.get("laboratory", {}).items():
+            source = int(key)
+            if source in known:
+                continue
+            if town_hall is not None and level not in {shown for _, shown in available_levels(source, town_hall)}:
+                raise MessageError("editor_invalid_level", name=units[source]["name"], level=level)
+            added[source] = avatar_entry(source, units[source]["nativeLevels"][level] - 1)
     known |= added.keys()
     if town_hall is not None:
         cards = {catalogue["sieges"][row["id"]]["name"] for row in avatar.get("sieges", ()) if row["id"] in catalogue["sieges"]}
@@ -240,6 +249,7 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
     if not isinstance(orders, list) or not 1 <= len(orders) <= MAX_UNITS:
         raise MessageError("orders_required")
     inventory = {(kind, row["id"]): row for kind, (group, _) in DEPLOYMENTS.items() for row in army[group]}
+    inventory.update({("troop", row["id"]): row for row in army["squads"]})
     remaining = Counter({key: row.get("count", 1) for key, row in inventory.items()})
     checked = []
     for order in orders:
@@ -308,6 +318,6 @@ def compile_attack(document, scene, composition, orders, library, *, army_town_h
         events.extend([event] * count)
         commands.extend([command] * count)
     populate_attacker(document["attacker"], army, library, siege, army_town_hall=army_town_hall,
-                      equipment_town_hall=equipment_town_hall)
+                      equipment_town_hall=equipment_town_hall, squads=bool(army["squads"]))
     document["cmd"] = commands
     return events
