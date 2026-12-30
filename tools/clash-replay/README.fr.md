@@ -2,9 +2,13 @@
 
 [EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
-Le pont charge le moteur Clash of Clans Android x86-64 19.32.4. Chaque
-worker garde ses tables en mémoire et exécute un combat à la fois.
+Le pont charge le moteur Clash of Clans Android x86-64 19.32.4 ou 19.32.21.
+La version de la bibliothèque est reconnue à partir de sa propre signature au
+chargement de `libg.so`, donc le même worker sert les deux versions.
+Chaque worker garde ses tables en mémoire et exécute un combat à la fois.
 Le serveur web et les intégrations Python utilisent la même interface.
+Utilise la bibliothèque et les tables de la même version ; elles doivent
+provenir de ta propre copie du jeu.
 
 ## Premier combat
 

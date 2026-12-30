@@ -19,7 +19,7 @@
   · <a href="README.fr.md">Français</a>
 </p>
 
-在 **Clash Playground** 的[村庄编辑器](../tools/village-viewer/README.zh-CN.md#创建和测试村庄)中设计阵型，实时指挥进攻或提前编排部署顺序，再通过[战斗动画回放](../tools/village-viewer/README.zh-CN.md#战斗动画)查看部队从哪里突破了防线。三种模式均通过更新后的 19.32.4 桥接层调用游戏原生引擎。[建筑大师基地](../tools/village-viewer/README.zh-CN.md#建筑大师基地)和[部落都城](../tools/village-viewer/README.zh-CN.md#部落都城)仍处于实验阶段。
+在 **Clash Playground** 的[村庄编辑器](../tools/village-viewer/README.zh-CN.md#创建和测试村庄)中设计阵型，实时指挥进攻或提前编排部署顺序，再通过[战斗动画回放](../tools/village-viewer/README.zh-CN.md#战斗动画)查看部队从哪里突破了防线。三种模式均通过更新后的 19.32.4 桥接层调用游戏原生引擎，该桥接层也支持 19.32.21 游戏库。[建筑大师基地](../tools/village-viewer/README.zh-CN.md#建筑大师基地)和[部落都城](../tools/village-viewer/README.zh-CN.md#部落都城)仍处于实验阶段。
 
 **一个神经网络正在用这个引擎学习进攻**：先模仿，再从自己的战斗中学习。论文、结果和测评工具见 [AI play Clash](https://github.com/NathanNT/AI-play-clash)（英文）。
 

@@ -17,6 +17,135 @@
 
 static const unsigned char *engine;
 
+// Addresses inside libg.so for each supported client build. A table is chosen at
+// load time by the signature check below; 19.32.4 and 19.32.21 share every
+// structure layout used here and differ only in these offsets and in the two
+// result score offsets.
+struct ClientVersion {
+    const char *name;
+    size_t allocate, construct_root, publish_root, describe_tables, parse_csv, register_table, lookup_table;
+    size_t upgrade_task_groups, link_table, finalize_table, finish_registry;
+    size_t string_from_bytes, string_from_cstr, destroy_string, parse_object;
+    size_t allocate_object, free_object, allocate_array, free_array, serialize_node;
+    size_t construct_village, destroy_village, set_level, set_calendar, set_globals, construct_avatar;
+    size_t create_command, resolve_data_row, construct_district_packet, init_district, set_direct_attack;
+    size_t construct_context, destroy_context, load_replay, step_context, get_score_stars;
+    size_t get_object, get_number, get_array, get_boolean;
+    size_t enqueue, read_command, get_slots;
+    size_t seed_loaded, seed_latch, seed_check;
+    unsigned char seed_bytes[40];
+    int32_t score_destruction;
+    int32_t score_finalized;
+};
+
+static const struct ClientVersion CLIENT_VERSIONS[] = {
+    {
+        .name = "19.32.4",
+        .allocate = 0x1920b20,
+        .construct_root = 0xfefd70,
+        .publish_root = 0x1284d80,
+        .describe_tables = 0xfc7580,
+        .parse_csv = 0x1282100,
+        .register_table = 0xf957e0,
+        .lookup_table = 0xf95850,
+        .upgrade_task_groups = 0xf96290,
+        .link_table = 0xf95a30,
+        .finalize_table = 0xf95a50,
+        .finish_registry = 0xf95a70,
+        .string_from_bytes = 0x1432580,
+        .string_from_cstr = 0x14325c0,
+        .destroy_string = 0x1432480,
+        .parse_object = 0x128c440,
+        .allocate_object = 0x1920b20,
+        .free_object = 0x1920b00,
+        .allocate_array = 0x1920d10,
+        .free_array = 0x1920ce0,
+        .serialize_node = 0x128c370,
+        .construct_village = 0x10bab70,
+        .destroy_village = 0x10babe0,
+        .set_level = 0x10bacf0,
+        .set_calendar = 0x10bad20,
+        .set_globals = 0x10bad50,
+        .construct_avatar = 0xe68370,
+        .create_command = 0xf08f90,
+        .resolve_data_row = 0xf95910,
+        .construct_district_packet = 0x1113860,
+        .init_district = 0x1109850,
+        .set_direct_attack = 0x10de250,
+        .construct_context = 0x115b920,
+        .destroy_context = 0x115ba30,
+        .load_replay = 0x115ef30,
+        .step_context = 0x115caa0,
+        .get_score_stars = 0xe8d670,
+        .get_object = 0x12899c0,
+        .get_number = 0x12898d0,
+        .get_array = 0x1289970,
+        .get_boolean = 0x1289920,
+        .enqueue = 0xf0c9f0,
+        .read_command = 0xf0d470,
+        .get_slots = 0x1039fc0,
+        .seed_loaded = 0x1ab8700, .seed_latch = 0x1ab8708, .seed_check = 0x128cf4f,
+        // mov rax, [latch]; test; jne; call time; mov [latch], rax; sub rax, [loaded]; cmp rax, 16; sbb ebx, -1
+        .seed_bytes = {0x48, 0x8b, 0x05, 0xb2, 0xb7, 0x82, 0x00, 0x48, 0x85, 0xc0, 0x75, 0x0e, 0x31, 0xff, 0xe8, 0xee,
+                       0x3b, 0x69, 0x00, 0x48, 0x89, 0x05, 0x9f, 0xb7, 0x82, 0x00, 0x48, 0x2b, 0x05, 0x90, 0xb7, 0x82,
+                       0x00, 0x48, 0x83, 0xf8, 0x10, 0x83, 0xdb, 0xff},
+        .score_destruction = 0x1f8, .score_finalized = 0x1e2,
+    },
+    {
+        .name = "19.32.21",
+        .allocate = 0x192ad60,
+        .construct_root = 0xff80a0,
+        .publish_root = 0x128e480,
+        .describe_tables = 0xfcf8b0,
+        .parse_csv = 0x128b800,
+        .register_table = 0xf9db10,
+        .lookup_table = 0xf9db80,
+        .upgrade_task_groups = 0xf9e5c0,
+        .link_table = 0xf9dd60,
+        .finalize_table = 0xf9dd80,
+        .finish_registry = 0xf9dda0,
+        .string_from_bytes = 0x143b750,
+        .string_from_cstr = 0x143b790,
+        .destroy_string = 0x143b650,
+        .parse_object = 0x1295b40,
+        .allocate_object = 0x192ad60,
+        .free_object = 0x192ad40,
+        .allocate_array = 0x192af50,
+        .free_array = 0x192af20,
+        .serialize_node = 0x1295a70,
+        .construct_village = 0x10c3490,
+        .destroy_village = 0x10c3500,
+        .set_level = 0x10c3610,
+        .set_calendar = 0x10c3640,
+        .set_globals = 0x10c3670,
+        .construct_avatar = 0xe709a0,
+        .create_command = 0xf117f0,
+        .resolve_data_row = 0xf9dc40,
+        .construct_district_packet = 0x111c930,
+        .init_district = 0x1112920,
+        .set_direct_attack = 0x10e6fa0,
+        .construct_context = 0x11649f0,
+        .destroy_context = 0x1164b00,
+        .load_replay = 0x1167fd0,
+        .step_context = 0x1165b70,
+        .get_score_stars = 0xe95d00,
+        .get_object = 0x12930c0,
+        .get_number = 0x1292fd0,
+        .get_array = 0x1293070,
+        .get_boolean = 0x1293020,
+        .enqueue = 0xf15250,
+        .read_command = 0xf15cd0,
+        .get_slots = 0x1042430,
+        .seed_loaded = 0x1ac2cd0, .seed_latch = 0x1ac2cd8, .seed_check = 0x129664f,
+        .seed_bytes = {0x48, 0x8b, 0x05, 0x82, 0xc6, 0x82, 0x00, 0x48, 0x85, 0xc0, 0x75, 0x0e, 0x31, 0xff, 0xe8, 0x2e,
+                       0x47, 0x69, 0x00, 0x48, 0x89, 0x05, 0x6f, 0xc6, 0x82, 0x00, 0x48, 0x2b, 0x05, 0x60, 0xc6, 0x82,
+                       0x00, 0x48, 0x83, 0xf8, 0x10, 0x83, 0xdb, 0xff},
+        .score_destruction = 0x200, .score_finalized = 0x1ea,
+    },
+};
+
+static const struct ClientVersion *client;
+
 struct NativeString {
     int32_t hash;
     int32_t length;
@@ -51,19 +180,19 @@ static void *read_field(const GameObject *object, const GameString *key, int32_t
 }
 
 static GameObject *read_object(const GameObject *object, const GameString *key, int32_t flag) {
-    return read_field(object, key, flag, 0x12899c0);
+    return read_field(object, key, flag, client->get_object);
 }
 
 static GameNumber *read_number(const GameObject *object, const GameString *key, int32_t flag) {
-    return read_field(object, key, flag, 0x12898d0);
+    return read_field(object, key, flag, client->get_number);
 }
 
 static GameArray *read_array(const GameObject *object, const GameString *key, int32_t flag) {
-    return read_field(object, key, flag, 0x1289970);
+    return read_field(object, key, flag, client->get_array);
 }
 
 static void *read_boolean(const GameObject *object, const GameString *key, int32_t flag) {
-    return read_field(object, key, flag, 0x1289920);
+    return read_field(object, key, flag, client->get_boolean);
 }
 
 static void load_avatar_json(void *avatar, const GameObject *node) {
@@ -107,17 +236,17 @@ static char *read_local_file(const char *path, int32_t *length) {
 }
 
 static int initialize_tables(const char *asset_root) {
-    void *(COC_ABI *allocate)(size_t) = (void *)(engine + 0x1920b20);
-    void (COC_ABI *construct_root)(void *) = (void *)(engine + 0xfefd70);
-    void (COC_ABI *publish_root)(void *) = (void *)(engine + 0x1284d80);
-    struct TableDescriptors *(COC_ABI *describe_tables)(void) = (void *)(engine + 0xfc7580);
-    void (COC_ABI *parse_csv)(void *, const char *, int32_t, const struct NativeString *) = (void *)(engine + 0x1282100);
-    void (COC_ABI *register_table)(void *, int32_t) = (void *)(engine + 0xf957e0);
-    const void *(COC_ABI *lookup_table)(int32_t) = (void *)(engine + 0xf95850);
-    const void *(COC_ABI *upgrade_task_groups)(void) = (void *)(engine + 0xf96290);
-    void (COC_ABI *link_table)(int32_t, int32_t) = (void *)(engine + 0xf95a30);
-    void (COC_ABI *finalize_table)(int32_t, int32_t) = (void *)(engine + 0xf95a50);
-    void (COC_ABI *finish_registry)(int32_t) = (void *)(engine + 0xf95a70);
+    void *(COC_ABI *allocate)(size_t) = (void *)(engine + client->allocate);
+    void (COC_ABI *construct_root)(void *) = (void *)(engine + client->construct_root);
+    void (COC_ABI *publish_root)(void *) = (void *)(engine + client->publish_root);
+    struct TableDescriptors *(COC_ABI *describe_tables)(void) = (void *)(engine + client->describe_tables);
+    void (COC_ABI *parse_csv)(void *, const char *, int32_t, const struct NativeString *) = (void *)(engine + client->parse_csv);
+    void (COC_ABI *register_table)(void *, int32_t) = (void *)(engine + client->register_table);
+    const void *(COC_ABI *lookup_table)(int32_t) = (void *)(engine + client->lookup_table);
+    const void *(COC_ABI *upgrade_task_groups)(void) = (void *)(engine + client->upgrade_task_groups);
+    void (COC_ABI *link_table)(int32_t, int32_t) = (void *)(engine + client->link_table);
+    void (COC_ABI *finalize_table)(int32_t, int32_t) = (void *)(engine + client->finalize_table);
+    void (COC_ABI *finish_registry)(int32_t) = (void *)(engine + client->finish_registry);
 
     void *root = allocate(0x10);
     construct_root(root);
@@ -184,10 +313,10 @@ static int initialize_tables(const char *asset_root) {
 
 static GameJsonApi json_api(void) {
     GameJsonApi json = {
-        .string_from_bytes = (void *)(engine + 0x1432580),
-        .string_from_cstr = (void *)(engine + 0x14325c0),
-        .destroy_string = (void *)(engine + 0x1432480),
-        .parse_object = (void *)(engine + 0x128c440),
+        .string_from_bytes = (void *)(engine + client->string_from_bytes),
+        .string_from_cstr = (void *)(engine + client->string_from_cstr),
+        .destroy_string = (void *)(engine + client->destroy_string),
+        .parse_object = (void *)(engine + client->parse_object),
         .get_object = read_object,
         .get_number = read_number,
         .get_array = read_array,
@@ -198,53 +327,48 @@ static GameJsonApi json_api(void) {
 static GameReplayApi replay_api(void) {
     GameReplayApi api = {
         .json = json_api(),
-        .allocate_object = (void *)(engine + 0x1920b20),
-        .free_object = (void *)(engine + 0x1920b00),
-        .allocate_array = (void *)(engine + 0x1920d10),
-        .free_array = (void *)(engine + 0x1920ce0),
-        .serialize_node = (void *)(engine + 0x128c370),
-        .construct_village = (void *)(engine + 0x10bab70),
-        .destroy_village = (void *)(engine + 0x10babe0),
-        .set_level = (void *)(engine + 0x10bacf0),
-        .set_calendar = (void *)(engine + 0x10bad20),
-        .set_globals = (void *)(engine + 0x10bad50),
-        .construct_avatar = (void *)(engine + 0xe68370),
+        .allocate_object = (void *)(engine + client->allocate_object),
+        .free_object = (void *)(engine + client->free_object),
+        .allocate_array = (void *)(engine + client->allocate_array),
+        .free_array = (void *)(engine + client->free_array),
+        .serialize_node = (void *)(engine + client->serialize_node),
+        .construct_village = (void *)(engine + client->construct_village),
+        .destroy_village = (void *)(engine + client->destroy_village),
+        .set_level = (void *)(engine + client->set_level),
+        .set_calendar = (void *)(engine + client->set_calendar),
+        .set_globals = (void *)(engine + client->set_globals),
+        .construct_avatar = (void *)(engine + client->construct_avatar),
         .load_avatar = load_avatar_json,
-        .create_command = (void *)(engine + 0xf08f90),
-        .resolve_data_row = (void *)(engine + 0xf95910),
-        .construct_district_packet = (void *)(engine + 0x1113860),
-        .init_district = (void *)(engine + 0x1109850),
+        .create_command = (void *)(engine + client->create_command),
+        .resolve_data_row = (void *)(engine + client->resolve_data_row),
+        .construct_district_packet = (void *)(engine + client->construct_district_packet),
+        .init_district = (void *)(engine + client->init_district),
         .get_boolean = read_boolean,
-        .set_direct_attack = (void *)(engine + 0x10de250),
-        .construct_context = (void *)(engine + 0x115b920),
-        .destroy_context = (void *)(engine + 0x115ba30),
-        .load_replay = (void *)(engine + 0x115ef30),
-        .step_context = (void *)(engine + 0x115caa0),
-        .get_score_stars = (void *)(engine + 0xe8d670),
+        .set_direct_attack = (void *)(engine + client->set_direct_attack),
+        .construct_context = (void *)(engine + client->construct_context),
+        .destroy_context = (void *)(engine + client->destroy_context),
+        .load_replay = (void *)(engine + client->load_replay),
+        .step_context = (void *)(engine + client->step_context),
+        .get_score_stars = (void *)(engine + client->get_score_stars),
         .clock_gettime = read_clock,
     };
     return api;
 }
 
-// The battle seed setter at 0x128cf40 latches time(NULL) on its first call and
-// stores seed + 1 instead of seed when that call comes 16 s or more after a
-// static initializer recorded time(NULL) at library load. A worker idle for 16 s
-// before its first battle would replay every later battle with shifted seeds.
-enum { SEED_CLOCK_LOADED = 0x1ab8700, SEED_CLOCK_LATCH = 0x1ab8708 };
-
-static int matches_engine(void) {
-    return memcmp(engine + 0x1432580, "\xb8\xff\xff\xff\xff\x48\x89\x07\x48\xc7\x47\x08", 12) == 0
-        && memcmp(engine + 0x128c440, "\x48\x85\xff\x74\x62\x83\x7f\x04\x00\x74\x5c\x41", 12) == 0
-        && memcmp(engine + 0x12899f1, "\x83\xf8\x02\x74\x02\x31\xdb", 7) == 0
-        // mov rax, [latch]; test; jne; call time; mov [latch], rax; sub rax, [loaded]; cmp rax, 16; sbb ebx, -1
-        && memcmp(engine + 0x128cf4f, "\x48\x8b\x05\xb2\xb7\x82\x00\x48\x85\xc0\x75\x0e\x31\xff\xe8\xee\x3b\x69\x00"
-                                      "\x48\x89\x05\x9f\xb7\x82\x00\x48\x2b\x05\x90\xb7\x82\x00\x48\x83\xf8\x10"
-                                      "\x83\xdb\xff", 40) == 0;
+// The battle seed setter latches time(NULL) on its first call and stores seed + 1
+// instead of seed when that call comes 16 s or more after a static initializer
+// recorded time(NULL) at library load. A worker idle for 16 s before its first
+// battle would replay every later battle with shifted seeds.
+static int matches_engine(const struct ClientVersion *version) {
+    return memcmp(engine + version->string_from_bytes, "\xb8\xff\xff\xff\xff\x48\x89\x07\x48\xc7\x47\x08", 12) == 0
+        && memcmp(engine + version->parse_object, "\x48\x85\xff\x74\x62\x83\x7f\x04\x00\x74\x5c\x41", 12) == 0
+        && memcmp(engine + version->get_object + 0x31, "\x83\xf8\x02\x74\x02\x31\xdb", 7) == 0
+        && memcmp(engine + version->seed_check, version->seed_bytes, sizeof(version->seed_bytes)) == 0;
 }
 
 static int pin_seed_clock(void) {
-    const int64_t *loaded = (const int64_t *)(engine + SEED_CLOCK_LOADED);
-    int64_t *latch = (int64_t *)(engine + SEED_CLOCK_LATCH);
+    const int64_t *loaded = (const int64_t *)(engine + client->seed_loaded);
+    int64_t *latch = (int64_t *)(engine + client->seed_latch);
     if (*loaded <= 0) {
         return 0;
     }
@@ -253,12 +377,19 @@ static int pin_seed_clock(void) {
     return 1;
 }
 
+static void select_version(const struct ClientVersion *version) {
+    client = version;
+    score_destruction_offset = version->score_destruction;
+    score_finalized_offset = version->score_finalized;
+}
+
 static void *load_engine(const char *path) {
 #ifdef CLASH_WINDOWS
     extern unsigned char combat_image[];
     extern int windows_combat_init(void);
     engine = combat_image;
-    if (strcmp(path, "19.32.4") || !matches_engine() || !windows_combat_init()) return NULL;
+    select_version(&CLIENT_VERSIONS[0]);
+    if (strcmp(path, "19.32.4") || !matches_engine(client) || !windows_combat_init()) return NULL;
     return combat_image;
 #else
     void *library = dlopen(path, RTLD_NOW | RTLD_LOCAL);
@@ -270,8 +401,11 @@ static void *load_engine(const char *path) {
     void *symbol = dlsym(library, "JNI_OnLoad");
     if (symbol && dladdr(symbol, &info) && info.dli_fbase) {
         engine = info.dli_fbase;
-        if (matches_engine()) {
-            return library;
+        for (size_t index = 0; index < sizeof(CLIENT_VERSIONS) / sizeof(*CLIENT_VERSIONS); index++) {
+            if (matches_engine(&CLIENT_VERSIONS[index])) {
+                select_version(&CLIENT_VERSIONS[index]);
+                return library;
+            }
         }
     }
     fprintf(stderr, "Unexpected x86-64 replay library for %s.\n", path);
@@ -492,7 +626,7 @@ int clash_state(ClashSession *session, ClashFrame *frame, ClashResult *result) {
 static int enqueue_command(ClashSession *session, void **command) {
     void *queue = read_pointer(session->context.storage, 0x20);
     int32_t size = read_integer(queue, 0xc);
-    void (COC_ABI *enqueue)(void *, void **) = (void *)(engine + 0xf0c9f0);
+    void (COC_ABI *enqueue)(void *, void **) = (void *)(engine + client->enqueue);
     enqueue(queue, command);
     if (read_integer(queue, 0xc) != size + 1) {
         return SIM_INVALID_DEPLOYMENT;
@@ -518,7 +652,7 @@ static int queue_deployment(ClashSession *session, const ClashDeployment *action
     if (!entry) {
         return SIM_INVALID_DEPLOYMENT;
     }
-    void (COC_ABI *read_command)(void **, GameObject *) = (void *)(engine + 0xf0d470);
+    void (COC_ABI *read_command)(void **, GameObject *) = (void *)(engine + client->read_command);
     void *command = NULL;
     read_command(&command, entry);
     delete_object(entry);
@@ -582,7 +716,7 @@ static int32_t live_field(const GameObject *object, const char *name) {
 static const CommandVector *recall_group_slots(ClashSession *session, int donated) {
     void *world = session->context.world;
     void *manager = active_objects(world);
-    const CommandVector *(COC_ABI *get_slots)(void *, int) = (void *)(engine + 0x1039fc0);
+    const CommandVector *(COC_ABI *get_slots)(void *, int) = (void *)(engine + client->get_slots);
     return manager ? get_slots(manager, donated) : NULL;
 }
 
