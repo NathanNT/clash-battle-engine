@@ -2,10 +2,12 @@
 
 [EN](README.md) · [FR](README.fr.md) · [简体中文](README.zh-CN.md)
 
-The bridge runs the pinned Clash of Clans 19.32.4 Android x86-64 combat
-library in local resident workers. Each worker loads its tables once and
-holds one battle context at a time. The web application and Python clients
-use the same workers.
+The bridge runs the pinned Clash of Clans 19.32.4 or 19.32.21 Android
+x86-64 combat library in local resident workers. The library version is
+recognised from its own signature when `libg.so` is loaded, so the same
+worker serves both builds. Each worker loads its tables once and holds one
+battle context at a time. The web application and Python clients use the
+same workers.
 
 ## First combat
 
@@ -89,7 +91,9 @@ The previous RL archives are also supported.
 | `extracts/derived/clash-layout-db/data/` | Optional catalog metadata. |
 | `extracts/derived/village-viewer/compositions/` | Optional saved compositions. |
 
-Use the 19.32.4 x86-64 library and matching content. When supplied a
+Use the 19.32.4 or 19.32.21 x86-64 library with content from the same
+version. The tables and libraries are not part of this repository and must
+come from your own copy of the game. When supplied a
 prepared bundle, Docker uses its worker and bridge. With legacy archives
 and bundles, Docker can use a compatible worker and bridge from the checkout.
 Use a bundle built from this checkout for all current features.

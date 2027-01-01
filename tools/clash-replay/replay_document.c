@@ -28,6 +28,12 @@ enum { AVATAR_SIZE = 0x488, CONTEXT_SIZE = 0x98, CONTEXT_WORLD = 0x10,
 #error Unsupported replay client build
 #endif
 
+// 19.32.21 uses the 19.32.4 layout constants above; its score object moved a
+// little. The resident bridge overwrites these two offsets from its client
+// version table (standalone_replay.c) after the library signature check.
+static int32_t score_destruction_offset = SCORE_DESTRUCTION;
+static int32_t score_finalized_offset = SCORE_FINALIZED;
+
 __attribute__((visibility("default")))
 int replay_client_build(void) {
     return COC_CLIENT_BUILD;
@@ -973,9 +979,9 @@ static int32_t read_context_result(const GameReplayApi *api, ReplayContext *repl
     result->context_finished = ((const uint8_t *)replay->storage)[0x0c];
     void *score = read_pointer(replay->world, 0x40);
     if (score) {
-        result->destruction = read_integer(score, SCORE_DESTRUCTION);
+        result->destruction = read_integer(score, score_destruction_offset);
         result->stars = api->get_score_stars(score);
-        result->score_finalized = ((const uint8_t *)score)[SCORE_FINALIZED];
+        result->score_finalized = ((const uint8_t *)score)[score_finalized_offset];
     }
     return score != NULL;
 }
