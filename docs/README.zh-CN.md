@@ -77,12 +77,13 @@ bash tools/village-viewer/run_linux.sh --android-serial emulator-5554
 
 | 项目 | 用途 |
 | --- | --- |
-| Clash Layout DB | 阵型库收录约 5,000 个阵型，按大本营等级和阵型类型分类。Clash Playground 自带的 [15 个家乡阵型](../examples/villages/)选自该库。 |
-| Clash Layout Resolver | 这个内部工具通过已登录的游戏会话获取分享链接中的阵型数据。联网解析工具与模拟器相互独立。本仓库只包含[处理已保存阵型的离线工具](../tools/share-link-resolver/)。 |
-| Visual Layout Resolver | 我们利用计算机视觉从截图重建阵型，无需连接游戏。[15 个建筑大师基地和 30 个部落都城阵型](../tools/village-viewer/web/public-plans.json)就是用这种方式制作的。 |
+| [AI play Clash](https://github.com/NathanNT/AI-play-clash) | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学。论文、结果和测评工具已公开（英文）。完整的训练流程和模型权重暂未公开。 |
 | 进攻策略脚本 | 脚本仅用于离线模拟。我们正在为约 80 种配兵方案开发策略，测试下兵位置和法术施放时机。可以从[等距视角](images/clash-playground-attack.gif)或[俯视视角](images/clash-playground-top-down.png)观看飞盾战神配合树根骑士进攻 17 本阵型。 |
+| video-to-sim | 早期研究。我们利用计算机视觉，把录制的进攻视频还原到离线模拟器中，包括阵型、配兵和下兵顺序。该工具从不连接游戏。 |
 | Clash of Clans | 研究项目记录战斗机制、文件格式和游戏资源。我们为研究过的每个客户端版本保留参考数据。 |
-| Clash RL | 我们利用模拟战斗训练强化学习模型，探索 AI 辅助教学。完整的训练流程和模型权重暂未公开。论文、结果和测评工具见 [AI play Clash](https://github.com/NathanNT/AI-play-clash)（英文）。 |
+| Clash Layout DB | 阵型库收录约 5,000 个阵型，按大本营等级和阵型类型分类。Clash Playground 自带的 [15 个家乡阵型](../examples/villages/)选自该库。 |
+| Visual Layout Resolver | 我们利用计算机视觉从截图重建阵型，无需连接游戏。[15 个建筑大师基地和 30 个部落都城阵型](../tools/village-viewer/web/public-plans.json)就是用这种方式制作的。 |
+| Clash Layout Resolver | 这个内部工具通过已登录的游戏会话获取分享链接中的阵型数据。联网解析工具与模拟器相互独立。本仓库只包含[处理已保存阵型的离线工具](../tools/share-link-resolver/)。 |
 
 项目最初使用自行开发的确定性 C++ 模拟器。每增加一种兵种或防御设施，就要重新实现并验证相应规则。即使时序只有细微差异，也可能改变战斗结果。早期的 C++ 引擎、查看器和截图保存在 [archive 分支](https://github.com/NathanNT/clash-battle-engine/tree/archive)。
 
