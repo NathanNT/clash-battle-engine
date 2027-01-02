@@ -907,7 +907,7 @@ class Viewer(BaseHTTPRequestHandler):
         village, scene, defense = self.replay_scene(req)
         library = self.server.army_library
         composition, army_town_hall = self.attack_composition(req)
-        live_orders = LiveOrders(composition, library, req.get("siege"), equipment_town_hall=army_town_hall or req["th"])
+        live_orders = LiveOrders(composition, library, req.get("siege"), squads=True, equipment_town_hall=army_town_hall or req["th"])
         document, _, _, placed = build_replay(village, scene, composition, defense=defense, library=library,
                                                battle_modifier=req.get("battleModifier"), live_orders=live_orders,
                                                army_town_hall=army_town_hall)

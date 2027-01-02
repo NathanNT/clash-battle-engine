@@ -12,7 +12,7 @@ from uuid import uuid4
 from armies import BUILD, DATABASE, MAX_UNITS, is_camp_troop, read_army
 from localization import MessageError
 from trial_stats import attack_stats
-from troop_progression import PROGRESSION_FIELDS
+from troop_progression import PROGRESSION_FIELDS, squad_members
 
 
 TABLES = ("troops", "spells", "heroes", "character_items", "pets")
@@ -78,10 +78,20 @@ def build_catalogue(sprites):
                     row["progressionRequirements"][level] = tuple(requirements.values())
             if group in ("spells", "sieges"):
                 row["productionBuilding"] = fields["ProductionBuilding"]
+            if group == "squads":
+                row["members"] = [member for member, _ in squad_members(key)]
             if name in native_ids:
                 row["nativeId"] = native_ids[name]
             if group in COUNTED_GROUPS:
                 row["space"] = int(fields.get("HousingSpace") or 0)
+            if group == "squads":
+                space = row["space"]
+                row["spaceByLevel"] = {}
+                for level, index in levels.items():
+                    value = rows[index - 1]["raw_fields"].get("HousingSpace")
+                    if value not in (None, ""):
+                        space = int(value)
+                    row["spaceByLevel"][level] = space
             if group == "spells":
                 radius = 0
                 row["radii"] = {}
@@ -290,12 +300,32 @@ def selection(items, catalogue, *, counted=False):
     return normalized
 
 
+def with_troop_levels(document, library, levels):
+    """Return a new army with display levels keyed by ordinary troop ID. A regular card sets the level of the same troop in every squad."""
+    army = library.normalize(document)
+    laboratory = army.setdefault("laboratory", {})
+    laboratory.update({str(key): value for key, value in levels.items()})
+    return library.normalize(army)
+
+
 def normalize(document, groups, garrison_capacity):
     if not isinstance(document, dict) or type(document.get("format_version")) is not int or document["format_version"] != 2:
         raise MessageError("editor_invalid_selection")
     normalized = {"format_version": 2, **{
         group: selection(document.get(group, []), groups[group], counted=True) for group in COUNTED_GROUPS
     }}
+    if "laboratory" in document:
+        laboratory = document["laboratory"]
+        eligible = {str(row["id"]): row["id"] for row in normalized["units"]}
+        for squad in normalized["squads"]:
+            eligible.update({str(key): key for key in groups["squads"][squad["id"]]["members"]})
+        if not isinstance(laboratory, dict) or not laboratory.keys() <= eligible.keys():
+            raise MessageError("editor_invalid_selection")
+        selection([{"id": eligible[key], "level": level} for key, level in laboratory.items()], groups["units"])
+        for row in normalized["units"]:
+            row["level"] = laboratory.get(str(row["id"]), row["level"])
+        if laboratory:
+            normalized["laboratory"] = dict(laboratory)
     heroes = document.get("heroes", [])
     normalized["heroes"] = selection(heroes, groups["heroes"])
     assigned_pets = set()

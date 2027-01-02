@@ -28,6 +28,48 @@ class BattlePreparationTests(unittest.TestCase):
         cls.sprites = serve.Sprites(None, None)
         cls.library = CompositionLibrary(Path("no-saved-armies"), cls.sprites)
 
+    def test_squad_laboratory_levels(self):
+        from composition_library import with_troop_levels
+        from live_battle import LiveOrders
+        from localization import MessageError
+        titan, squad = 4_000_095, 4_000_204
+        self.assertEqual(self.library.groups["squads"][squad]["spaceByLevel"][3], 44)
+        army = {"format_version": 2, "squads": [{"id": squad, "level": 3, "count": 2}]}
+        custom = with_troop_levels(army, self.library, {PEKKA: 12, titan: 4})
+
+        def upgrades(document, th=19):
+            avatar = {}
+            LiveOrders(document, self.library, squads=True).populate(avatar, army_town_hall=th)
+            rows = avatar["unit_upgrades"]
+            self.assertEqual(len(rows), len({row["id"] for row in rows}))
+            return {row["id"]: row["cnt"] + 1 for row in rows}
+
+        self.assertEqual(upgrades(custom), {squad: 3, PEKKA: 12, titan: 4})
+        self.assertEqual(upgrades(custom, None), upgrades(custom))
+        self.assertEqual(upgrades(army), {squad: 3, PEKKA: 14, titan: 6})
+        custom["units"] = [{"id": PEKKA, "level": 10, "count": 1}]
+        self.assertEqual(upgrades(custom)[PEKKA], 12)
+        ordinary = {**custom, "laboratory": {str(titan): 4}}
+        self.assertEqual(upgrades(ordinary)[PEKKA], 10)
+        self.assertEqual(upgrades(with_troop_levels(custom, self.library, {PEKKA: 11}))[PEKKA], 11)
+        for invalid in ({titan: 7}, {titan: True}, {GIANT: 1}):
+            with self.assertRaises(MessageError):
+                with_troop_levels(army, self.library, invalid)
+        with self.assertRaises(MessageError):
+            upgrades(custom, 10)
+
+    def test_balloon_shared_across_squads(self):
+        from composition_library import with_troop_levels
+        from live_battle import LiveOrders
+        army = {"format_version": 2, "squads": [{"id": key, "level": 3, "count": 1}
+                                                  for key in (4_000_199, 4_000_203)]}
+        balloon = 4_000_005
+        custom = with_troop_levels(army, self.library, {balloon: 8})
+        avatar = {}
+        LiveOrders(custom, self.library, squads=True).populate(avatar, army_town_hall=19)
+        self.assertEqual([r["cnt"] for r in avatar["unit_upgrades"] if r["id"] == balloon], [7])
+        self.assertEqual(avatar["units"], [{"id": row["id"], "cnt": 1} for row in army["squads"]])
+
     def battle(self, village, *, units=((GIANT, 5),), heroes=(), sieges=(), castle=None, mode="max", warden=None, server_settings=None, **options):
         from defense_profile import defense_for_replay, fill_defenses
         from live_battle import LiveOrders

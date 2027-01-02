@@ -440,6 +440,8 @@
   "editor_group_heroes": ["Héros", "Heroes"],
   "editor_group_equipment": ["Équipements", "Equipment"],
   "editor_group_sieges": ["Engins de siège", "Siege machines"],
+  "editor_laboratory": ["Laboratoire", "Laboratory"],
+  "editor_estimate": ["Automatique", "Auto"],
   "editor_group_squads": ["Escouades", "Squads"],
   "editor_rarity_common": ["Commun", "Common"],
   "editor_rarity_epic": ["Épique", "Epic"],
